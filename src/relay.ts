@@ -20,7 +20,21 @@ export function relay(host: boolean, code: string, h: Handlers) {
     retry = 0,
     timer = 0,
     deadline = 0;
+  let heard = 0;
+  const heartbeat = window.setInterval(() => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (performance.now() - heard > 14000) {
+      const stale = socket;
+      socket = undefined;
+      stale.close();
+      waiting();
+      open();
+      return;
+    }
+    socket.send(JSON.stringify({ type: "ping" }));
+  }, 4000);
   function stop() {
+    clearInterval(heartbeat);
     closed = true;
     clearTimeout(timer);
     clearTimeout(retry);
@@ -52,10 +66,12 @@ export function relay(host: boolean, code: string, h: Handlers) {
     }
     timer = window.setTimeout(() => ws.close(), 5200);
     ws.onopen = () => {
+      heard = performance.now();
       if (!closed) ws.send(JSON.stringify({ host, code, token }));
     };
     ws.onmessage = (e) => {
       if (closed || ws !== socket) return;
+      heard = performance.now();
       let msg;
       try {
         msg = JSON.parse(e.data);
@@ -100,7 +116,7 @@ export function relay(host: boolean, code: string, h: Handlers) {
       retry = window.setTimeout(open, paired ? 650 : attempt * 400);
     };
   }
-  open();
+  queueMicrotask(open);
   return {
     stop,
     send(type: string, data?: unknown) {

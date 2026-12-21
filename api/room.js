@@ -96,6 +96,7 @@ wss.on("connection", (ws) => {
       return;
     }
     if (room.players[side].ws !== ws || !kinds.has(msg?.type)) return;
+    if (msg.type === "ping") return send(ws, "pong");
     if (msg.type === "bye") return shutdown(room);
     const other = room.players[1 - side]?.ws;
     if (other?.readyState !== WebSocket.OPEN) return;
