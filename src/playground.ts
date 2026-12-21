@@ -1,0 +1,285 @@
+import * as T from "three";
+import { d, earn, keys, notify, tone, ui, set } from "./day";
+import {
+  blind,
+  carSpot,
+  conceal,
+  doors,
+  handles,
+  hidden,
+  moveDoor,
+  net,
+  searchVehicle,
+} from "./online";
+import { nearSpot, coins, trail, zoneAt } from "./activities";
+import { box, cyl, egg, put } from "./model";
+function makeCrate(scene: T.Scene) {
+  const g = put(scene, new T.Group());
+  box(g, "#cf8f52", 0, 0.205, 0, 0.57, 0.41, 0.61, 0.016);
+  box(g, "#f3c68b", 0, 0.413, 0, 0.114, 0.012, 0.61);
+  for (const i of [-1, 1]) {
+    box(g, "#7f4728", i * 0.286, 0.331, 0, 0.006, 0.035, 0.141, 0.003);
+    box(g, "#bd7843", 0, 0.31, i * 0.307, 0.56, 0.008, 0.01);
+    egg(g, "#40262a", 0, 0.171, i * 0.304, 0.131, 0.14, 0.005);
+    for (const j of [-1, 1])
+      box(
+        g,
+        "#40262a",
+        j * 0.077,
+        0.28,
+        i * 0.306,
+        0.071,
+        0.072,
+        0.007,
+      ).rotation.z = j * 0.77;
+  }
+  return g;
+}
+export function secondary() {
+  if (d.sleep || (blind() && net.active) || hidden()) return "";
+  const idx = carSpot(d);
+  if (idx >= 0 && doors() & (1 << idx))
+    return idx === 4 ? "Tutup bagasi" : "Tutup pintu";
+  if (d.crate[3] === 1) return "Taruh kardus";
+  if (Math.hypot(d.x - d.crate[0], d.y - d.crate[1], d.z - d.crate[2]) < 0.91)
+    return "Bawa kardus";
+  return "";
+}
+function coinField(scene: T.Scene) {
+  const g = new T.CylinderGeometry(0.115, 0.115, 0.036, 32);
+  g.rotateX(Math.PI / 2);
+  const batch = put(
+    scene,
+    new T.InstancedMesh(
+      g,
+      new T.MeshStandardMaterial({
+        color: "#ffc330",
+        emissive: "#9c4c02",
+        roughness: 0.28,
+      }),
+      coins.length,
+    ),
+  );
+  const inset = put(
+    scene,
+    new T.InstancedMesh(
+      g,
+      new T.MeshStandardMaterial({ color: "#ffe585", emissive: "#9c6308" }),
+      coins.length,
+    ),
+  );
+  const star = new T.OctahedronGeometry(0.059);
+  const gems = put(
+    scene,
+    new T.InstancedMesh(
+      star,
+      new T.MeshStandardMaterial({ color: "#fc9829", emissive: "#b64205" }),
+      coins.length,
+    ),
+  );
+  const dummy = new T.Object3D();
+  return (t: number) => {
+    const seen = net.active ? net.match.found : d.found;
+    let count = 0;
+    if (!net.active || net.game === 3)
+      coins.forEach(([x, y, z], i) => {
+        if (seen.includes(i)) return;
+        dummy.position.set(x, y + 0.24 + 0.044 * Math.sin(2.7 * t + i), z);
+        dummy.rotation.y = t * 1.94 + i;
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        batch.setMatrixAt(count, dummy.matrix);
+        dummy.scale.set(0.79, 0.79, 1.1);
+        dummy.updateMatrix();
+        inset.setMatrixAt(count, dummy.matrix);
+        dummy.scale.set(0.81, 1.18, 0.61);
+        dummy.updateMatrix();
+        gems.setMatrixAt(count++, dummy.matrix);
+      });
+    for (const m of [batch, inset, gems]) {
+      m.count = count;
+      m.frustumCulled = false;
+      m.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+export function playground(scene: T.Scene) {
+  const local = makeCrate(scene),
+    remote = makeCrate(scene);
+  const renderCoins = coinField(scene);
+  const ring = put(
+    scene,
+    new T.Mesh(
+      new T.TorusGeometry(1, 0.045, 8, 56),
+      new T.MeshStandardMaterial({ color: "#ffbf20", emissive: "#ea7409" }),
+    ),
+  );
+  ring.rotation.x = Math.PI / 2;
+  const beacon = put(
+    scene,
+    new T.Mesh(
+      new T.CylinderGeometry(1, 1, 0.68, 40, 1, true),
+      new T.MeshBasicMaterial({
+        color: "#ffcb54",
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        side: T.DoubleSide,
+      }),
+    ),
+  );
+  if (net.active && net.game === 6)
+    for (const i of [-1, 1]) {
+      const x = i < 0 ? -1.37 : 2.94,
+        c = i < 0 ? "#ff4a73" : "#117b9c";
+      for (const z of [7.55, 9.55]) cyl(scene, c, x, 0.411, z, 0.048, 0.822);
+      box(scene, c, x, 0.815, 8.55, 0.09, 0.09, 2.095);
+      for (let k = 0; k < 10; k++)
+        box(
+          scene,
+          "#fffceb",
+          x + i * 0.24,
+          0.391,
+          7.58 + k * 0.213,
+          0.016,
+          0.767,
+          0.016,
+        );
+    }
+  const isHunter = () =>
+    net.active && net.game === 1 && net.match.seeker === net.slot;
+  function prompt() {
+    if (net.active && blind()) return "";
+    const h = hidden(),
+      i = carSpot(d);
+    if (h === 8) return "Keluar dari kardus";
+    if (h >= 3) return h === 7 ? "Keluar bagasi" : "Keluar mobil";
+    if (
+      isHunter() &&
+      net.remote.hide === 8 &&
+      Math.hypot(net.remote.x - d.x, net.remote.y - d.y, net.remote.z - d.z) <
+        0.9
+    )
+      return "Cek kardus";
+    if (i >= 0) {
+      const name =
+        i === 4 ? "bagasi" : i % 2 ? "pintu belakang" : "pintu depan";
+      if (isHunter()) return "Periksa " + name;
+      if (!(doors() & (1 << i))) return "Buka " + name;
+      if (!net.active || net.game === 1)
+        return i === 4 ? "Masuk bagasi" : "Masuk mobil";
+    }
+    if (d.crate[3] === 1 && !isHunter() && (!net.active || net.game === 1))
+      return "Berlindung";
+    return "";
+  }
+  function use(id: string) {
+    if (!id || id !== prompt()) return false;
+    const h = hidden(),
+      idx = carSpot(d);
+    if (h === 8) {
+      conceal(0);
+      return true;
+    }
+    if (h >= 3) {
+      moveDoor(h - 3, true);
+      conceal(0);
+      return true;
+    }
+    if (id === "Berlindung") {
+      conceal(8);
+      return true;
+    }
+    if (id === "Cek kardus") {
+      searchVehicle(8);
+      return true;
+    }
+    if (idx >= 0) {
+      if (isHunter()) {
+        moveDoor(idx, true);
+        searchVehicle(idx + 3);
+      } else if (doors() & (1 << idx)) {
+        conceal(idx + 3);
+        moveDoor(idx, false);
+      } else moveDoor(idx, true);
+      return true;
+    }
+    return false;
+  }
+  function step(
+    ground: boolean,
+    angle: number,
+    free: (x: number, y: number, z: number, r: number, h: number) => boolean,
+    floor: (x: number, y: number, z: number) => number,
+  ) {
+    if (keys.delete("KeyQ") && secondary()) {
+      const i = carSpot(d);
+      if (i >= 0 && doors() & (1 << i)) moveDoor(i, false);
+      else if (d.crate[3] === 1) {
+        const x = d.x - 0.54 * Math.sin(angle),
+          z = d.z - 0.54 * Math.cos(angle),
+          y = floor(x, d.y + 0.07, z);
+        if (ground && free(x, y, z, 0.28, 0.414)) {
+          d.crate.splice(0, 4, x, y, z, 0);
+          tone(168, 0.25, 80);
+        } else notify("Cari ruang kosong untuk menaruh kardus.");
+      } else {
+        d.crate[3] = 1;
+        tone();
+      }
+    }
+    if (!net.active) {
+      coins.forEach((s, i) => {
+        if (!d.found.includes(i) && nearSpot(d, s)) {
+          d.found.push(i);
+          earn(5);
+          notify("+5 koin • " + s[3]);
+        }
+      });
+    }
+  }
+  function render(t: number, angle: number) {
+    renderCoins(t);
+    const target =
+      net.game === 4
+        ? trail[net.match.points[net.slot]]
+        : net.game === 5
+          ? zoneAt(t)
+          : null;
+    beacon.visible = ring.visible = !!(net.active && target);
+    if (target) {
+      const [x, y, z] = target,
+        r = net.game === 4 ? 0.76 : 1.03;
+      ring.position.set(x, y + 0.063, z);
+      beacon.position.set(x, y + 0.392, z);
+      ring.scale.setScalar(r);
+      beacon.scale.set(r, 1, r);
+    }
+    for (const [i, crate] of [local, remote].entries()) {
+      if (i && !net.active) {
+        crate.visible = false;
+        continue;
+      }
+      const p = i ? net.remote : d,
+        hide = i ? net.remote.hide : hidden();
+      const [x, y, z, held] = p.crate;
+      crate.visible = held >= 0 && (!held || !hide || hide === 8);
+      if (!held) {
+        crate.position.set(x, y, z);
+        crate.rotation.y = 0;
+        crate.scale.setScalar(1);
+      } else {
+        const a = i ? net.remote.a : angle;
+        crate.rotation.y = a;
+        const r = hide === 8 ? 0 : 0.32;
+        crate.position.set(
+          p.x - Math.sin(a) * r,
+          p.y + (hide === 8 ? 0 : 0.121),
+          p.z - Math.cos(a) * r,
+        );
+        crate.scale.setScalar(hide === 8 ? 1.14 : 0.67);
+      }
+    }
+  }
+  return { render, step, prompt, use };
+}

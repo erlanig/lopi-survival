@@ -1,3 +1,6 @@
+import { playground } from "./playground";
+import { handles, hidden, conceal } from "./online";
+import { estate } from "./estate";
 import { dynamics } from "./physics";
 import {
   net,
@@ -27,17 +30,26 @@ import {
   sofa,
 } from "./day";
 export function game(scene: T.Scene, camera: T.Camera) {
-  scene.background = new T.Color("#ffd7ae");
+  scene.background = new T.Color("#addcf5");
+  scene.fog = new T.Fog("#e1f1ef", 12, 25);
   const world = house(scene),
     daylight = finish(scene),
+    updateEstate = estate(scene, world.walls),
     followCamera = follow(scene, camera),
     cat = kitten(scene, net.active && net.iwing),
     friends = family(scene, world.ball),
-    physics = dynamics(world);
+    physics = dynamics(world),
+    extras = playground(scene);
+  conceal(0);
   loadedScene();
   const prev = new T.Vector3(d.x, d.y, d.z),
     current = new T.Vector3();
-  let priorAngle = d.yaw;
+  let priorAngle = d.yaw,
+    boarding = -1,
+    progress = 0;
+  const seat = new T.Vector3(),
+    carView = new T.Vector3(),
+    viewRotation = new T.Quaternion();
   let ending = 0,
     moveX = 0,
     moveZ = 0;
@@ -89,12 +101,52 @@ export function game(scene: T.Scene, camera: T.Camera) {
       0,
     );
 
+  function recover() {
+    if (free(d.x, d.y, d.z)) return;
+    // Move saves or spawns embedded in furniture to a supported, clear spot.
+    for (let r = 0; r <= 1.6; r += 0.06)
+      for (let i = 0; i < 16; i++) {
+        const x = d.x + Math.cos((i * Math.PI) / 8) * r,
+          z = d.z + Math.sin((i * Math.PI) / 8) * r;
+        const y = floor(x, d.y + 0.18, z);
+        if (
+          Math.abs(y - d.y) > 0.42 ||
+          !free(x, y, z, 0.135) ||
+          z > 13.8 ||
+          z < -4.8 ||
+          x < -5.8 ||
+          x > 9.8
+        )
+          continue;
+        Object.assign(d, { x, y, z });
+        prev.set(x, y, z);
+        moveX = moveZ = vy = flight = 0;
+        ground = true;
+        return;
+      }
+    sofa();
+    conceal(0);
+    vy = flight = moveX = moveZ = 0;
+    ground = true;
+  }
   function step(dt: number) {
+    if (ground) recover();
+    if (!Number.isFinite(d.yaw + stick.pitch)) {
+      d.yaw = 0;
+      stick.pitch = 0.3;
+      moveX = moveZ = spin = angle = 0;
+    }
     const sin = Math.sin(d.yaw),
       cos = Math.cos(d.yaw);
-    const a = +keys.has("KeyD") - +keys.has("KeyA") + stick.x,
-      b = +keys.has("KeyW") - +keys.has("KeyS") - stick.z;
-    const locked = net.active && (blind() || !!net.local.hide);
+    const a =
+        +(keys.has("KeyD") || keys.has("ArrowRight")) -
+        +(keys.has("KeyA") || keys.has("ArrowLeft")) +
+        stick.x,
+      b =
+        +(keys.has("KeyW") || keys.has("ArrowUp")) -
+        +(keys.has("KeyS") || keys.has("ArrowDown")) -
+        stick.z;
+    const locked = (net.active && blind()) || !!hidden();
     const mag = locked ? 0 : Math.hypot(a, b),
       run =
         (keys.has("ShiftLeft") ||
@@ -106,6 +158,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const dx = (a * cos - b * sin) / Math.max(1, mag),
       dz = (-a * sin - b * cos) / Math.max(1, mag);
     speed = d.sleep ? 0 : Math.min(1, mag) * (run ? 2.25 : 1.15);
+    if (d.crate[3] === 1) speed *= 0.79;
     const delta = Math.atan2(
       Math.sin(Math.atan2(-dx, -dz) - angle),
       Math.cos(Math.atan2(-dx, -dz) - angle),
@@ -178,8 +231,18 @@ export function game(scene: T.Scene, camera: T.Camera) {
       d.t - d.reactionAt < 6 ||
       Math.hypot(x - friend.x, z - friend.z) >=
         Math.min(0.41, Math.hypot(d.x - friend.x, d.z - friend.z));
-    if (free(mx, d.y, d.z) && pass(mx, d.z)) d.x = mx;
-    if (free(d.x, d.y, mz) && pass(d.x, mz)) d.z = mz;
+    function walk(x: number, z: number) {
+      if (!pass(x, z)) return;
+      const h = floor(x, d.y + 0.132, z);
+      if (!free(x, d.y, z)) {
+        if (!ground || h <= d.y || !free(x, h, z)) return;
+        d.y = h;
+      } else if (ground && d.y - h > 0 && d.y - h < 0.135) d.y = h;
+      d.x = x;
+      d.z = z;
+    }
+    walk(mx, d.z);
+    walk(d.x, mz);
     const base = floor(d.x, d.y, d.z);
     vy -= 14 * dt;
     const y = d.y + vy * dt;
@@ -192,6 +255,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     const actualSpeed = Math.hypot(d.x - prev.x, d.z - prev.z) / dt;
     footSpeed = actualSpeed;
+    extras.step(ground, angle, free, floor);
     physics.step(actualSpeed);
     if (net.active) {
       Object.assign(net.local, {
@@ -205,7 +269,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
         act: d.t < until ? action : "",
       });
     }
-    if (d.y < -0.2 || !Number.isFinite(d.x)) sofa();
+    if (d.y < -0.2 || !Number.isFinite(d.x + d.y + d.z)) {
+      sofa();
+      moveX = moveZ = spin = angle = vy = flight = 0;
+    }
     let near = "",
       best = 0.68;
     for (const [id, x, y, z] of world.items) {
@@ -232,7 +299,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
       Math.hypot(other.x - d.x, other.z - d.z) < 0.83
     )
       near = "Rawing";
-    if (d.t >= 465 && !d.greeted && Math.hypot(d.x - 1.97, d.z - 3.63) < 1.16)
+    if (
+      d.y < 0.4 &&
+      d.t >= 465 &&
+      !d.greeted &&
+      Math.hypot(d.x - 1.97, d.z - 3.63) < 1.16
+    )
       near = "Sambut";
     if (near === "Rawing" && !speed)
       angle +=
@@ -240,7 +312,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
           Math.sin(Math.atan2(d.x - other.x, d.z - other.z) - angle),
           Math.cos(Math.atan2(d.x - other.x, d.z - other.z) - angle),
         ) * 0.11;
-    near = hidingPrompt() || near;
+    near = extras.prompt() || hidingPrompt() || near;
     if (d.sleep) near = "Bangun";
     const tease = keys.delete("KeyG");
     if (tease && near === "Rawing") {
@@ -251,7 +323,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (keys.delete("KeyE") && near) {
       if (near === "Bangun") d.sleep = 0;
       else {
-        if (!hideAction(near) && !physics.push(near))
+        if (!extras.use(near) && !hideAction(near) && !physics.push(near))
           interact(near === "Rawing" ? "Main bareng" : near);
         action = near;
         until = d.t + 0.64;
@@ -322,6 +394,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     const { x, y, z, yaw, t } = d;
     world.update();
+    updateEstate(t, dt);
+    extras.render(t, angle);
     const pad =
       y === 0 && Math.abs(x) < 1.83 && Math.abs(z - 1.35) < 1
         ? 0.031
@@ -335,16 +409,55 @@ export function game(scene: T.Scene, camera: T.Camera) {
     current.set(x, y, z);
     if (current.distanceToSquared(prev) < 0.16)
       current.lerp(prev, 1 - buffer * 60);
-    current.y += pad;
-    cat.root.visible = shadow.visible = !(net.active && net.local.hide);
+    current.y +=
+      pad +
+      (y === 0 &&
+      z > 4 &&
+      (Math.abs(x - 1.97) < 0.93 || (x > 3.83 && x < 7.5 && z > 5.26))
+        ? 0.025
+        : 0);
+    if (x > 6 && x < 7.85 && z > -3 && z < 2.8 && ground)
+      current.y =
+        cat.root.position.y +
+        T.MathUtils.clamp(
+          current.y - cat.root.position.y,
+          -dt * 1.55,
+          dt * 1.55,
+        );
+    const spot = hidden();
+    const insideCar = spot >= 3 && spot <= 7;
+    if (insideCar) boarding = spot - 3;
+    progress = T.MathUtils.clamp(
+      progress + (insideCar ? 1 : -1) * dt * 2.4,
+      0,
+      1,
+    );
+    const jump = T.MathUtils.smoothstep(progress, 0, 1);
+    shadow.visible = !spot && progress === 0;
+    cat.root.visible = (!spot || insideCar) && progress < 1;
     cat.root.position.copy(current);
     if (net.active) net.local.y = current.y;
     cat.root.rotation.y = T.MathUtils.lerp(priorAngle, angle, buffer * 60);
+    if (progress > 0) {
+      const [hx, hz] = handles[boarding];
+      const rear = boarding === 4;
+      seat.set(
+        rear ? 5.65 : hx + (boarding < 2 ? 0.62 : -0.62),
+        rear ? 0.66 : 0.73,
+        rear ? 10.16 : hz,
+      );
+      cat.root.position.lerp(seat, jump);
+      cat.root.position.y += 0.32 * Math.sin(Math.PI * jump);
+      const heading = rear ? 0 : boarding < 2 ? -Math.PI / 2 : Math.PI / 2;
+      const turn = heading - cat.root.rotation.y;
+      cat.root.rotation.y +=
+        Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, jump * 4);
+    }
     cat.animate(
       t,
-      Math.hypot(moveX, moveZ),
+      Math.min(footSpeed, 2.25),
       Math.min(0.1, dt),
-      !ground,
+      !ground || progress > 0,
       t < until ? action : "",
       hold || !free(x, y, z, 0.12, 0.4),
       spin / 12,
@@ -366,6 +479,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
     world.robot.visible =
       !net.active && t >= 120 && camera.position.distanceTo(robot) > 0.43;
     robotShadow.visible = world.robot.visible;
+    sun.target.position.set(x, y, z);
+    sun.target.updateMatrixWorld();
+    sun.position.set(x + 4, y + 6, z + 2);
     sun.intensity = 2.2 - 1.08 * T.MathUtils.smoothstep(t, 345, 365);
     sun.castShadow = profile.quality;
     const low = !free(x, y, z, 0.08, 0.65);
@@ -377,5 +493,18 @@ export function game(scene: T.Scene, camera: T.Camera) {
       current,
     );
     friends.update(dt, camera);
+    if (progress > 0) {
+      const i = boarding;
+      carView.copy(camera.position);
+      viewRotation.copy(camera.quaternion);
+      camera.position.set(
+        i === 4 ? 5.65 : i < 2 ? 3.18 : 8.12,
+        1.24,
+        i === 4 ? 12.48 : i % 2 ? 10.08 : 7.52,
+      );
+      camera.lookAt(5.65, 0.89, i === 4 ? 10.1 : i % 2 ? 9.37 : 8.24);
+      camera.position.lerp(carView, 1 - jump);
+      camera.quaternion.slerp(viewRotation, 1 - jump);
+    }
   };
 }

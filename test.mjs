@@ -131,6 +131,8 @@ try {
       return s.d.reward;
     });
     assert.equal(reward, 95);
+    const picked = (await state()).found.length;
+    assert(picked > 0);
     await page.getByText("Lihat rekap").click();
     await page.waitForSelector("article");
     await page.reload();
@@ -139,7 +141,7 @@ try {
       await page.evaluate(
         async () => (await import("/src/day.ts")).profile.coins,
       ),
-      95,
+      95 + 5 * picked,
     );
     await page.close();
   }

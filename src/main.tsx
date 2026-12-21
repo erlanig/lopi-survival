@@ -41,6 +41,8 @@ import {
 } from "./day";
 import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
+import { secondary } from "./playground";
+import { zoneName } from "./activities";
 import { game } from "./game";
 import "@fontsource-variable/nunito";
 import "./style.css";
@@ -66,6 +68,8 @@ function pause() {
 }
 function App() {
   const session = room();
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const alternate = secondary();
   const { mode: m, notice, prompt, error, ready, loaded } = ui();
   const [panel, show] = useState(""),
     [full, fullscreen] = useState(false);
@@ -90,7 +94,7 @@ function App() {
       save();
     };
     window.onkeyup = (e) => {
-      if (["KeyE", "KeyF", "KeyG"].includes(e.code)) return;
+      if (["KeyE", "KeyF", "KeyG", "KeyQ"].includes(e.code)) return;
       if (e.code === "Space" && keys.has("Space")) press("JumpTap");
       keys.delete(e.code);
     };
@@ -117,6 +121,11 @@ function App() {
       } else if (
         play &&
         [
+          "KeyQ",
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowRight",
+          "ArrowLeft",
           "KeyW",
           "KeyS",
           "KeyA",
@@ -223,16 +232,27 @@ function App() {
       {!menu && (
         <div
           className="world"
-          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerDown={(e) => {
+            pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
           onPointerMove={(e) => {
-            if (play && e.currentTarget.hasPointerCapture(e.pointerId)) {
-              d.yaw += e.movementX * 0.006 * p.sens;
+            const drag = pointer.current;
+            if (
+              play &&
+              drag?.id === e.pointerId &&
+              e.currentTarget.hasPointerCapture(e.pointerId)
+            ) {
+              const dx = e.clientX - drag.x,
+                dy = e.clientY - drag.y;
+              drag.x = e.clientX;
+              drag.y = e.clientY;
+              d.yaw += dx * 0.006 * p.sens;
               stick.pitch = Math.max(
                 -0.2,
                 Math.min(
                   1.13,
-                  stick.pitch +
-                    e.movementY * 0.005 * p.sens * (p.invert ? -1 : 1),
+                  stick.pitch + dy * 0.005 * p.sens * (p.invert ? -1 : 1),
                 ),
               );
             }
@@ -352,6 +372,15 @@ function App() {
                     ])}
             </div>
           )}
+          <div className="where">
+            <Coins size={16} /> {p.coins} · {zoneName(d.x, d.y, d.z)}
+          </div>
+          {alternate && (
+            <button className="alternate" onPointerDown={() => press("KeyQ")}>
+              <kbd>Q</kbd>
+              {alternate}
+            </button>
+          )}
           <div className="desktop">
             WASD • Gerak　 Spasi • Lompat　 Shift • Lari　 F • Meong　 Geser •
             Kamera
@@ -384,6 +413,8 @@ function App() {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 joystick(e);
               }}
+              onPointerUp={releaseStick}
+              onPointerCancel={releaseStick}
               onPointerMove={joystick}
               onLostPointerCapture={(e) => {
                 stick.x = stick.z = 0;
@@ -488,6 +519,7 @@ function App() {
                   "Lari|Shift / tepi joystick",
                   "Lompat|Spasi / telapak",
                   "Interaksi|E / tombol aksi",
+                  "Bawa atau taruh kardus|Q / tombol kedua",
                   "Usili Rawing|G / Usili Rawing",
                   "Meong|F / ikon kucing",
                   "Jeda|Esc / ikon jeda",
@@ -509,18 +541,18 @@ function App() {
                 <p>Baju pink • {p.coins} koin tersedia</p>
                 <button
                   className="primary"
-                  disabled={!p.owned && p.coins < 80}
+                  disabled={!p.owned && p.coins < 40}
                   onClick={() => {
                     if (!p.owned) {
                       p.owned = true;
-                      p.coins -= 80;
+                      p.coins -= 40;
                     }
                     p.pink = !p.pink;
                     save();
                     refresh();
                   }}
                 >
-                  {p.owned ? (p.pink ? "Lepas" : "Pakai") : "Beli • 80 koin"}
+                  {p.owned ? (p.pink ? "Lepas" : "Pakai") : "Beli • 40 koin"}
                 </button>
               </>
             )}
@@ -580,7 +612,9 @@ function App() {
             )}
             {!panel && m === "result" && (
               <>
-                <p>Hari {d.day} • 17.00</p>
+                <p>
+                  Hari {d.day} • 17.00 • {d.found.length * 5} koin dipungut
+                </p>
                 {tasks}
                 <p>
                   Kenakalan {d.pranks} {d.pranks >= 30 ? "• Si Usil" : ""}
@@ -615,6 +649,10 @@ function App() {
       )}
     </main>
   );
+}
+function releaseStick(e: React.PointerEvent<HTMLDivElement>) {
+  stick.x = stick.z = 0;
+  e.currentTarget.firstElementChild?.removeAttribute("style");
 }
 function joystick(e: React.PointerEvent<HTMLDivElement>) {
   const el = e.currentTarget;

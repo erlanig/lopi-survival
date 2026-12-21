@@ -1,13 +1,27 @@
+import { coins, trail, nearSpot, zoneAt, duration } from "./activities";
+import { earn } from "./day";
 import { relay } from "./relay";
 import { create } from "zustand";
 import type { Peer, DataConnection } from "peerjs";
 import { d, enterOnline, exitOnline, mode, notify, tone } from "./day";
 
-export const games = ["Kejar-kejaran", "Petak umpet", "Usil bareng"];
+export const games = [
+  "Kejar-kejaran",
+  "Petak umpet",
+  "Usil bareng",
+  "Buru koin",
+  "Reli rumah",
+  "Rebut zona",
+  "Bola taman",
+];
 export const rules = [
   "Sentuh teman untuk mencetak poin dan bertukar peran. Raih 5 poin atau unggul saat waktu habis.",
   "Dua ronde bergantian. Ada 15 detik untuk bersembunyi. Sentuh teman atau periksa kardus tempat ia bersembunyi dengan E. Makin cepat, makin tinggi skormu.",
   "Jatuhkan gelas di dapur, pulpen di meja kerja dan tisu di rak dekat sofa. Salah satu kucing juga harus mengeong dekat pemilik di pintu. Keduanya harus ikut beraksi!",
+  "Kumpulkan koin di rumah dan halaman. Setiap keping hanya bisa direbut sekali.",
+  "Ikuti cincin emas dari pintu taman hingga kamar tidur. Yang pertama mencapai tujuh pos menang.",
+  "Berdiri sendirian di lingkaran berwarna untuk mencetak poin. Zona berpindah setiap 25 detik.",
+  "Dorong bola ke gawang lawan di taman. Raih tiga gol atau unggul saat waktu habis.",
 ];
 export const boxes = [
   [2.94, 1.05],
@@ -18,6 +32,47 @@ function nearby(p: { x: number; y: number; z: number }) {
     ? boxes.findIndex(([x, z]) => Math.hypot(p.x - x, p.z - z) < 0.94) + 1
     : 0;
 }
+export const handles = [
+  [4.53, 8.24],
+  [4.53, 9.34],
+  [6.77, 8.24],
+  [6.77, 9.34],
+  [5.65, 10.84],
+];
+export function carSpot(p: { x: number; y: number; z: number }) {
+  if (p.y > 0.34) return -1;
+  let best = 0.91,
+    index = -1;
+  handles.forEach(([x, z], i) => {
+    const distance = Math.hypot(p.x - x, p.z - z);
+    if (distance < best) {
+      best = distance;
+      index = i;
+    }
+  });
+  return index;
+}
+export function doors() {
+  return net.active ? net.match.doors : d.doors;
+}
+export function moveDoor(index: number, open: boolean) {
+  if (index < 0 || index > 4) return;
+  const obj = net.active ? net.match : d;
+  if (net.active && !net.host) send("door", { index, open });
+  obj.doors = open ? obj.doors | (1 << index) : obj.doors & ~(1 << index);
+  tone(open ? 240 : 145, 0.22, 80);
+}
+export function hidden() {
+  return net.active ? net.local.hide : d.hidden;
+}
+export function conceal(n: number) {
+  if (net.active) net.local.hide = n;
+  else d.hidden = n;
+}
+export function searchVehicle(spot: number) {
+  if (net.host) checkBox(spot);
+  else send("search", spot);
+}
 let searched = false;
 export function hidingPrompt() {
   if (!net.active || net.game !== 1 || blind()) return "";
@@ -25,12 +80,22 @@ export function hidingPrompt() {
   if (!nearby(d)) return "";
   return net.match.seeker === net.slot ? "Periksa kardus" : "Sembunyi";
 }
-function checkBox() {
+function checkBox(index = 0) {
   const hunter = net.match.seeker;
   const target = hunter === 0 ? net.remote : net.local;
-  const spot = nearby(hunter === 0 ? d : net.remote);
+  const seeker = hunter === 0 ? d : net.remote;
+  const spot =
+    index === 8
+      ? Math.hypot(seeker.x - target.x, seeker.z - target.z) < 0.91
+        ? 8
+        : 0
+      : index >= 3
+        ? carSpot(seeker) === index - 3
+          ? index
+          : 0
+        : nearby(seeker);
   if (spot && target.hide === spot) searched = true;
-  else if (hunter === 0) notify("Kardus kosong!");
+  else if (hunter === 0) notify("Kosong!");
   else send("empty");
 }
 export function hideAction(id: string) {
@@ -72,6 +137,7 @@ const pose = () => ({
   low: false,
   act: "",
   hide: 0,
+  crate: [0, 0, 0, -1],
 });
 const poses: { at: number; p: ReturnType<typeof pose> }[] = [];
 export function visualPose() {
@@ -93,7 +159,11 @@ export function visualPose() {
 function round() {
   return {
     time: 0,
+    doors: 0,
     points: [0, 0],
+    found: [] as number[],
+    zoneTick: 0,
+    goal: 0,
     seeker: 0,
     until: 3,
     turn: 0,
@@ -117,6 +187,7 @@ export const net = {
   local: pose(),
   match: round(),
   sent: 0,
+  paid: 0,
   otherReady: false,
   localReady: false,
   started: false,
@@ -182,6 +253,7 @@ export function begin() {
     slot: s.host ? 0 : 1,
     match: round(),
     sent: 0,
+    paid: 0,
     localReady: false,
     otherReady: false,
     started: false,
@@ -189,18 +261,34 @@ export function begin() {
     remote: {
       ...pose(),
       x: s.iwing ? -1.3 : 1.32,
-      z: s.iwing ? 1.85 : 1,
+      z: s.iwing ? 1.46 : 1,
       a: s.iwing ? -1.25 : 1.9,
     },
   });
   patch({ page: "playing", serial: s.serial + 1 });
   enterOnline(s.iwing);
+  if (s.game === 6) {
+    d.x = s.iwing ? 2.5 : -1.1;
+    d.z = 8.55;
+    d.yaw = s.iwing ? Math.PI / 2 : -Math.PI / 2;
+  }
+  d.crate = s.iwing ? [1.48, 0, 1.68, 0] : [-0.92, 0, 0.96, 0];
+  net.local.crate = d.crate;
+  net.remote.crate = s.iwing ? [-0.92, 0, 0.96, 0] : [1.48, 0, 1.68, 0];
 }
 export function loadedScene() {
   if (!net.active) return;
   net.localReady = true;
   send("loaded");
   if (net.otherReady) net.started = true;
+  const local = net.local;
+  const retry = window.setInterval(() => {
+    if (!net.active || local !== net.local || net.started) {
+      clearInterval(retry);
+      return;
+    }
+    send("loaded");
+  }, 950);
 }
 export function pauseRoom(value: boolean) {
   if (!net.active || net.match.done || room.getState().recovering) return;
@@ -257,7 +345,7 @@ export function remaining() {
         ? 120
         : net.game === 1
           ? (net.match.turn + 1) * 75
-          : 180) - net.match.time,
+          : duration[net.game]) - net.match.time,
     ),
   );
 }
@@ -269,7 +357,9 @@ function incoming(type: string, v: any) {
     if (
       !s.host &&
       type === "options" &&
-      [0, 1, 2].includes(v?.game) &&
+      Number.isInteger(v?.game) &&
+      v.game >= 0 &&
+      v.game < games.length &&
       typeof v.iwing === "boolean"
     ) {
       clearTimeout(timeout);
@@ -287,6 +377,7 @@ function incoming(type: string, v: any) {
     return;
   }
   if (type === "loaded") {
+    if (!net.started && net.localReady) send("loaded");
     net.otherReady = true;
     if (net.localReady) net.started = true;
     return;
@@ -304,8 +395,16 @@ function incoming(type: string, v: any) {
     net.match.seeker === 1 &&
     net.match.time >= net.match.until
   )
-    checkBox();
-  if (type === "empty" && !net.host) notify("Kardus kosong!");
+    checkBox(Number.isInteger(v) ? v : 0);
+  if (
+    type === "door" &&
+    net.host &&
+    Number.isInteger(v?.index) &&
+    carSpot(net.remote) === v.index &&
+    typeof v.open === "boolean"
+  )
+    moveDoor(v.index, v.open);
+  if (type === "empty" && !net.host) notify("Kosong!");
   if (type === "meow") {
     tone(425, 0.5, 665);
     if (net.host && Math.hypot(net.remote.x - 1.97, net.remote.z - 3.18) < 1.4)
@@ -322,13 +421,25 @@ function incoming(type: string, v: any) {
   if (
     !p ||
     ![p.x, p.y, p.z, p.a, p.v].every(Number.isFinite) ||
-    Math.abs(p.x) > 4.1 ||
-    Math.abs(p.z) > 5.1 ||
+    p.x < -6.15 ||
+    p.x > 10.15 ||
+    p.z < -5.2 ||
+    p.z > 14.2 ||
     p.y < 0 ||
-    p.y > 3 ||
+    p.y > 6.3 ||
     Math.abs(p.v) > 4
   )
     return;
+  if (
+    !Array.isArray(p.crate) ||
+    p.crate.length !== 4 ||
+    !p.crate.every(Number.isFinite)
+  )
+    p.crate = net.remote.crate;
+  if (net.localReady && !net.started) {
+    net.started = net.otherReady = true;
+    send("loaded");
+  }
   net.remote = p;
   poses.push({ p, at: performance.now() });
   if (poses.length > 12) poses.shift();
@@ -343,6 +454,7 @@ function incoming(type: string, v: any) {
       ) ||
       !Array.isArray(m.fallen) ||
       !Array.isArray(m.points) ||
+      !Array.isArray(m.found) ||
       typeof m.message !== "string" ||
       !Number.isFinite(m.time)
     )
@@ -355,7 +467,7 @@ function incoming(type: string, v: any) {
     net.match = m;
     d.t = m.time;
     d.fallen = m.fallen;
-    if (m.done) mode("finish");
+    if (m.done) finishMatch();
   }
 }
 function paired(host: boolean, route: string) {
@@ -529,6 +641,21 @@ export function openRoom(host: boolean, code = "") {
   });
   if (host) direct();
 }
+function finishMatch() {
+  if (!net.paid) {
+    net.paid =
+      20 +
+      ((
+        net.game === 2
+          ? winTeam()
+          : net.match.points[net.slot] > net.match.points[1 - net.slot]
+      )
+        ? 10
+        : 0);
+    earn(net.paid);
+  }
+  mode("finish");
+}
 export function tickRoom(dt: number, clear: boolean) {
   const m = net.match;
   if (!net.started || m.done) return;
@@ -574,14 +701,60 @@ export function tickRoom(dt: number, clear: boolean) {
           net.local.hide = 0;
         }
       }
-    } else m.done = m.time >= 180 || winTeam();
+    } else if (net.game === 2) m.done = m.time >= 180 || winTeam();
+    else {
+      const players = [d, net.remote];
+      if (net.game === 3) {
+        players.forEach((p, i) =>
+          coins.forEach((spot, j) => {
+            if (!m.found.includes(j) && nearSpot(p, spot)) {
+              m.found.push(j);
+              m.points[i]++;
+              tone(1080);
+            }
+          }),
+        );
+      } else if (net.game === 4) {
+        players.forEach((p, i) => {
+          const spot = trail[m.points[i]];
+          if (spot && nearSpot(p, spot, 0.76)) {
+            m.points[i]++;
+            alertBoth(catName(i) + " • Pos " + m.points[i]);
+          }
+        });
+      } else if (net.game === 5) {
+        if (Math.floor(m.time) > m.zoneTick) {
+          m.zoneTick = Math.floor(m.time);
+          const inside = players.map((p) => nearSpot(p, zoneAt(m.time), 1.03));
+          if (inside[0] !== inside[1]) m.points[inside[0] ? 0 : 1]++;
+        }
+      } else if (net.game === 6) {
+        const p = m.objects[3];
+        if (
+          p &&
+          Math.abs(p[2] - 8.55) < 0.99 &&
+          p[1] < 0.77 &&
+          (p[0] < -1.35 || p[0] > 2.93)
+        ) {
+          const i = +(net.iwing ? p[0] > 0 : p[0] < 0);
+          m.points[i]++;
+          m.goal++;
+          alertBoth("Gol untuk " + catName(i) + "!");
+        }
+      }
+      m.done =
+        m.time >= duration[net.game] ||
+        (net.game === 3 && m.found.length === coins.length) ||
+        (net.game === 4 && Math.max(...m.points) >= trail.length) ||
+        (net.game === 6 && Math.max(...m.points) >= 3);
+    }
   }
   net.sent += dt;
   if (net.sent >= 1 / 24 || m.done) {
     net.sent %= 1 / 24;
     send("frame", { p: net.local, m: net.host ? m : undefined });
   }
-  if (m.done) mode("finish");
+  if (m.done) finishMatch();
 }
 export function winTeam() {
   const m = net.match;

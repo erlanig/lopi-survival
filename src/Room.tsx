@@ -1,3 +1,7 @@
+import { coins, trail, zoneAt } from "./activities";
+import { d, sofa } from "./day";
+import { conceal } from "./online";
+import { Coins, Flag, Target, Volleyball } from "lucide-react";
 import { useState } from "react";
 import {
   Check,
@@ -37,7 +41,7 @@ export function Room() {
     m = ui((x) => x.mode);
   const [code, setCode] = useState(valid(invited) ? invited : ""),
     [copied, copy] = useState("");
-  const icons = [Footprints, EyeOff, Heart];
+  const icons = [Footprints, EyeOff, Heart, Coins, Flag, Target, Volleyball];
   if (s.page === "closed") return null;
   if (s.recovering)
     return (
@@ -71,9 +75,24 @@ export function Room() {
         "　:　" +
         a.points[net.iwing ? net.slot : 1 - net.slot] +
         " Iwing";
+    const objective =
+      net.game === 3
+        ? `${a.found.length}/${coins.length} koin ditemukan`
+        : net.game === 4
+          ? `Tujuan • ${trail[a.points[net.slot]]?.[3] || "Finis"}`
+          : net.game === 5
+            ? `Zona • ${zoneAt(a.time)[3]} · ${25 - (Math.floor(a.time) % 25)} dtk`
+            : net.game === 6
+              ? `Bidik gawang ${net.iwing ? "pink" : "hijau"}`
+              : "";
     const line =
-      a.seeker !== net.slot && net.local.hide
-        ? "Di dalam kardus · Diam dulu!"
+      objective ||
+      (a.seeker !== net.slot && net.local.hide
+        ? net.local.hide === 7
+          ? "Di bagasi"
+          : net.local.hide >= 3 && net.local.hide <= 6
+            ? "Di dalam mobil"
+            : "Di dalam kardus"
         : team
           ? a.actors !== 3 && a.fallen.length === 3
             ? "Kedua pemain harus beraksi"
@@ -89,7 +108,7 @@ export function Room() {
             : (a.seeker === net.slot
                 ? "Kamu mengejar"
                 : "Lari dari " + catName(a.seeker)) +
-              (count ? " • Aman " + count + " dtk" : "");
+              (count ? " • Aman " + count + " dtk" : ""));
     if (m === "play")
       return (
         <>
@@ -141,11 +160,27 @@ export function Room() {
             {title} • {me}
           </p>
           <b>{score}</b>
+          {net.paid > 0 && <p>+{net.paid} koin</p>}
           {m === "pause" ? (
             <>
               <p>{rules[net.game]}</p>
               <button className="primary" onClick={() => pauseRoom(false)}>
                 Lanjutkan
+              </button>
+              <button
+                className="link"
+                onClick={() => {
+                  conceal(0);
+                  sofa();
+                  if (net.game === 6) {
+                    d.x = net.iwing ? 2.5 : -1.1;
+                    d.z = 8.55;
+                    d.y = 0;
+                  }
+                  pauseRoom(false);
+                }}
+              >
+                Atur ulang posisi saya
               </button>
             </>
           ) : net.host ? (

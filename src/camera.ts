@@ -15,7 +15,7 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     )
       return;
     const box = new T.Box3().setFromObject(obj);
-    if (box.max.y < 0.06 || box.min.y > 2.6) return;
+    if (box.max.y < 0.06 || box.min.y > 5.9) return;
     blockers.push({ obj, box: box.expandByScalar(0.046) });
   });
   const focus = new T.Vector3(),
@@ -91,7 +91,7 @@ export function follow(scene: T.Scene, camera: T.Camera) {
         continue;
       const r = hit.distanceTo(focus);
       if (r > reach || box.containsPoint(focus)) continue;
-      if (box.max.y > 2.5)
+      if (box.max.y > focus.y + 1.13)
         desired = Math.max(
           desired,
           Math.acos(Math.min(1, Math.max(0.09, r - 0.03) / reach)),

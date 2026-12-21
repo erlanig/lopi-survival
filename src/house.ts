@@ -28,9 +28,14 @@ export function house(s: T.Scene) {
     walls.push({ x, z, w, l, b, h });
     return box(s, c, x, (h + b) / 2, z, w, h - b, l, r);
   }
-  const sizes = [-4.05, 4.05];
-  for (const x of sizes) solid("#f5dcc3", x, -0.5, 0.12, 9, 3);
-  for (const z of [-5, 4]) solid("#ffdfba", 0, z, 8, 0.12, 3);
+  solid("#f5dcc3", -4.05, -0.5, 0.12, 9, 3);
+  solid("#f5dcc3", 4.05, -1.565, 0.12, 6.87, 3);
+  solid("#f5dcc3", 4.05, 3.715, 0.12, 0.57, 3);
+  solid("#f5dcc3", 4.05, 2.65, 0.12, 1.56, 3, 2.22);
+  solid("#ffdfba", 0, -5, 8, 0.12, 3);
+  solid("#ffdfba", -1.41, 4, 5.18, 0.12, 3);
+  solid("#ffdfba", 3.38, 4, 1.24, 0.12, 3);
+  solid("#ffdfba", 1.97, 4, 1.58, 0.12, 3, 2.22);
   solid("#e9c7aa", 0, -2.8, 0.13, 4.4, 3);
   for (const x of [-3.58, 0, 3.58])
     solid("#ebc5a7", x, -0.65, x ? 0.85 : 2.36, 0.14, 3);
@@ -71,9 +76,9 @@ export function house(s: T.Scene) {
   }
   // Framed botanical prints and timber trim
   for (const i of [-1, 1]) {
-    box(s, wood, i * 3.91, 0.06, -0.5, 0.06, 0.12, 9);
+    if (i === -1) box(s, wood, -3.91, 0.06, -0.5, 0.06, 0.12, 9);
     box(s, wood, i * 2, 0.06, -4.895, 4, 0.12, 0.065);
-    box(s, wood, i * 2, 0.06, 3.89, 4, 0.12, 0.065);
+    if (i === -1) box(s, wood, -2, 0.06, 3.89, 4, 0.12, 0.065);
   }
   function print(x: number, y: number, z: number, ry: number) {
     const frame = put(s, new T.Group(), x, y, z);
@@ -122,7 +127,7 @@ export function house(s: T.Scene) {
   }
   windowAt(-2, -4.9, 0);
   windowAt(2, -4.9, 0);
-  windowAt(3.92, 1.72, -Math.PI / 2);
+  windowAt(3.92, 0.36, -Math.PI / 2);
   function plant(x: number, y: number, z: number, r: number) {
     if (!y) walls.push({ x, z, w: r * 1.22, l: r * 1.22, b: 0, h: r });
     const pot = new T.Mesh(
@@ -150,9 +155,13 @@ export function house(s: T.Scene) {
   plant(-3.49, 0, 3.35, 0.4);
   plant(3.45, 0, 3.37, 0.39);
   plant(0.58, 0, -0.12, 0.27);
-  box(s, wood, 1.97, 1.1, 3.91, 1.35, 2.2, 0.1);
-  box(s, dark, 1.97, 1.14, 3.85, 1.11, 1.94, 0.04);
-  egg(s, "#eda946", 1.55, 1, 3.78, 0.07);
+  const door = put(s, new T.Group(), 1.18, 0, 4);
+  door.userData.dynamic = true;
+  box(door, wood, 0.79, 1.1, 0, 1.58, 2.2, 0.088, 0.035);
+  for (const i of [-1, 1]) {
+    box(door, dark, 0.79, 1.14, i * 0.048, 1.31, 1.92, 0.023, 0.01);
+    egg(door, "#eda946", 1.37, 1, i * 0.101, 0.066);
+  }
   for (let j = 0; j < 3; j++)
     box(
       s,
@@ -382,6 +391,10 @@ export function house(s: T.Scene) {
     ball,
     mouse,
     update() {
+      door.rotation.y +=
+        ((Math.hypot(d.x - 1.97, d.z - 4) < 1.85 ? -1.53 : 0) -
+          door.rotation.y) *
+        0.23;
       drops.visible = d.t >= 360;
       if (drops.visible)
         drops.children.forEach(

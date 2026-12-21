@@ -14,6 +14,7 @@ const kinds = new Set([
   "pause",
   "again",
   "search",
+  "door",
   "empty",
   "meow",
   "push",

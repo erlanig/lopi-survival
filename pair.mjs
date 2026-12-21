@@ -14,7 +14,9 @@ const b = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 const [a, c] = await Promise.all(
-  [0, 1].map(() => b.newPage({ viewport: { width: 1000, height: 610 } })),
+  [0, 1].map((i) =>
+    b.newPage({ hasTouch: !!i, viewport: { width: 1000, height: 610 } }),
+  ),
 );
 for (const p of [a, c]) {
   p.setDefaultTimeout(26000);
@@ -68,9 +70,25 @@ try {
     await a.waitForSelector(".match");
     console.log("socket resumed");
   }
-  await c.keyboard.down("w");
-  await c.waitForTimeout(750);
-  await c.keyboard.up("w");
+  const controls = await c.locator(".stick").boundingBox();
+  assert(controls);
+  const client = await c.context().newCDPSession(c);
+  const finger = { x: controls.x + 56, y: controls.y + 56, id: 1 };
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [finger],
+  });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ ...finger, y: finger.y - 39 }],
+  });
+  await a.keyboard.down("ArrowUp");
+  await c.waitForTimeout(780);
+  await a.keyboard.up("ArrowUp");
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
   if (!live) {
     const state = async (p) =>
       p.evaluate(async () => {
@@ -85,6 +103,9 @@ try {
     await a.waitForTimeout(750);
     const sa = await state(a),
       sc = await state(c);
+    console.log("Walk", sa.mine.x, sc.mine.x);
+    assert(sa.mine.x < 1.1 && sc.mine.x > -0.94);
+    assert(Math.hypot(sc.other.x - sa.mine.x, sc.other.z - sa.mine.z) < 0.2);
     console.log(
       "distance",
       Math.hypot(sa.other.x - sc.mine.x, sa.other.z - sc.mine.z),
@@ -144,6 +165,10 @@ try {
         (await import("/src/online.ts")).net.match.time = t;
       }, time);
     }
+    for (const p of [a, c])
+      await p.evaluate(async () => {
+        window.online = await import("/src/online.ts");
+      });
     await replay("Petak umpet");
     await a.getByText("Tutup mata…").waitFor();
     await place(c, 2.94, 0, 1.67);
@@ -154,14 +179,47 @@ try {
     await a.locator(".action").filter({ hasText: "Periksa kardus" }).click();
     await c.getByText("Tutup mata…").waitFor();
     assert.equal((await state(c)).turn, 1);
-    await skip(149.95);
+    await place(a, 5.65, 0, 11.31);
+    for (const label of ["Buka bagasi", "Masuk bagasi"])
+      await a.locator(".action").filter({ hasText: label }).click();
+    await c.waitForFunction(() => window.online.net.remote.hide === 7);
+    await skip(90.1);
+    await place(c, 5.65, 0, 11.18);
+    await c.locator(".action").filter({ hasText: "Periksa bagasi" }).click();
     await a.getByText("Main lagi").waitFor();
     await replay("Kejar-kejaran");
     await skip(3.5);
     await place(c, 1.15, 0, 1.05);
     await a.waitForTimeout(500);
     assert.equal((await state(c)).points[0], 1);
-    console.log("All three modes passed");
+    await skip(120);
+    await a.getByText("Main lagi").waitFor();
+    for (const [game, time] of [
+      ["Buru koin", 120],
+      ["Reli rumah", 150],
+      ["Rebut zona", 150],
+      ["Bola taman", 120],
+    ]) {
+      await replay(game);
+      await a.waitForSelector(".match");
+      await a.waitForFunction(() => window.online.net.match.time > 0.12);
+      if (game === "Buru koin") {
+        await place(c, 6.89, 3, -3.43);
+        await a.waitForFunction(() => window.online.net.match.points[1] > 0);
+      }
+      if (game === "Reli rumah") {
+        await place(a, 1.97, 0, 3.23);
+        await c.waitForFunction(() => window.online.net.match.points[0] > 0);
+      }
+      if (game === "Rebut zona") {
+        await place(c, 0, 0, 1.23);
+        await a.waitForFunction(() => window.online.net.match.points[1] > 0);
+      }
+      if (game === "Bola taman") break;
+      await skip(time);
+      await a.getByText("Main lagi").waitFor();
+    }
+    console.log("Seven modes started");
   }
   if (process.env.CAPTURE) await a.screenshot({ path: "multiplayer.jpg" });
   await button(a, "Jeda");

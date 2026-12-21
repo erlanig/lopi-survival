@@ -25,7 +25,8 @@ export function dynamics(room: ReturnType<typeof house>) {
       }),
     );
   }
-  obstacle(0, -0.1, -0.5, 8, 0.2, 9);
+  obstacle(2, -0.1, 4.5, 16, 0.2, 19);
+  sim.broadphase = new C.SAPBroadphase(sim);
   for (const { x, z, w, l, b, h } of room.walls)
     obstacle(x, (b + h) / 2, z, w, h - b, l);
   const ids = ["gelas", "pulpen", "tisu", "Main"];
@@ -81,6 +82,7 @@ export function dynamics(room: ReturnType<typeof house>) {
     });
   }
   reset();
+  let lastGoal = -1;
   function tap(i: number, slot: number, manual: boolean, speed: number) {
     const b = bodies[i],
       p = b.position;
@@ -97,13 +99,17 @@ export function dynamics(room: ReturnType<typeof house>) {
     )
       return;
     if (!manual && speed < 0.09) return;
+    if (p.y > actor.y + 0.58) return;
     let dx = x / Math.max(0.01, r),
       dz = z / Math.max(0.01, r);
     if (manual || r < 0.04) {
-      dx = [-0.92, 0.22, 0.96, -Math.sin(d.yaw)][i];
-      dz = [0.39, 0.97, 0.23, -Math.cos(d.yaw)][i];
+      const yaw = slot === 0 ? d.yaw : net.remote.a;
+      dx = [-0.92, 0.22, 0.96, -Math.sin(yaw)][i];
+      dz = [0.39, 0.97, 0.23, -Math.cos(yaw)][i];
     }
-    const power = manual ? 2.55 : Math.min(3.6, 1.68 + speed * 0.79);
+    const power =
+      (manual ? 2.55 : Math.min(3.8, 1.42 + speed * 1.04)) *
+      (i === 3 ? 1.53 : 1);
     b.wakeUp();
     b.position.y += 0.006;
     b.velocity.set(dx * power, manual ? 1.04 : 0.49, dz * power);
@@ -128,6 +134,23 @@ export function dynamics(room: ReturnType<typeof house>) {
   function step(speed: number) {
     if (net.active && !net.host) return;
     if (day !== d.day) reset();
+    if (net.active && net.game === 6) {
+      const ball = bodies[3],
+        p = ball.position;
+      if (
+        lastGoal !== net.match.goal ||
+        p.x < -2 ||
+        p.x > 3.7 ||
+        p.z < 5.1 ||
+        p.z > 12.3
+      ) {
+        lastGoal = net.match.goal;
+        ball.wakeUp();
+        p.set(0.84, 0.36, 8.55);
+        ball.velocity.setZero();
+        ball.angularVelocity.setZero();
+      }
+    }
     bodies.forEach((_, i) => {
       tap(i, 0, false, speed);
       if (net.active) tap(i, 1, false, net.remote.v);

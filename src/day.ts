@@ -19,6 +19,10 @@ export const fresh = (day = 1) => ({
   empty: 0,
   sleep: 0,
   reward: 0,
+  hidden: 0,
+  doors: 0,
+  found: [] as number[],
+  crate: [-1.02, 0, 1.28, 0],
   friend: "",
   reaction: "",
   reactionAt: -30,
@@ -32,7 +36,7 @@ export function enterOnline(iwing: boolean) {
   d = fresh();
   d.x = iwing ? 1.32 : -1.3;
   d.y = 0;
-  d.z = iwing ? 1 : 1.85;
+  d.z = iwing ? 1 : 1.46;
   d.yaw = iwing ? 1.9 : -1.25;
   stick.pitch = 0.31;
   mode("play");
@@ -88,9 +92,8 @@ export async function load() {
   }
 }
 export async function save() {
-  if (solo) return;
   try {
-    await db.put("save", { profile, d }, "main");
+    await db.put("save", { profile, d: solo ?? d }, "main");
   } catch {
     set({ error: true });
   }
@@ -148,8 +151,13 @@ export function start(reset = false) {
   );
 }
 export function sofa() {
-  Object.assign(d, { x: -1.6, z: 2.66, y: 0.45, yaw: 0, sleep: 0 });
+  Object.assign(d, { x: -1.6, z: 2.66, y: 0.45, yaw: 0, sleep: 0, hidden: 0 });
   stick.pitch = 0.32;
+}
+export function earn(amount: number) {
+  profile.coins += amount;
+  save();
+  tone(980, 0.24, 1520);
 }
 export const breakfast = () => d.food >= 0 && d.water >= 0;
 export const bonus = () =>

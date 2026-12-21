@@ -777,3 +777,170 @@ h3 {
     font-size: 12px;
   }
 }
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.modes button {
+  height: 47px;
+  font-size: 13px;
+  gap: 2px;
+}
+.modes button:last-child {
+  grid-column: span 3;
+  flex-direction: row;
+  gap: 8px;
+  height: 36px;
+}
+.where,
+.alternate {
+  position: absolute;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fff4dcf5;
+  border-radius: 22px;
+  padding: 7px 15px;
+  white-space: nowrap;
+  color: #814a37;
+  font-size: 14px;
+  font-weight: 900;
+}
+.where {
+  top: 5%;
+  pointer-events: none;
+}
+.where svg {
+  color: #de8b16;
+}
+.alternate {
+  left: auto;
+  right: 3%;
+  bottom: 14%;
+  transform: none;
+  width: auto;
+  height: 46px;
+  padding: 5px 18px;
+}
+.alternate kbd {
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 2px 4px;
+}
+.stick,
+.stick div {
+  touch-action: none;
+}
+.stick div {
+  pointer-events: none;
+}
+@media (any-pointer: coarse) {
+  .touch {
+    display: flex;
+    position: absolute;
+    right: 5%;
+    bottom: 10%;
+    align-items: end;
+    gap: 12px;
+  }
+  .stick {
+    position: fixed;
+    left: 7%;
+    bottom: 9%;
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: #fff4;
+    border: 3px solid #fffb;
+    display: grid;
+    place-items: center;
+  }
+  .stick div {
+    width: 53px;
+    height: 53px;
+    border-radius: 50%;
+    background: #fffc;
+  }
+  .desktop {
+    display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 850px) {
+  .alternate {
+    right: 5%;
+    bottom: calc(10% + 88px);
+    font-size: 13px;
+    padding: 5px 9px;
+    min-height: 48px;
+  }
+  .where {
+    font-size: 12px;
+    padding: 6px 11px;
+  }
+  .match {
+    max-width: 34vw;
+  }
+  .action {
+    font-size: 16px;
+  }
+}
+@media (max-width: 620px) {
+  .where {
+    top: 19%;
+  }
+  .match {
+    max-width: 51vw;
+  }
+  .alternate {
+    bottom: 40%;
+    right: 7%;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .room:has(.modes) {
+    width: min(730px, 96vw);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 16px;
+    padding: 11px 17px;
+  }
+  .room:has(.modes) h2 {
+    font-size: 21px;
+    grid-column: span 2;
+  }
+  .room .modes {
+    grid-area: 2/2/4/3;
+    margin-top: 0;
+  }
+  .room .players {
+    margin: 0;
+  }
+  .room .invite {
+    padding: 4px;
+  }
+  .room .invite strong {
+    font-size: 16px;
+  }
+  .room .rules {
+    font-size: 13px;
+    margin: 5px;
+  }
+  .room .status {
+    font-size: 13px;
+  }
+  .room:has(.modes) .primary {
+    margin: 0;
+    font-size: 16px;
+    padding: 6px 11px;
+  }
+  .room .close {
+    top: 1px;
+    right: 5px;
+    height: 34px;
+    width: 34px;
+  }
+}

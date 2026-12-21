@@ -10,6 +10,15 @@ Pilih **Main online** lalu **Buat room**. Bagikan tautan atau kode tujuh karakte
 - **Petak umpet** berlangsung dua ronde. Pencari menutup mata selama 15 detik, lalu punya satu menit untuk mencari. Tekan E di dekat kardus ruang keluarga atau ruang kerja untuk bersembunyi, keluar atau memeriksa isinya.
 - **Usil bareng** memberi waktu tiga menit. Jatuhkan gelas di dapur, pulpen di meja kerja dan kotak tisu di rak dekat sofa. Tekan F di dekat pemilik di pintu. Kedua pemain harus berkontribusi.
 
+- **Buru koin** mengadu jumlah koin yang dipungut di rumah dan halaman.
+- **Reli rumah** mengajak kedua pemain melewati penanda secara berurutan.
+- **Rebut zona** memberi poin saat satu pemain menguasai lingkaran yang berpindah.
+- **Bola taman** dimainkan di halaman. Dorong bola ke gawang lawan.
+
+Tangga ada di sisi kanan ruang keluarga. Lewati pintu otomatis bertanda TAMAN untuk keluar ke halaman berpagar. Di dekat Raize putih, tekan **E** untuk membuka salah satu dari empat pintu atau bagasi. Tekan **E** lagi untuk masuk saat bermain solo atau menjadi pemain yang bersembunyi. Panel menutup otomatis. Tekan **E** untuk keluar atau untuk memeriksa tempat persembunyian saat menjadi pencari. **Q** menutup panel yang terbuka.
+
+Dekati kardus kecil dan tekan **Q** untuk membawa atau meletakkannya di area kosong. Saat membawanya tekan **E** untuk berlindung. Di ponsel gunakan tombol aksi yang muncul. Koin yang dipungut dalam permainan solo bernilai 5 per keping. Menyelesaikan pertandingan berdua memberi 20 koin dan kemenangan memberi tambahan 10 koin.
+
 Game mencoba WebSocket di /api/room terlebih dahulu. Server meneruskan pesan ke satu rekan dalam room. Setiap perangkat menyimpan token sementara untuk mengambil kembali kursinya jika koneksi terputus. Biarkan tab terbuka. Setelah tersambung kembali, pilih **Lanjutkan**. Jika terputus lebih dari 20 detik, buat room baru.
 
 Daftar room berada di memori satu proses server. Bila kedua pemain masuk ke proses berbeda atau WebSocket server tidak tersedia, game mencoba koneksi langsung WebRTC melalui PeerJS. Koneksi langsung memerlukan dukungan jaringan kedua pemain. Pembuat room mengendalikan skor, waktu dan fisika. Jeda berlaku untuk keduanya dan sesi berdua terpisah dari simpanan solo.
@@ -38,4 +47,4 @@ Tahan lompat untuk membidik pijakan, lalu lepaskan. Di menu jeda tersedia opsi k
 
 React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengendali kinematik serta kotak tabrakan pada 60 langkah per detik. Lopi, Rawing, pemilik dan perabot menggunakan geometri prosedural bergaya ilustrasi 3D. Tekstur bulu mengikuti permukaan tubuh. Kamera menyesuaikan posisi dan menyembunyikan bagian perabot yang menghalangi pandangan. Ilustrasi pembuka dari pemilik proyek tampil sebagai menu statis dengan partikel. Gerakan kucing, efek dan musik dibuat lewat kode. Cannon-es menghitung gerak benda, gravitasi, gesekan dan pantulan pada 120 langkah per detik. Adegan kepulangan menampilkan kedua kucing dan pemilik sebelum rekap.
 
-`npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. `npm run test:online` membuka dua sesi Chrome terpisah, memerlukan koneksi internet dan menguji ketiga mode dengan beberapa posisi dan waktu yang dipercepat. `node pair.mjs --live` memeriksa sambungan dua sesi di Vercel. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.
+`npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. `npm run test:online` membuka dua sesi Chrome terpisah, memerlukan koneksi internet dan menguji tujuh mode dengan beberapa posisi dan waktu yang dipercepat. `node pair.mjs --live` memeriksa sambungan dua sesi di Vercel. `node tour.mjs` menguji tangga dan akses halaman. `node car-test.mjs` menguji kardus, pintu mobil dan bagasi. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.
