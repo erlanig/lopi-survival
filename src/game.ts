@@ -1,3 +1,13 @@
+import { dynamics } from "./physics";
+import {
+  net,
+  blind,
+  hidingPrompt,
+  hideAction,
+  tickRoom,
+  action as onlineAction,
+  loadedScene,
+} from "./online";
 import { family } from "./family";
 import { finish, contact } from "./surfaces";
 import { follow } from "./camera";
@@ -21,8 +31,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
   const world = house(scene),
     daylight = finish(scene),
     followCamera = follow(scene, camera),
-    cat = kitten(scene),
-    friends = family(scene, world.ball);
+    cat = kitten(scene, net.active && net.iwing),
+    friends = family(scene, world.ball),
+    physics = dynamics(world);
+  loadedScene();
   const prev = new T.Vector3(d.x, d.y, d.z),
     current = new T.Vector3();
   let priorAngle = d.yaw;
@@ -46,7 +58,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
 
   shadow.castShadow = false;
 
-  let vy = 0,
+  let spin = 0,
+    footSpeed = 0,
+    vy = 0,
     ground = true,
     buffer = 0,
     last = "",
@@ -80,7 +94,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
       cos = Math.cos(d.yaw);
     const a = +keys.has("KeyD") - +keys.has("KeyA") + stick.x,
       b = +keys.has("KeyW") - +keys.has("KeyS") - stick.z;
-    const mag = Math.hypot(a, b),
+    const locked = net.active && (blind() || !!net.local.hide);
+    const mag = locked ? 0 : Math.hypot(a, b),
       run =
         (keys.has("ShiftLeft") ||
           keys.has("ShiftRight") ||
@@ -91,14 +106,16 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const dx = (a * cos - b * sin) / Math.max(1, mag),
       dz = (-a * sin - b * cos) / Math.max(1, mag);
     speed = d.sleep ? 0 : Math.min(1, mag) * (run ? 2.25 : 1.15);
-    if (speed && !flight)
-      angle +=
-        Math.atan2(
-          Math.sin(Math.atan2(-dx, -dz) - angle),
-          Math.cos(Math.atan2(-dx, -dz) - angle),
-        ) * 0.22;
-    if (keys.delete("JumpTap") && !d.sleep) hold = true;
-    const jump = keys.has("Space") && !d.sleep;
+    const delta = Math.atan2(
+      Math.sin(Math.atan2(-dx, -dz) - angle),
+      Math.cos(Math.atan2(-dx, -dz) - angle),
+    );
+    const turnRate =
+      speed && !flight ? T.MathUtils.clamp(delta * 11, -12, 12) : 0;
+    spin += (turnRate - spin) * 0.39;
+    angle += spin * dt;
+    if (keys.delete("JumpTap") && !d.sleep && !locked) hold = true;
+    const jump = keys.has("Space") && !d.sleep && !locked;
     mark.visible = false;
     if (ground && (jump || hold)) {
       const sx = mag ? dx : -sin,
@@ -148,13 +165,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
     }
     hold = jump;
-    moveX += (dx * speed - moveX) * 0.29;
-    moveZ += (dz * speed - moveZ) * 0.29;
-    if (d.sleep) moveX = moveZ = 0;
+    const acceleration = speed ? 0.168 : 0.235;
+    moveX += (dx * speed - moveX) * acceleration;
+    moveZ += (dz * speed - moveZ) * acceleration;
+    if (d.sleep || locked) moveX = moveZ = 0;
     const mx = d.x + (flight > 0 ? vx : moveX) * dt,
       mz = d.z + (flight > 0 ? vz : moveZ) * dt;
     const friend = friends.position();
     const pass = (x: number, z: number) =>
+      net.active ||
       d.y > 0.3 ||
       d.t - d.reactionAt < 6 ||
       Math.hypot(x - friend.x, z - friend.z) >=
@@ -171,11 +190,28 @@ export function game(scene: T.Scene, camera: T.Camera) {
       vy = 0;
       flight = 0;
     }
+    const actualSpeed = Math.hypot(d.x - prev.x, d.z - prev.z) / dt;
+    footSpeed = actualSpeed;
+    physics.step(actualSpeed);
+    if (net.active) {
+      Object.assign(net.local, {
+        x: d.x,
+        y: d.y,
+        z: d.z,
+        a: angle,
+        v: Math.min(3, actualSpeed),
+        air: !ground,
+        low: hold || !free(d.x, d.y, d.z, 0.12, 0.4),
+        act: d.t < until ? action : "",
+      });
+    }
     if (d.y < -0.2 || !Number.isFinite(d.x)) sofa();
     let near = "",
       best = 0.68;
     for (const [id, x, y, z] of world.items) {
       if (
+        (net.active &&
+          (!["Main", "gelas", "pulpen", "tisu"].includes(id) || blind())) ||
         d.fallen.includes(id) ||
         (id === "Ambil" && (d.t < 240 || d.mouse)) ||
         (id === "Tidur" && d.y < 0.44) ||
@@ -190,6 +226,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     const other = friends.position();
     if (
+      !net.active &&
       d.y < 0.15 &&
       d.t - d.reactionAt >= 6 &&
       Math.hypot(other.x - d.x, other.z - d.z) < 0.83
@@ -203,6 +240,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
           Math.sin(Math.atan2(d.x - other.x, d.z - other.z) - angle),
           Math.cos(Math.atan2(d.x - other.x, d.z - other.z) - angle),
         ) * 0.11;
+    near = hidingPrompt() || near;
     if (d.sleep) near = "Bangun";
     const tease = keys.delete("KeyG");
     if (tease && near === "Rawing") {
@@ -213,7 +251,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (keys.delete("KeyE") && near) {
       if (near === "Bangun") d.sleep = 0;
       else {
-        interact(near === "Rawing" ? "Main bareng" : near);
+        if (!hideAction(near) && !physics.push(near))
+          interact(near === "Rawing" ? "Main bareng" : near);
         action = near;
         until = d.t + 0.64;
       }
@@ -221,12 +260,26 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (keys.delete("KeyF")) {
       tone(425, 0.53, 810);
       tone(650, 0.7, 365, 0.034);
+      if (net.active) onlineAction("Meong");
       action = "Meong";
       until = d.t + 0.55;
     }
     if (near !== last || ui.getState().prompt !== near) {
       last = near;
       set({ prompt: near });
+    }
+    if (net.active) {
+      tickRoom(
+        dt,
+        free(
+          (d.x + other.x) / 2,
+          (d.y + other.y) / 2,
+          (d.z + other.z) / 2,
+          0.045,
+          0.16,
+        ),
+      );
+      return;
     }
     if (d.t >= 120 && d.t - d.hit > 1.8) robotClock += dt;
     world.robot.position.set(
@@ -259,7 +312,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
       hold = false;
       return;
     }
-    buffer += Math.min(dt, 0.5);
+    if (net.active && !net.started) return;
+    buffer += Math.min(dt, 0.21);
     while (buffer >= 1 / 60 && ui.getState().mode === "play") {
       prev.set(d.x, d.y, d.z);
       priorAngle = angle;
@@ -282,7 +336,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (current.distanceToSquared(prev) < 0.16)
       current.lerp(prev, 1 - buffer * 60);
     current.y += pad;
+    cat.root.visible = shadow.visible = !(net.active && net.local.hide);
     cat.root.position.copy(current);
+    if (net.active) net.local.y = current.y;
     cat.root.rotation.y = T.MathUtils.lerp(priorAngle, angle, buffer * 60);
     cat.animate(
       t,
@@ -291,10 +347,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
       !ground,
       t < until ? action : "",
       hold || !free(x, y, z, 0.12, 0.4),
+      spin / 12,
     );
-    world.ball.position.x =
-      0.93 +
-      (action === "Main" && t < until ? 0.5 * Math.sin((until - t) * 4.9) : 0);
+    physics.render(dt);
     daylight(t);
     const surface = (x: number, z: number) =>
       Math.abs(x) < 1.85 && Math.abs(z - 1.35) < 1
@@ -308,12 +363,19 @@ export function game(scene: T.Scene, camera: T.Camera) {
     shadow.material.opacity = 0.69 / (1 + (y - base) * 5);
     const robot = world.robot.position;
     robotShadow.position.set(robot.x, surface(robot.x, robot.z), robot.z);
-    world.robot.visible = t >= 120 && camera.position.distanceTo(robot) > 0.43;
+    world.robot.visible =
+      !net.active && t >= 120 && camera.position.distanceTo(robot) > 0.43;
     robotShadow.visible = world.robot.visible;
     sun.intensity = 2.2 - 1.08 * T.MathUtils.smoothstep(t, 345, 365);
     sun.castShadow = profile.quality;
     const low = !free(x, y, z, 0.08, 0.65);
-    followCamera(dt, low, angle, friends.position(), current);
+    followCamera(
+      dt,
+      low,
+      angle,
+      net.active ? new T.Vector3(50, 50, 50) : friends.position(),
+      current,
+    );
     friends.update(dt, camera);
   };
 }

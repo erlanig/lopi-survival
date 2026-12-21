@@ -547,3 +547,233 @@ h3 {
     white-space: normal;
   }
 }
+.cover .menu {
+  top: 42%;
+  gap: clamp(15px, 2.55vh, 31px);
+}
+.cover button.online {
+  width: auto;
+  height: auto;
+  min-width: 9.9em;
+  font-size: clamp(17px, 2 * var(--u), 48px);
+  padding: 0.32em 1em;
+  gap: 0.4em;
+  font-weight: 1000;
+  white-space: nowrap;
+}
+.online svg,
+.room button svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.room {
+  width: min(480px, 94vw);
+  padding: 22px 24px;
+}
+.room h2 {
+  margin-bottom: 10px;
+}
+.room .primary {
+  margin: 10px 0 14px;
+  font-size: 20px;
+  white-space: nowrap;
+}
+.room form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 12px;
+}
+.room label {
+  grid-column: 1/-1;
+}
+.room input {
+  height: 50px;
+  border: 2px solid #efc7b5;
+  border-radius: 15px;
+  min-width: 0;
+  user-select: text;
+  text-align: center;
+  letter-spacing: 0.12em;
+  background: white;
+}
+.room .join,
+.invite button {
+  width: auto;
+  height: 46px;
+  font-size: 16px;
+  padding: 0 18px;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.invite,
+.players,
+.modes,
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.invite {
+  background: #f9e2d6;
+  padding: 11px 8px;
+  border-radius: 16px;
+}
+.invite strong {
+  letter-spacing: 0.095em;
+  user-select: text;
+  font-size: 22px;
+}
+.room small {
+  display: block;
+  font-size: 13px;
+  color: #955e56;
+}
+.players,
+.modes {
+  margin-top: 14px;
+}
+.players button,
+.modes button {
+  box-shadow: none;
+  border: 2px solid #efccbc;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  background: white;
+  border-radius: 15px;
+  font-weight: 900;
+  filter: none;
+}
+.players button {
+  height: 72px;
+  gap: 12px;
+}
+.players button svg {
+  width: 38px;
+  height: 38px;
+  fill: #fff0df;
+}
+.players button:nth-child(2) svg {
+  color: #38333a;
+  fill: #86d1bc;
+}
+.modes button {
+  height: 64px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.modes button:disabled,
+.players button:disabled {
+  cursor: default;
+}
+.room .selected {
+  border-color: #f04773;
+  background: #ffe2e6;
+  color: #c02954;
+}
+.room .rules {
+  font-size: 15px;
+  margin: 11px 0;
+}
+.status {
+  color: #36816d;
+  font-size: 15px;
+}
+.room .error {
+  color: #c02954;
+}
+.match {
+  position: absolute;
+  top: 4%;
+  left: 3%;
+  background: #fff6e8f5;
+  color: #75382c;
+  display: grid;
+  gap: 3px;
+  padding: 12px 18px;
+  border-radius: 20px;
+  font-size: 16px;
+  pointer-events: none;
+  box-shadow: 0 3px 16px #55241b26;
+}
+.match b {
+  color: #d62c60;
+}
+.blind {
+  position: absolute;
+  inset: 0;
+  background: #462439;
+  color: #fff6eb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+}
+.blind h2,
+.blind button {
+  color: #ffd6d6;
+}
+.blind strong {
+  font-size: 80px;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .cover .menu {
+    top: 39%;
+    gap: 13px;
+  }
+  .cover .hero {
+    min-height: 1.8em;
+    font-size: 24px;
+  }
+  .cover button.online {
+    font-size: 16px;
+  }
+  .cover .new {
+    padding: 2px 18px;
+    font-size: 14px;
+  }
+  .match {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .room {
+    max-height: 95dvh;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .cover .menu {
+    top: auto;
+    bottom: 6%;
+  }
+  .cover button.online {
+    font-size: 22px;
+  }
+  .match {
+    max-width: 53vw;
+    font-size: 13px;
+    padding: 8px;
+  }
+}
+@media (max-width: 430px) {
+  .room {
+    padding: 18px 13px;
+  }
+  .room .invite button {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  .room .invite strong {
+    font-size: 17px;
+  }
+  .modes {
+    gap: 5px;
+  }
+  .modes button {
+    font-size: 12px;
+  }
+}

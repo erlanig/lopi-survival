@@ -1,0 +1,167 @@
+import * as C from "cannon-es";
+import * as T from "three";
+import type { house } from "./house";
+import { d, interact, tone } from "./day";
+import { action, net, prank } from "./online";
+export function dynamics(room: ReturnType<typeof house>) {
+  const sim = new C.World({
+    gravity: new C.Vec3(0, -9.81, 0),
+    allowSleep: true,
+  });
+  sim.defaultContactMaterial.friction = 0.35;
+  sim.defaultContactMaterial.restitution = 0.27;
+  function obstacle(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    l: number,
+  ) {
+    sim.addBody(
+      new C.Body({
+        shape: new C.Box(new C.Vec3(w / 2, h / 2, l / 2)),
+        position: new C.Vec3(x, y, z),
+      }),
+    );
+  }
+  obstacle(0, -0.1, -0.5, 8, 0.2, 9);
+  for (const { x, z, w, l, b, h } of room.walls)
+    obstacle(x, (b + h) / 2, z, w, h - b, l);
+  const ids = ["gelas", "pulpen", "tisu", "Main"];
+  const objects = [...room.props, room.ball];
+  const shapes = [
+    new C.Cylinder(0.082, 0.062, 0.24, 14),
+    new C.Box(new C.Vec3(0.013, 0.013, 0.12)),
+    new C.Box(new C.Vec3(0.117, 0.075, 0.085)),
+    new C.Sphere(0.135),
+  ];
+  const bodies = objects.map((o, i) => {
+    const p = o.position;
+    const body = new C.Body({
+      mass: [0.09, 0.025, 0.18, 0.21][i],
+      shape: shapes[i],
+      position: new C.Vec3(p.x, p.y, p.z),
+      linearDamping: i === 3 ? 0.92 : 0.34,
+      angularDamping: 0.76,
+      sleepTimeLimit: 0.45,
+      sleepSpeedLimit: 0.07,
+    });
+    sim.addBody(body);
+    let last = -2;
+    body.addEventListener("collide", (e: { contact: C.ContactEquation }) => {
+      const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (v > 1 && d.t - last > 0.12) {
+        last = d.t;
+        tone([730, 920, 165, 205][i], 0.16, 120, Math.min(0.08, v * 0.018));
+      }
+    });
+    return body;
+  });
+  const owners = [0, 0, 0, 0],
+    next = [0, 0, 0, 0];
+  let day = 0;
+  function reset() {
+    day = d.day;
+    bodies.forEach((b, i) => {
+      b.velocity.setZero();
+      b.angularVelocity.setZero();
+      b.position.copy(b.initPosition);
+      b.quaternion.copy(b.initQuaternion);
+      const data = d.objects[i];
+      if (data) {
+        b.position.set(data[0], data[1], data[2]);
+        b.quaternion.set(data[3], data[4], data[5], data[6]);
+      } else if (d.fallen.includes(ids[i])) {
+        b.position.z += 0.56;
+        b.position.y = 0.13;
+      }
+      next[i] = 0;
+      b.wakeUp();
+    });
+  }
+  reset();
+  function tap(i: number, slot: number, manual: boolean, speed: number) {
+    const b = bodies[i],
+      p = b.position;
+    const actor = slot === 0 ? d : net.remote;
+    const x = p.x - actor.x,
+      z = p.z - actor.z,
+      r = Math.hypot(x, z);
+    const top = [0.12, 0.013, 0.075, 0.135][i];
+    if (
+      (!manual && d.t < next[i]) ||
+      p.y - top > actor.y + 0.32 ||
+      p.y + top < actor.y - 0.035 ||
+      r > (manual ? 0.81 : [0.237, 0.21, 0.245, 0.27][i])
+    )
+      return;
+    if (!manual && speed < 0.09) return;
+    let dx = x / Math.max(0.01, r),
+      dz = z / Math.max(0.01, r);
+    if (manual || r < 0.04) {
+      dx = [-0.92, 0.22, 0.96, -Math.sin(d.yaw)][i];
+      dz = [0.39, 0.97, 0.23, -Math.cos(d.yaw)][i];
+    }
+    const power = manual ? 2.55 : Math.min(3.6, 1.68 + speed * 0.79);
+    b.wakeUp();
+    b.position.y += 0.006;
+    b.velocity.set(dx * power, manual ? 1.04 : 0.49, dz * power);
+    if (i === 1) b.angularVelocity.set(dz * 2, 8, -dx * 11);
+    else b.angularVelocity.set(dz * 10, dx * 2, -dx * 10);
+    owners[i] = slot;
+    next[i] = d.t + 0.32;
+    tone(370, 0.08, 220);
+  }
+  net.hit = (id) => {
+    const i = ids.indexOf(id);
+    if (i >= 0) tap(i, 1, true, 0);
+  };
+  function push(id: string) {
+    const i = ids.indexOf(id);
+    if (i < 0) return false;
+    if (net.active && !net.host) action(id);
+    else tap(i, 0, true, 0);
+    if (i === 3 && !net.active) interact("Main");
+    return true;
+  }
+  function step(speed: number) {
+    if (net.active && !net.host) return;
+    if (day !== d.day) reset();
+    bodies.forEach((_, i) => {
+      tap(i, 0, false, speed);
+      if (net.active) tap(i, 1, false, net.remote.v);
+    });
+    sim.step(1 / 120);
+    sim.step(1 / 120);
+    bodies.forEach((b, i) => {
+      const p = b.position,
+        q = b.quaternion;
+      if (i < 3 && p.y < 0.54 && !d.fallen.includes(ids[i])) {
+        if (net.active) {
+          d.fallen.push(ids[i]);
+          prank(ids[i], owners[i]);
+        } else interact(ids[i]);
+      }
+      d.objects[i] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w];
+    });
+  }
+  const temp = new T.Vector3(),
+    rot = new T.Quaternion();
+  function render(dt: number) {
+    const guest = net.active && !net.host;
+    const state = guest ? net.match.objects : d.objects;
+    const k = 1 - Math.exp(-dt * (guest ? 24 : 55));
+    objects.forEach((o, i) => {
+      const pose = state[i];
+      if (!pose) return;
+      o.position.lerp(temp.fromArray(pose), k);
+      o.quaternion.slerp(rot.fromArray(pose, 3), k);
+      const item = room.items[i === 3 ? 2 : i + 6];
+      item[1] = o.position.x;
+      item[2] = o.position.y - [0.12, 0.013, 0.075, 0.135][i];
+      item[3] = o.position.z;
+    });
+  }
+  return { push, step, render };
+}

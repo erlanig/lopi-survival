@@ -6,14 +6,17 @@
     "test": "node test.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:online": "node pair.mjs"
   },
   "type": "module",
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",
     "@react-three/fiber": "^9.8.2",
+    "cannon-es": "^0.20.0",
     "idb": "^8.0.4",
     "lucide-react": "^1.94.0",
+    "peerjs": "^1.5.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

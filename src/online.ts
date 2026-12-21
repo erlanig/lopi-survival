@@ -1,0 +1,503 @@
+import { create } from "zustand";
+import type { Peer, DataConnection } from "peerjs";
+import { d, enterOnline, exitOnline, mode, notify, tone } from "./day";
+
+export const games = ["Kejar-kejaran", "Petak umpet", "Usil bareng"];
+export const rules = [
+  "Sentuh teman untuk mencetak poin dan bertukar peran. Raih 5 poin atau unggul saat waktu habis.",
+  "Dua ronde bergantian. Ada 15 detik untuk bersembunyi. Sentuh teman atau periksa kardus tempat ia bersembunyi dengan E. Makin cepat, makin tinggi skormu.",
+  "Jatuhkan gelas di dapur, pulpen di meja kerja dan tisu di rak dekat sofa. Salah satu kucing juga harus mengeong dekat pemilik di pintu. Keduanya harus ikut beraksi!",
+];
+export const boxes = [
+  [2.94, 1.05],
+  [1.54, -2.82],
+];
+function nearby(p: { x: number; y: number; z: number }) {
+  return p.y < 0.1
+    ? boxes.findIndex(([x, z]) => Math.hypot(p.x - x, p.z - z) < 0.94) + 1
+    : 0;
+}
+let searched = false;
+export function hidingPrompt() {
+  if (!net.active || net.game !== 1 || blind()) return "";
+  if (net.local.hide) return "Keluar kardus";
+  if (!nearby(d)) return "";
+  return net.match.seeker === net.slot ? "Periksa kardus" : "Sembunyi";
+}
+function checkBox() {
+  const hunter = net.match.seeker;
+  const target = hunter === 0 ? net.remote : net.local;
+  const spot = nearby(hunter === 0 ? d : net.remote);
+  if (spot && target.hide === spot) searched = true;
+  else if (hunter === 0) notify("Kardus kosong!");
+  else send("empty");
+}
+export function hideAction(id: string) {
+  if (!id || id !== hidingPrompt()) return false;
+  if (id === "Periksa kardus") {
+    if (net.host) checkBox();
+    else send("search");
+  } else net.local.hide = net.local.hide ? 0 : nearby(d);
+  tone();
+  return true;
+}
+const initial = {
+  page: "closed",
+  host: false,
+  code: "",
+  linked: false,
+  ready: false,
+  iwing: false,
+  game: 0,
+  error: "",
+  status: "",
+  serial: 0,
+};
+export const room = create(() => ({ ...initial }));
+const patch = room.setState;
+export const invited =
+  new URLSearchParams(location.search).get("room")?.toUpperCase() || "";
+export const valid = (code: string) => /^[A-Z2-9]{7}$/.test(code);
+export const invite = () => location.origin + "/?room=" + room.getState().code;
+const pose = () => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  a: 0,
+  v: 0,
+  air: false,
+  low: false,
+  act: "",
+  hide: 0,
+});
+const poses: { at: number; p: ReturnType<typeof pose> }[] = [];
+export function visualPose() {
+  const now = performance.now() - 72;
+  while (poses.length > 2 && poses[1].at <= now) poses.shift();
+  if (poses.length < 2) return net.remote;
+  const [a, b] = poses;
+  const f = Math.max(0, Math.min(1, (now - a.at) / Math.max(1, b.at - a.at)));
+  const blend = (x: number, y: number) => x + (y - x) * f,
+    delta = b.p.a - a.p.a;
+  return {
+    ...b.p,
+    x: blend(a.p.x, b.p.x),
+    y: blend(a.p.y, b.p.y),
+    z: blend(a.p.z, b.p.z),
+    a: a.p.a + f * Math.atan2(Math.sin(delta), Math.cos(delta)),
+  };
+}
+function round() {
+  return {
+    time: 0,
+    points: [0, 0],
+    seeker: 0,
+    until: 3,
+    turn: 0,
+    apart: true,
+    meow: false,
+    actors: 0,
+    fallen: [] as string[],
+    objects: [] as number[][],
+    message: "",
+    seq: 0,
+    done: false,
+  };
+}
+export const net = {
+  active: false,
+  host: false,
+  game: 0,
+  iwing: false,
+  slot: 0,
+  remote: pose(),
+  local: pose(),
+  match: round(),
+  sent: 0,
+  otherReady: false,
+  localReady: false,
+  started: false,
+  hit: null as null | ((id: string) => void),
+};
+let peer: Peer | undefined,
+  link: DataConnection | undefined,
+  timeout = 0,
+  epoch = 0,
+  heartbeat = 0,
+  lastSeen = 0;
+function send(type: string, data?: unknown) {
+  if (link?.open) link.send({ type, data });
+}
+function dispose() {
+  epoch++;
+  clearTimeout(timeout);
+  clearInterval(heartbeat);
+  const old = peer;
+  peer = undefined;
+  link = undefined;
+  old?.destroy();
+  if (net.active) {
+    net.active = false;
+    net.hit = null;
+    exitOnline();
+  }
+}
+export function leave(page = "closed", error = "") {
+  if (link?.open) send("bye");
+  dispose();
+  patch({ ...initial, page, error });
+  if (invited && location.search)
+    history.replaceState(null, "", location.pathname);
+}
+export function lobby() {
+  patch({ page: "setup", error: "" });
+}
+export function choose(game: number, iwing: boolean) {
+  if (!room.getState().host || net.active) return;
+  patch({ game, iwing, ready: false });
+  send("options", { game, iwing });
+}
+export function ready() {
+  patch({ ready: true, status: "Menunggu pembuat room memulai…" });
+  send("ready");
+}
+export function begin() {
+  const s = room.getState();
+  if (!s.linked || !s.ready || net.active) return;
+  searched = false;
+  poses.length = 0;
+  if (s.host) send("begin");
+  Object.assign(net, {
+    active: true,
+    host: s.host,
+    game: s.game,
+    iwing: s.iwing,
+    slot: s.host ? 0 : 1,
+    match: round(),
+    sent: 0,
+    localReady: false,
+    otherReady: false,
+    started: false,
+    local: pose(),
+    remote: {
+      ...pose(),
+      x: s.iwing ? -1.3 : 1.32,
+      z: s.iwing ? 1.85 : 1,
+      a: s.iwing ? -1.25 : 1.9,
+    },
+  });
+  patch({ page: "playing", serial: s.serial + 1 });
+  enterOnline(s.iwing);
+}
+export function loadedScene() {
+  if (!net.active) return;
+  net.localReady = true;
+  send("loaded");
+  if (net.otherReady) net.started = true;
+}
+export function pauseRoom(value: boolean) {
+  if (!net.active || net.match.done) return;
+  send("pause", value);
+  mode(value ? "pause" : "play");
+}
+export function again() {
+  if (!net.active || !net.match.done || !net.host) return;
+  send("again");
+  resetLobby();
+}
+function resetLobby() {
+  net.active = false;
+  net.hit = null;
+  exitOnline();
+  patch({ page: "lobby", ready: false, status: "" });
+}
+export function catName(slot: number) {
+  return (slot === net.slot ? net.iwing : !net.iwing) ? "Iwing" : "Lopi";
+}
+function alertBoth(message: string) {
+  net.match.message = message;
+  net.match.seq++;
+  notify(message);
+  tone(820, 0.25, 1100);
+}
+export function prank(id: string, slot: number) {
+  if (net.game !== 2 || !net.host || !net.active) return;
+  const m = net.match;
+  if (id === "Meong") m.meow = true;
+  m.actors |= 1 << slot;
+  alertBoth(
+    catName(slot) +
+      (id === "Meong"
+        ? " mengalihkan perhatian pemilik!"
+        : " menjatuhkan " + id + "!"),
+  );
+}
+export function action(id: string) {
+  if (id === "Meong") {
+    send("meow");
+    if (Math.hypot(d.x - 1.97, d.z - 3.18) < 1.32) prank(id, net.slot);
+  } else if (!net.host) send("push", id);
+}
+export function blind() {
+  const m = net.match;
+  return net.game === 1 && m.seeker === net.slot && m.time < m.until;
+}
+export function remaining() {
+  return Math.max(
+    0,
+    Math.ceil(
+      (net.game === 0
+        ? 120
+        : net.game === 1
+          ? (net.match.turn + 1) * 75
+          : 180) - net.match.time,
+    ),
+  );
+}
+function incoming(type: string, v: any) {
+  const s = room.getState();
+  if (type === "bye") return leave("setup", "Teman sudah keluar dari room.");
+  if (type === "ping") return;
+  if (!net.active) {
+    if (
+      !s.host &&
+      type === "options" &&
+      [0, 1, 2].includes(v?.game) &&
+      typeof v.iwing === "boolean"
+    ) {
+      clearTimeout(timeout);
+      patch({
+        page: "lobby",
+        linked: true,
+        ready: false,
+        game: v.game,
+        iwing: !v.iwing,
+        status: "",
+      });
+    }
+    if (s.host && type === "ready") patch({ ready: true });
+    if (!s.host && type === "begin") begin();
+    return;
+  }
+  if (type === "loaded") {
+    net.otherReady = true;
+    if (net.localReady) net.started = true;
+    return;
+  }
+  if (type === "pause" && typeof v === "boolean" && !net.match.done)
+    mode(v ? "pause" : "play");
+  if (type === "again" && !net.host) {
+    resetLobby();
+    return;
+  }
+  if (
+    type === "search" &&
+    net.game === 1 &&
+    net.host &&
+    net.match.seeker === 1 &&
+    net.match.time >= net.match.until
+  )
+    checkBox();
+  if (type === "empty" && !net.host) notify("Kardus kosong!");
+  if (type === "meow") {
+    tone(425, 0.5, 665);
+    if (net.host && Math.hypot(net.remote.x - 1.97, net.remote.z - 3.18) < 1.4)
+      prank("Meong", 1);
+  }
+  if (
+    type === "push" &&
+    net.host &&
+    ["gelas", "pulpen", "tisu", "Main"].includes(v)
+  )
+    net.hit?.(v);
+  if (type !== "frame") return;
+  const p = v?.p;
+  if (
+    !p ||
+    ![p.x, p.y, p.z, p.a, p.v].every(Number.isFinite) ||
+    Math.abs(p.x) > 4.1 ||
+    Math.abs(p.z) > 5.1 ||
+    p.y < 0 ||
+    p.y > 3 ||
+    Math.abs(p.v) > 4
+  )
+    return;
+  net.remote = p;
+  poses.push({ p, at: performance.now() });
+  if (poses.length > 12) poses.shift();
+  if (!net.host && v.m) {
+    const m = v.m;
+    if (
+      !Array.isArray(m.objects) ||
+      m.objects.length > 4 ||
+      !m.objects.every(
+        (a: unknown) =>
+          Array.isArray(a) && a.length === 7 && a.every(Number.isFinite),
+      ) ||
+      !Array.isArray(m.fallen) ||
+      !Array.isArray(m.points) ||
+      typeof m.message !== "string" ||
+      !Number.isFinite(m.time)
+    )
+      return;
+    if (m.seq > net.match.seq) {
+      notify(m.message);
+      tone();
+    }
+    if (m.turn !== net.match.turn) net.local.hide = 0;
+    net.match = m;
+    d.t = m.time;
+    d.fallen = m.fallen;
+    if (m.done) mode("finish");
+  }
+}
+function connect(c: DataConnection, host: boolean) {
+  if (link) {
+    c.on("open", () => {
+      c.send({ type: "busy" });
+      setTimeout(() => c.close(), 300);
+    });
+    return;
+  }
+  link = c;
+  c.on("open", () => {
+    if (c !== link) return;
+    lastSeen = performance.now();
+    heartbeat = window.setInterval(() => {
+      send("ping");
+      if (performance.now() - lastSeen > 17000)
+        leave("setup", "Koneksi terputus. Buat room baru.");
+    }, 3000);
+    if (host) {
+      patch({ linked: true, status: "" });
+      const s = room.getState();
+      choose(s.game, s.iwing);
+    }
+  });
+  c.on("data", (msg: any) => {
+    if (c !== link) return;
+    lastSeen = performance.now();
+    if (msg?.type === "busy") {
+      leave("setup", "Room sudah penuh.");
+      return;
+    }
+    if (typeof msg?.type === "string") incoming(msg.type, msg.data);
+  });
+  c.on("close", () => {
+    if (link === c) leave("setup", "Teman keluar atau koneksi terputus.");
+  });
+  c.on("error", () => {
+    if (link === c) leave("setup", "Gagal menyambung ke teman.");
+  });
+}
+export async function openRoom(host: boolean, code = "") {
+  dispose();
+  const id = epoch;
+  if (host)
+    code = Array.from(
+      crypto.getRandomValues(new Uint8Array(7)),
+      (n) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32],
+    ).join("");
+  if (!valid(code)) return patch({ error: "Masukkan 7 karakter kode room." });
+  patch({
+    ...initial,
+    code,
+    host,
+    page: "connecting",
+    status: host ? "Membuat room…" : "Menghubungkan ke teman…",
+  });
+  timeout = window.setTimeout(() => {
+    if (id === epoch)
+      leave("setup", "Koneksi gagal. Cek kode atau coba jaringan lain.");
+  }, 20000);
+  try {
+    const { Peer } = await import("peerjs");
+    if (id !== epoch) return;
+    const name = "lopi-survival-3-" + code;
+    const p = (peer = host ? new Peer(name) : new Peer());
+    p.on("open", () => {
+      if (id !== epoch) return;
+      if (host) {
+        clearTimeout(timeout);
+        patch({ page: "lobby", status: "Menunggu teman masuk…" });
+      } else
+        connect(
+          p.connect(name, { reliable: true, serialization: "json" }),
+          false,
+        );
+    });
+    p.on("connection", (c) => {
+      if (host && id === epoch) connect(c, true);
+      else c.close();
+    });
+    p.on("error", (err) => {
+      if (id === epoch && !link?.open)
+        leave(
+          "setup",
+          err.type === "peer-unavailable"
+            ? "Room tidak ditemukan. Cek kode dan pastikan teman masih online."
+            : "Gagal terhubung ke jaringan room. Coba lagi.",
+        );
+    });
+  } catch {
+    if (id === epoch) leave("setup", "Tidak bisa membuka koneksi online.");
+  }
+}
+export function tickRoom(dt: number, clear: boolean) {
+  const m = net.match;
+  if (!net.started || m.done) return;
+  if (net.host) {
+    m.time += dt;
+    d.t = m.time;
+    m.objects = d.objects;
+    m.fallen = d.fallen;
+    const close =
+      searched ||
+      (!net.remote.hide &&
+        !net.local.hide &&
+        Math.hypot(d.x - net.remote.x, d.z - net.remote.z) < 0.52 &&
+        Math.abs(d.y - net.remote.y) < 0.34 &&
+        clear);
+    searched = false;
+    if (net.game === 0) {
+      if (!close) m.apart = true;
+      if (m.time >= m.until && close && m.apart) {
+        m.apart = false;
+        m.points[m.seeker]++;
+        alertBoth(catName(m.seeker) + " berhasil menangkap!");
+        m.seeker = 1 - m.seeker;
+        m.until = m.time + 3;
+      }
+      m.done = m.time >= 120 || Math.max(...m.points) >= 5;
+    } else if (net.game === 1) {
+      const stop = (m.turn + 1) * 75;
+      if (m.time >= m.until && (close || m.time >= stop)) {
+        const winner = close ? m.seeker : 1 - m.seeker;
+        m.points[winner] += close ? Math.ceil(stop - m.time) + 1 : 60;
+        alertBoth(
+          catName(winner) +
+            (close ? " menemukan temannya!" : " berhasil bersembunyi!"),
+        );
+        if (m.turn === 1) m.done = true;
+        else {
+          m.turn = 1;
+          m.time = 75;
+          m.seeker = 1;
+          m.until = 90;
+          d.t = 75;
+          net.local.hide = 0;
+        }
+      }
+    } else m.done = m.time >= 180 || winTeam();
+  }
+  net.sent += dt;
+  if (net.sent >= 1 / 24 || m.done) {
+    net.sent %= 1 / 24;
+    send("frame", { p: net.local, m: net.host ? m : undefined });
+  }
+  if (m.done) mode("finish");
+}
+export function winTeam() {
+  const m = net.match;
+  return m.fallen.length === 3 && m.meow && m.actors === 3;
+}

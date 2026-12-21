@@ -1,0 +1,283 @@
+import { useState } from "react";
+import {
+  Check,
+  Copy,
+  X,
+  Users,
+  EyeOff,
+  Cat,
+  Pause,
+  Footprints,
+  Heart,
+  LogOut,
+} from "lucide-react";
+import { audio, ui } from "./day";
+import {
+  net,
+  room,
+  invited,
+  valid,
+  invite,
+  leave,
+  openRoom,
+  choose,
+  begin,
+  ready,
+  blind,
+  pauseRoom,
+  again,
+  remaining,
+  catName,
+  winTeam,
+  games,
+  rules,
+} from "./online";
+export function Room() {
+  const s = room(),
+    m = ui((x) => x.mode);
+  const [code, setCode] = useState(valid(invited) ? invited : ""),
+    [copied, copy] = useState("");
+  const icons = [Footprints, EyeOff, Heart];
+  if (s.page === "closed") return null;
+  if (net.active) {
+    const a = net.match,
+      team = net.game === 2,
+      seek = net.game === 1;
+    const title = games[net.game],
+      me = catName(net.slot);
+    const count = Math.max(0, Math.ceil(a.until - a.time)),
+      left = remaining();
+    const score = team
+      ? "Benda " +
+        a.fallen.length +
+        "/3  •  " +
+        (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
+      : "Lopi " +
+        a.points[net.iwing ? 1 - net.slot : net.slot] +
+        "　:　" +
+        a.points[net.iwing ? net.slot : 1 - net.slot] +
+        " Iwing";
+    const line =
+      a.seeker !== net.slot && net.local.hide
+        ? "Di dalam kardus · Diam dulu!"
+        : team
+          ? a.actors !== 3 && a.fallen.length === 3
+            ? "Kedua pemain harus beraksi"
+            : ["gelas", "pulpen", "tisu"]
+                .filter((k) => !a.fallen.includes(k))
+                .join(" · ") || "Tekan F dekat pemilik"
+          : seek
+            ? count
+              ? "Sembunyi sekarang! " + count
+              : a.seeker === net.slot
+                ? "Cari dan sentuh temanmu!"
+                : "Jangan sampai ditemukan!"
+            : (a.seeker === net.slot
+                ? "Kamu mengejar"
+                : "Lari dari " + catName(a.seeker)) +
+              (count ? " • Aman " + count + " dtk" : "");
+    if (m === "play")
+      return (
+        <>
+          <div className="match">
+            <b>
+              {me} · {title}
+              {seek ? " " + (a.turn + 1) + "/2" : ""}
+            </b>
+            <span>{score}</span>
+            <small>{line}</small>
+          </div>
+          <div className="top">
+            <b className="time">
+              {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+            </b>
+            <button aria-label="Jeda" onClick={() => pauseRoom(true)}>
+              <Pause />
+            </button>
+          </div>
+          {(!net.started || blind()) && (
+            <div className="blind">
+              <EyeOff size={48} />
+              <h2>
+                {net.started ? "Tutup mata…" : "Menyiapkan kedua pemain…"}
+              </h2>
+              {net.started && <strong>{count}</strong>}
+              <button className="link" onClick={() => leave()}>
+                Keluar room
+              </button>
+            </div>
+          )}
+        </>
+      );
+    return (
+      <div className="veil">
+        <article className="room">
+          <h2>
+            {m === "pause"
+              ? "Jeda bersama"
+              : team
+                ? winTeam()
+                  ? "Misi berhasil!"
+                  : "Waktu habis"
+                : a.points[0] === a.points[1]
+                  ? "Seri!"
+                  : catName(a.points[0] > a.points[1] ? 0 : 1) + " menang!"}
+          </h2>
+          <p>
+            {title} • {me}
+          </p>
+          <b>{score}</b>
+          {m === "pause" ? (
+            <>
+              <p>{rules[net.game]}</p>
+              <button className="primary" onClick={() => pauseRoom(false)}>
+                Lanjutkan
+              </button>
+            </>
+          ) : net.host ? (
+            <div>
+              <button className="primary" onClick={again}>
+                Main lagi
+              </button>
+            </div>
+          ) : (
+            <p>Menunggu pembuat room memilih main lagi.</p>
+          )}
+          <button className="link" onClick={() => leave()}>
+            <LogOut />
+            Keluar room
+          </button>
+        </article>
+      </div>
+    );
+  }
+  return (
+    <div className="veil">
+      <article className="room">
+        <button className="close" aria-label="Tutup" onClick={() => leave()}>
+          <X />
+        </button>
+        <h2>{s.page === "lobby" ? "Room berdua" : "Main online"}</h2>
+        {s.page === "setup" ? (
+          <>
+            <p>Buat room dan undang satu teman.</p>
+            <button
+              className="primary"
+              onClick={() => {
+                audio();
+                copy("");
+                openRoom(true);
+              }}
+            >
+              <Users size={22} />
+              Buat room
+            </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                audio();
+                openRoom(false, code);
+              }}
+            >
+              <label htmlFor="code">Sudah punya kode?</label>
+              <input
+                id="code"
+                value={code}
+                placeholder="Kode room"
+                maxLength={7}
+                autoComplete="off"
+                onChange={(e) => setCode(e.target.value.trim().toUpperCase())}
+              />
+              <button className="join" disabled={!valid(code)}>
+                Gabung
+              </button>
+            </form>
+            <p className="error">{s.error}</p>
+            <small>
+              Koneksi langsung antarperangkat. Bagikan kode hanya kepada teman
+              tepercaya.
+            </small>
+          </>
+        ) : s.page === "connecting" ? (
+          <p>{s.status}</p>
+        ) : (
+          <>
+            <div className="invite">
+              <strong>{s.code}</strong>
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(invite());
+                    copy("Tersalin");
+                  } catch {
+                    copy("Bagikan kode");
+                  }
+                }}
+              >
+                <Copy />
+                {copied || "Salin tautan"}
+              </button>
+            </div>
+            <div className="players">
+              {["Lopi", "Iwing"].map((name, i) => (
+                <button
+                  key={name}
+                  className={s.iwing === !!i ? "selected" : ""}
+                  disabled={!s.host}
+                  onClick={() => choose(s.game, !!i)}
+                >
+                  <Cat />
+                  <span>
+                    {name}
+                    <small>
+                      {s.iwing === !!i ? "Kamu" : s.linked ? "Teman" : "Kosong"}
+                    </small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="modes">
+              {games.map((game, i) => {
+                const Icon = icons[i];
+                return (
+                  <button
+                    key={game}
+                    className={s.game === i ? "selected" : ""}
+                    disabled={!s.host}
+                    onClick={() => choose(i, s.iwing)}
+                  >
+                    <Icon />
+                    {game}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="rules">{rules[s.game]}</p>
+            <div className="status">
+              {s.linked ? <Check size={17} /> : null}
+              {s.status ||
+                (s.host
+                  ? s.ready
+                    ? "Teman siap bermain"
+                    : "Menunggu konfirmasi teman"
+                  : "Kamu bermain sebagai " + (s.iwing ? "Iwing" : "Lopi"))}
+            </div>
+            {s.host ? (
+              <button
+                className="primary"
+                disabled={!s.linked || !s.ready}
+                onClick={begin}
+              >
+                Mulai berdua
+              </button>
+            ) : (
+              <button className="primary" disabled={s.ready} onClick={ready}>
+                {s.ready ? "Siap!" : "Saya siap"}
+              </button>
+            )}
+          </>
+        )}
+      </article>
+    </div>
+  );
+}

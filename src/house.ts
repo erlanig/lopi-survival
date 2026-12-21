@@ -338,6 +338,23 @@ export function house(s: T.Scene) {
     box(s, "#553872", 3, 0.765, -3.73, 0.026, 0.026, 0.24),
     box(s, cream, -3.55, 0.855, 2.15, 0.234, 0.15, 0.17),
   ];
+  const cup = props[0];
+  cup.geometry = new T.CylinderGeometry(1, 0.76, 1, 36, 1, true);
+  cup.material = cup.material.clone();
+  cup.material.side = T.DoubleSide;
+  cyl(cup, "#c15c5b", 0, -0.489, 0, 0.77, 0.021);
+  const rim = put(
+    cup,
+    new T.Mesh(
+      new T.TorusGeometry(1, 0.043, 8, 36),
+      new T.MeshStandardMaterial({ color: "#ffceaa" }),
+    ),
+    0,
+    0.49,
+    0,
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.z = 0.36;
   const drops = new T.Group();
   s.add(drops);
   for (let i = 0; i < 72; i++)
@@ -353,7 +370,12 @@ export function house(s: T.Scene) {
     );
   const paper = box(s, "white", -3.55, 0.951, 2.15, 0.113, 0.087, 0.009);
   paper.rotation.x = 0.25;
+  props[2].attach(paper);
+  props.forEach((o) => (o.userData.dynamic = true));
+  ball.userData.dynamic = true;
+  robot.userData.dynamic = true;
   return {
+    props,
     walls,
     items,
     robot,
@@ -368,16 +390,6 @@ export function house(s: T.Scene) {
       paper.visible = !d.fallen.includes("tisu");
       screens.forEach((o, i) => (o.visible = i === d.keys));
       mouse.visible = d.t >= 240 && !d.mouse;
-      props.forEach((o, i) => {
-        const [id, x, y, z] = items[i + 6],
-          fell = d.fallen.includes(id);
-        o.position.set(
-          x,
-          fell ? [0.082, 0.014, 0.09][i] : y + [0.12, 0.015, 0.075][i],
-          fell ? z + 0.56 : z,
-        );
-        o.rotation.x = fell ? 1.57 : 0;
-      });
     },
   };
 }

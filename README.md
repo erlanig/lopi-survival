@@ -2,6 +2,16 @@
 
 Temani Lopi di rumah dari pukul 09.00 sampai 17.00. Satu hari berlangsung delapan menit aktif. Cari mangkuk di dapur, ketik tiga kali di laptop, lalu bawa boneka tikus dari bawah kursi ke karpet setelah pukul 13.00.
 
+## Main berdua lewat internet
+
+Pilih **Main online** lalu **Buat room**. Bagikan tautan atau kode tujuh karakter kepada satu teman tepercaya. Pembuat room memilih Lopi atau Iwing dan mode permainan. Teman memilih **Gabung** lalu **Saya siap**. Pembuat room menekan **Mulai berdua**.
+
+- **Kejar-kejaran** berlangsung dua menit atau sampai satu pemain mencapai lima poin. Setelah bersentuhan, berpisahlah dan bertukar peran.
+- **Petak umpet** berlangsung dua ronde. Pencari menutup mata selama 15 detik, lalu punya satu menit untuk mencari. Tekan E di dekat kardus ruang keluarga atau ruang kerja untuk bersembunyi, keluar atau memeriksa isinya.
+- **Usil bareng** memberi waktu tiga menit. Jatuhkan gelas di dapur, pulpen di meja kerja dan kotak tisu di rak dekat sofa. Tekan F di dekat pemilik di pintu. Kedua pemain harus berkontribusi.
+
+PeerJS mempertemukan pemain melalui layanan publik PeerServer. Permainan memakai WebRTC dan pembuat room mengendalikan waktu, skor serta fisika benda. Tetap buka tab selama bermain. Jeda berlaku bagi keduanya. Jaringan yang membatasi WebRTC dapat menggagalkan sambungan. Jika salah satu pemain terputus, buat room baru. Sesi ini terpisah dari simpanan solo.
+
 ## Menjalankan proyek
 
 Gunakan Node.js 24 dan npm. Jalankan `npm ci` lalu `npm run dev`. Untuk versi produksi, jalankan `npm run build` dan `npm run preview`. Vercel memakai preset Vite dan menyajikan folder dist. Game tidak memerlukan variabel lingkungan.
@@ -22,6 +32,6 @@ Tahan lompat untuk membidik pijakan, lalu lepaskan. Di menu jeda tersedia opsi k
 
 ## Implementasi dan pengujian
 
-React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengendali kinematik serta kotak tabrakan pada 60 langkah per detik. Lopi, Rawing, pemilik dan perabot menggunakan geometri prosedural bergaya ilustrasi 3D. Tekstur bulu mengikuti permukaan tubuh. Kamera menyesuaikan posisi dan menyembunyikan bagian perabot yang menghalangi pandangan. Ilustrasi pembuka dari pemilik proyek tampil sebagai menu statis dengan partikel. Gerakan kucing, efek dan musik dibuat lewat kode. Benda jatuh memakai perubahan posisi sederhana. Adegan kepulangan menampilkan kedua kucing dan pemilik sebelum rekap.
+React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengendali kinematik serta kotak tabrakan pada 60 langkah per detik. Lopi, Rawing, pemilik dan perabot menggunakan geometri prosedural bergaya ilustrasi 3D. Tekstur bulu mengikuti permukaan tubuh. Kamera menyesuaikan posisi dan menyembunyikan bagian perabot yang menghalangi pandangan. Ilustrasi pembuka dari pemilik proyek tampil sebagai menu statis dengan partikel. Gerakan kucing, efek dan musik dibuat lewat kode. Cannon-es menghitung gerak benda, gravitasi, gesekan dan pantulan pada 120 langkah per detik. Adegan kepulangan menampilkan kedua kucing dan pemilik sebelum rekap.
 
-`npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.
+`npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. `npm run test:online` membuka dua sesi Chrome terpisah, memerlukan koneksi internet dan menguji ketiga mode dengan beberapa posisi dan waktu yang dipercepat. `node pair.mjs --live` memeriksa sambungan dua sesi di Vercel. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.

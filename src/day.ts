@@ -14,6 +14,7 @@ export const fresh = (day = 1) => ({
   mouse: 0,
   pranks: 0,
   fallen: [] as string[],
+  objects: [] as number[][],
   help: false,
   empty: 0,
   sleep: 0,
@@ -25,6 +26,25 @@ export const fresh = (day = 1) => ({
   hit: -10,
 });
 export let d = fresh();
+let solo: ReturnType<typeof fresh> | undefined;
+export function enterOnline(iwing: boolean) {
+  solo ??= d;
+  d = fresh();
+  d.x = iwing ? 1.32 : -1.3;
+  d.y = 0;
+  d.z = iwing ? 1 : 1.85;
+  d.yaw = iwing ? 1.9 : -1.25;
+  stick.pitch = 0.31;
+  mode("play");
+}
+export function exitOnline() {
+  if (solo) {
+    d = solo;
+    solo = undefined;
+  }
+  set({ ready: false });
+  mode("menu");
+}
 export const profile = {
   schema: 1,
   coins: 0,
@@ -68,6 +88,7 @@ export async function load() {
   }
 }
 export async function save() {
+  if (solo) return;
   try {
     await db.put("save", { profile, d }, "main");
   } catch {

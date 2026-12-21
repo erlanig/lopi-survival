@@ -6,7 +6,13 @@ export function follow(scene: T.Scene, camera: T.Camera) {
   scene.updateMatrixWorld(true);
   const blockers: { obj: T.Mesh; box: T.Box3 }[] = [];
   scene.traverse((obj) => {
-    if (!(obj instanceof T.Mesh) || !obj.visible || obj.material.transparent)
+    if (
+      obj.userData.dynamic ||
+      obj.parent?.userData.dynamic ||
+      !(obj instanceof T.Mesh) ||
+      !obj.visible ||
+      obj.material.transparent
+    )
       return;
     const box = new T.Box3().setFromObject(obj);
     if (box.max.y < 0.06 || box.min.y > 2.6) return;

@@ -101,7 +101,7 @@ export function label(
   );
 }
 
-export function kitten(scene: T.Object3D, cow = false) {
+export function kitten(scene: T.Object3D, cow = false, other = false) {
   const root = put(scene, new T.Group()),
     body = put(root, new T.Group(), 0, 0.204),
     head = put(body, new T.Group(), 0, 0.095, -0.178);
@@ -278,7 +278,10 @@ export function kitten(scene: T.Object3D, cow = false) {
   let phase = 0,
     rest = 0,
     pace = 0,
-    nap = 0;
+    nap = 0,
+    landing = 0,
+    aloft = 0,
+    lastAir = false;
   return {
     root,
     animate(
@@ -288,22 +291,31 @@ export function kitten(scene: T.Object3D, cow = false) {
       air: boolean,
       action: string,
       aim: boolean,
+      turn = 0,
     ) {
       const smooth = 1 - Math.exp(-dt * 11);
-      nap += (+(!cow && !!d.sleep) - nap) * smooth;
-      rest += (+((!cow && !!d.sleep) || aim) - rest) * smooth;
+      nap += (+(!other && !!d.sleep) - nap) * smooth;
+      rest += (+((!other && !!d.sleep) || aim) - rest) * smooth;
       pace += (speed - pace) * smooth;
-      phase += pace * dt * 16;
-      shirt.visible = !cow && profile.pink;
-      toy.visible = !cow && d.mouse === 1;
+      if (lastAir && !air) landing = 1;
+      lastAir = air;
+      landing *= Math.exp(-dt * 12);
+      aloft += (+air - aloft) * smooth;
+      phase += Math.min(19, pace * 16) * dt;
+      const gait = T.MathUtils.smoothstep(pace, 0.88, 2);
+      const motion = Math.min(1, pace) * (1 - aloft) * (1 - rest);
+      shirt.visible = !other && !cow && profile.pink;
+      toy.visible = !other && d.mouse === 1;
       hair.forEach((o) => (o.visible = profile.quality));
       body.position.y =
         0.207 -
         0.104 * rest +
         0.003 * Math.sin(t * 3) +
-        0.006 * Math.sin(phase * 2) * pace;
+        0.006 * Math.sin(phase * 2) * motion -
+        0.029 * landing;
       body.rotation.x += ((air ? 0.13 : 0) - body.rotation.x) * smooth;
-      body.rotation.y = 0.034 * Math.sin(phase) * pace;
+      body.rotation.y = 0.04 * Math.sin(phase) * motion;
+      body.rotation.z = 0.026 * Math.cos(phase) * motion + turn * 0.115;
       head.position.y =
         0.095 - 0.083 * rest + 0.004 * Math.cos(phase * 2) * pace;
       head.rotation.x +=
@@ -316,7 +328,12 @@ export function kitten(scene: T.Object3D, cow = false) {
               : 0.04 * Math.sin(t * 2)) -
           head.rotation.x) *
         smooth;
-      head.rotation.y = 0.17 * Math.sin(t * 1.65) + 0.34 * nap;
+      head.rotation.y +=
+        ((0.16 - 0.11 * motion) * Math.sin(t * 1.65) +
+          0.34 * nap +
+          0.29 * turn -
+          head.rotation.y) *
+        smooth;
       head.rotation.z = 0.045 * Math.cos(t * 1.92) + 0.18 * nap;
       ears.forEach(
         (e, i) =>
@@ -330,30 +347,41 @@ export function kitten(scene: T.Object3D, cow = false) {
             0.982 * (1 - nap) * Math.min(1, Math.abs((t % 4) - 1.9) * 9)),
       );
       legs.forEach((l, i) => {
-        const stride = phase + [0, 3.95, Math.PI, 0.81][i],
+        const stride =
+            phase +
+            T.MathUtils.lerp(
+              [0, 3.95, Math.PI, 0.81][i],
+              [0, 3.27, 0.97, 4.21][i],
+              gait,
+            ),
           back = i % 2;
-        const lift = Math.max(0, Math.sin(stride));
+        const lift = Math.max(0, Math.sin(stride)) ** 2;
         const bend = air
           ? back
             ? -0.67
             : 0.72
           : action && i === 0 && action !== "Tidur"
             ? 0.93
-            : Math.cos(stride) * Math.min(0.66, pace * 0.46);
+            : Math.cos(stride) * Math.min(0.78, pace * 0.55);
         l.rotation.x +=
           (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - l.rotation.x) *
           smooth;
-        l.scale.set(1 - 0.27 * rest, 1 - 0.24 * rest, 1 - 0.18 * rest);
+        l.scale.set(
+          1 - 0.27 * rest,
+          1 - 0.24 * rest - 0.15 * landing,
+          1 - 0.18 * rest,
+        );
         paws[i].rotation.x =
           -0.43 * l.rotation.x -
           lift * Math.min(0.65, pace * 0.31) * (1 - rest) +
           rest * (back ? -1.95 : 0.29);
         l.position.y =
           -0.012 +
-          lift * Math.min(0.021, pace * 0.016) * (1 - rest) +
+          lift * 0.031 * motion -
+          0.08 * (1 - Math.cos(l.rotation.x)) * motion +
           rest * (back ? 0.026 : 0);
       });
-      wag(t, rest, pace);
+      wag(t, rest, pace, turn);
     },
   };
 }

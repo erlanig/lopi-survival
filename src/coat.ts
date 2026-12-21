@@ -242,7 +242,19 @@ export function tail(body: T.Group, cow = false) {
   mesh.castShadow = true;
   mesh.frustumCulled = false;
   body.add(mesh);
-  return (t: number, low: number, speed: number) => {
+  const q = new T.Vector3(),
+    across = new T.Vector3(),
+    up = new T.Vector3(),
+    tangent = new T.Vector3(),
+    center = new T.Vector3();
+  const rings = Array.from({ length: 19 }, (_, i) => [
+    Math.cos((tau * i) / 18),
+    Math.sin((tau * i) / 18),
+  ]);
+  const normal = g.attributes.normal;
+  if (pos instanceof T.BufferAttribute) pos.setUsage(T.DynamicDrawUsage);
+  if (normal instanceof T.BufferAttribute) normal.setUsage(T.DynamicDrawUsage);
+  return (t: number, low: number, speed: number, turn: number) => {
     const path = new T.CatmullRomCurve3([
       new T.Vector3(0, 0.023, 0.15),
       new T.Vector3(0.027, 0.064, 0.229),
@@ -257,27 +269,30 @@ export function tail(body: T.Group, cow = false) {
         0.239 + low * 0.056,
       ),
       new T.Vector3(
-        0.006 + 0.1 * Math.sin(t * 2 - 1) + low * 0.192,
+        0.006 + 0.1 * Math.sin(t * 2 - 1) + low * 0.192 - turn * 0.05,
         0.278 - low * 0.35 - speed * 0.05,
         0.166 + low * 0.014,
       ),
     ]);
-    const frame = path.computeFrenetFrames(40, false);
+    path.arcLengthDivisions = 52;
+    across.set(1, 0, 0);
     for (let i = 0; i <= 40; i++) {
-      const center = path.getPointAt(i / 40);
+      path.getPointAt(i / 40, center);
+      path.getTangentAt(i / 40, tangent);
+      up.crossVectors(tangent, across).normalize();
+      across.crossVectors(up, tangent).normalize();
       const radius =
         (0.026 - (0.006 * i) / 40) *
         Math.sqrt(1 - Math.max(0, (i - 37) / 3) ** 2);
       for (let j = 0; j <= 18; j++) {
-        const a = (tau * j) / 18,
-          q = center
-            .clone()
-            .addScaledVector(frame.normals[i], radius * Math.cos(a))
-            .addScaledVector(frame.binormals[i], radius * Math.sin(a));
+        q.copy(across)
+          .multiplyScalar(rings[j][0])
+          .addScaledVector(up, rings[j][1]);
+        normal.setXYZ(j * 41 + i, q.x, q.y, q.z);
+        q.multiplyScalar(radius).add(center);
         pos.setXYZ(j * 41 + i, q.x, q.y, q.z);
       }
     }
-    pos.needsUpdate = true;
-    g.computeVertexNormals();
+    pos.needsUpdate = normal.needsUpdate = true;
   };
 }

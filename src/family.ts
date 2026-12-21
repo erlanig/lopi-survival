@@ -1,18 +1,30 @@
 import * as T from "three";
 import { egg, kitten, mesh, put, label } from "./model";
+import { net, catName, visualPose } from "./online";
 import { d } from "./day";
 import { contact } from "./surfaces";
 
 export function family(scene: T.Scene, ball: T.Mesh) {
-  const raw = kitten(scene, true),
+  const raw = kitten(scene, !net.active || !net.iwing, true),
     shadow = contact(scene, 0, 0.035, 0, 0.47, 0.83, 0.58);
-  raw.root.scale.setScalar(1.13);
-  const tag = label(scene, "Rawing", 0, 0, 0, 0.34, "#165f5b", "#ffffff");
+  raw.root.scale.setScalar(net.active ? 1 : 1.13);
+  const tag = label(
+    scene,
+    net.active ? catName(1 - net.slot) : "Rawing",
+    0,
+    0,
+    0,
+    0.34,
+    "#165f5b",
+    "#ffffff",
+  );
   const owner = woman(scene),
     shade = contact(scene, 1.97, 0.005, 3.2, 0.94, 0.55);
   const rest = new T.Vector3(0.23, 0.032, 1.21);
   let heading = 1.96;
   function position() {
+    if (net.active)
+      return new T.Vector3(net.remote.x, net.remote.y, net.remote.z);
     const age = d.t - d.reactionAt;
     if (age >= 5.8) return rest.clone();
     const route =
@@ -44,7 +56,34 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       T.MathUtils.lerp(route[i][1], route[i + 1][1], k),
     );
   }
+  const goal = new T.Vector3();
   function update(dt: number, camera: T.Camera) {
+    if (net.active) {
+      const p = visualPose(),
+        k = 1 - Math.exp(-dt * 42);
+      const pos = raw.root.position;
+      goal.set(p.x, p.y, p.z);
+      pos.lerp(goal, pos.distanceToSquared(goal) > 3 ? 1 : k);
+      heading +=
+        Math.atan2(Math.sin(p.a - heading), Math.cos(p.a - heading)) * k;
+      raw.root.rotation.y = heading;
+      raw.animate(d.t, p.v, Math.min(0.09, dt), p.air, p.act, p.low);
+      raw.root.visible = !p.hide && pos.distanceTo(camera.position) > 0.32;
+      shadow.visible = raw.root.visible && !p.air;
+      shadow.position.set(pos.x, pos.y + 0.003, pos.z);
+      shadow.rotation.z = heading;
+      tag.visible = raw.root.visible && net.game !== 1;
+      tag.position.copy(pos);
+      tag.position.y += 0.61;
+      tag.quaternion.copy(camera.quaternion);
+      owner.root.visible = shade.visible = net.game === 2;
+      if (net.game === 2) {
+        owner.root.position.set(1.97, 0, 3.18);
+        owner.root.rotation.y = Math.sin(d.t * 0.8) * 0.28;
+        owner.wave(net.match.meow ? d.t + 2 : 0, 1);
+      }
+      return;
+    }
     owner.root.visible = shade.visible = false;
     const pos = position(),
       age = d.t - d.reactionAt,
@@ -78,7 +117,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
         0.93 + chase * (pos.x - 0.93 - 0.34 * Math.sin(heading));
       ball.position.z = 1.7 + chase * (pos.z - 1.7 - 0.34 * Math.cos(heading));
       ball.rotation.x = age * 6;
-    } else ball.position.z = 1.7;
+    }
     shadow.position.set(pos.x, 0.035, pos.z);
     shadow.rotation.z = heading;
     raw.root.visible = pos.distanceTo(camera.position) > 0.45;

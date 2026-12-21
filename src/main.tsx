@@ -39,10 +39,14 @@ import {
   sofa,
   breakfast,
 } from "./day";
+import { Room } from "./Room";
+import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
 import { game } from "./game";
 import "@fontsource-variable/nunito";
 import "./style.css";
-load();
+load().then(() => {
+  if (valid(invited)) lobby();
+});
 function Scene() {
   const { scene, camera } = useThree();
   const loop = useRef<ReturnType<typeof game> | null>(null);
@@ -55,9 +59,13 @@ function Scene() {
 }
 const press = (key: string) => keys.add(key);
 function pause() {
-  if (ui.getState().mode === "play") mode("pause");
+  if (ui.getState().mode === "play") {
+    if (net.active) pauseRoom(true);
+    else mode("pause");
+  }
 }
 function App() {
+  const session = room();
   const { mode: m, notice, prompt, error, ready, loaded } = ui();
   const [panel, show] = useState(""),
     [full, fullscreen] = useState(false);
@@ -71,7 +79,12 @@ function App() {
     document.onvisibilitychange = () => {
       if (document.hidden) pause();
     };
-    window.onblur = pause;
+    window.onblur = () => {
+      if (net.active) {
+        keys.clear();
+        stick.x = stick.z = 0;
+      } else pause();
+    };
     window.onpagehide = () => {
       pause();
       save();
@@ -90,6 +103,14 @@ function App() {
     window.onkeydown = (e) => {
       if (e.repeat) return;
       if (e.code === "Escape") {
+        if (net.active) {
+          if (m === "play" || m === "pause") pauseRoom(m === "play");
+          return;
+        }
+        if (session.page !== "closed") {
+          leave();
+          return;
+        }
         if (panel) show("");
         else if (m === "pause") mode("play");
         else pause();
@@ -112,7 +133,7 @@ function App() {
         press(e.code);
       }
     };
-  }, [panel, m]);
+  }, [panel, m, session.page]);
   function toggle(k: "music" | "sound" | "quality" | "invert" | "steady") {
     p[k] = !p[k];
     save();
@@ -267,6 +288,9 @@ function App() {
               <Play fill="currentColor" />
               {resume ? "Lanjutkan" : "Mulai"}
             </button>
+            <button className="online" disabled={!loaded} onClick={lobby}>
+              <Cat /> Main online
+            </button>
             <div className="row">{tools}</div>
             {resume && (
               <button className="new" onClick={() => show("Hari baru")}>
@@ -279,40 +303,44 @@ function App() {
       {play && (
         <>
           {!ready && <div className="veil">Menyiapkan rumah…</div>}
-          <div className="stats">
-            {[Drumstick, Droplet, Zap, Heart].map((Icon, i) => (
-              <div
-                key={i}
-                style={{
-                  color: ["#ec9143", "#3fa9df", "#e6b22b", "#ec517c"][i],
-                }}
-              >
-                <Icon fill="currentColor" />
-                <span>
-                  {["Kenyang", "Cairan", "Energi", "Suasana hati"][i]}
-                  <em style={{ width: d.stats[i] + "%" }} />
-                </span>
+          {!net.active && (
+            <>
+              <div className="stats">
+                {[Drumstick, Droplet, Zap, Heart].map((Icon, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      color: ["#ec9143", "#3fa9df", "#e6b22b", "#ec517c"][i],
+                    }}
+                  >
+                    <Icon fill="currentColor" />
+                    <span>
+                      {["Kenyang", "Cairan", "Energi", "Suasana hati"][i]}
+                      <em style={{ width: d.stats[i] + "%" }} />
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <div className="top">
-            <b className="time">
-              <Clock /> {String(9 + Math.floor(d.t / 60)).padStart(2, "0")}.
-              {String(Math.floor(d.t % 60)).padStart(2, "0")}
-            </b>
-            <button
-              aria-label="Misi"
-              onClick={() => {
-                pause();
-                show("Misi");
-              }}
-            >
-              <Star />
-            </button>
-            <button aria-label="Jeda" onClick={pause}>
-              <Pause fill="currentColor" />
-            </button>
-          </div>
+              <div className="top">
+                <b className="time">
+                  <Clock /> {String(9 + Math.floor(d.t / 60)).padStart(2, "0")}.
+                  {String(Math.floor(d.t % 60)).padStart(2, "0")}
+                </b>
+                <button
+                  aria-label="Misi"
+                  onClick={() => {
+                    pause();
+                    show("Misi");
+                  }}
+                >
+                  <Star />
+                </button>
+                <button aria-label="Jeda" onClick={pause}>
+                  <Pause fill="currentColor" />
+                </button>
+              </div>
+            </>
+          )}
           {(notice || d.sleep > 0 || Math.min(...d.stats) < 15) && (
             <div className="notice">
               {notice ||
@@ -395,7 +423,8 @@ function App() {
           </button>
         </div>
       )}
-      {(panel || m === "pause" || m === "result") && (
+      <Room />
+      {!net.active && (panel || m === "pause" || m === "result") && (
         <div className="veil">
           <article>
             {panel && (
