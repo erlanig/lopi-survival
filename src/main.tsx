@@ -77,7 +77,7 @@ function App() {
       save();
     };
     window.onkeyup = (e) => {
-      if (["KeyE", "KeyF"].includes(e.code)) return;
+      if (["KeyE", "KeyF", "KeyG"].includes(e.code)) return;
       if (e.code === "Space" && keys.has("Space")) press("JumpTap");
       keys.delete(e.code);
     };
@@ -105,6 +105,7 @@ function App() {
           "ShiftRight",
           "KeyE",
           "KeyF",
+          "KeyG",
         ].includes(e.code)
       ) {
         e.preventDefault();
@@ -155,6 +156,22 @@ function App() {
   const tasks = (
     <section>
       {[
+        [
+          "Teman satu rumah",
+          !!d.friend,
+          d.friend
+            ? d.friend === "Usil"
+              ? "Rawing berhasil diusili"
+              : "Bermain bersama Rawing"
+            : "Ajak Rawing bermain atau usili dia di karpet lantai satu",
+          15,
+        ],
+        [
+          "Penyambut setia",
+          d.greeted,
+          "Mulai 16.45, dekati pintu cokelat dan pilih Sambut",
+          15,
+        ],
         ["Sarapan dulu", breakfast(), "Makan dan minum di dapur", 15],
         [
           "Asisten kantor",
@@ -204,7 +221,7 @@ function App() {
             shadows="percentage"
             camera={{ fov: 54, near: 0.025, far: 32 }}
             dpr={p.quality ? [1, 1.5] : 0.8}
-            frameloop={play ? "always" : "never"}
+            frameloop={play || m === "home" ? "always" : "never"}
             fallback={<h2>Aktifkan WebGL untuk bermain.</h2>}
           >
             <Scene />
@@ -311,7 +328,17 @@ function App() {
             WASD • Gerak　 Spasi • Lompat　 Shift • Lari　 F • Meong　 Geser •
             Kamera
           </div>
-          {prompt && (
+          {prompt === "Rawing" && (
+            <div className="choices">
+              <button className="primary" onPointerDown={() => press("KeyE")}>
+                <kbd>E</kbd>Main bareng
+              </button>
+              <button onPointerDown={() => press("KeyG")}>
+                <kbd>G</kbd>Usili Rawing
+              </button>
+            </div>
+          )}
+          {prompt && prompt !== "Rawing" && (
             <button
               className="primary action"
               onPointerDown={() => press("KeyE")}
@@ -355,6 +382,18 @@ function App() {
             </button>
           </div>
         </>
+      )}
+      {m === "home" && (
+        <div className="homecoming">
+          <div>
+            {d.greeted
+              ? "Terima kasih sudah menyambutku, Lopi!"
+              : "Aku pulang, Lopi dan Rawing!"}
+          </div>
+          <button className="primary" onClick={() => mode("result")}>
+            Lihat rekap
+          </button>
+        </div>
       )}
       {(panel || m === "pause" || m === "result") && (
         <div className="veil">
@@ -420,6 +459,7 @@ function App() {
                   "Lari|Shift / tepi joystick",
                   "Lompat|Spasi / telapak",
                   "Interaksi|E / tombol aksi",
+                  "Usili Rawing|G / Usili Rawing",
                   "Meong|F / ikon kucing",
                   "Jeda|Esc / ikon jeda",
                 ].map((v) => (

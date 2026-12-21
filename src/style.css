@@ -462,3 +462,88 @@ h3 {
     left: 5%;
   }
 }
+.choices,
+.homecoming {
+  position: absolute;
+  bottom: 13%;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  align-items: center;
+  white-space: nowrap;
+}
+.choices button {
+  width: auto;
+  padding: 10px 20px;
+  font-size: 18px;
+  gap: 9px;
+}
+.choices kbd {
+  border: 1px solid currentColor;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.homecoming {
+  bottom: 5%;
+  flex-direction: column;
+  gap: 10px;
+}
+.homecoming div {
+  background: #fff6e8ed;
+  padding: 8px 18px;
+  border-radius: 21px;
+  text-align: center;
+  white-space: normal;
+  width: max-content;
+  max-width: 92vw;
+}
+@media (max-width: 850px), (pointer: coarse) {
+  .choices {
+    bottom: 18%;
+    gap: 10px;
+  }
+  .choices button,
+  .homecoming button {
+    font-size: 15px;
+    padding: 8px 14px;
+  }
+  .homecoming div {
+    font-size: 14px;
+  }
+}
+@media (max-width: 620px) {
+  .choices {
+    bottom: 26%;
+    flex-direction: column;
+  }
+}
+.homecoming {
+  inset: 0;
+  translate: none;
+  justify-content: space-between;
+  padding: 3vh 0 4vh;
+  pointer-events: none;
+}
+.homecoming button {
+  pointer-events: auto;
+  font-size: clamp(15px, 2.6vh, 22px);
+  padding: 1.2vh 28px;
+}
+.homecoming div {
+  font-size: clamp(13px, 2.4vh, 19px);
+  padding: 1vh 18px;
+}
+@media (max-height: 490px) {
+  .homecoming button {
+    align-self: flex-end;
+    margin-right: 4vw;
+  }
+  .homecoming div {
+    align-self: flex-start;
+    margin-left: 3vw;
+    max-width: 34vw;
+    white-space: normal;
+  }
+}

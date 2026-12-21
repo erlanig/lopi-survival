@@ -39,6 +39,19 @@ try {
       await page.close();
       continue;
     }
+    await page.keyboard.press("e");
+    await page.waitForFunction(
+      async () => (await import("/src/day.ts")).d.sleep > 0,
+    );
+    await page.mouse.move(610, 380);
+    await page.mouse.down();
+    await page.mouse.move(1040, 500, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.press("e");
+    await page.waitForFunction(
+      async () => !(await import("/src/day.ts")).d.sleep,
+    );
+    await page.evaluate(async () => (await import("/src/day.ts")).sofa());
     await page.keyboard.down("w");
     await page.waitForFunction(
       async () => (await import("/src/day.ts")).d.z < -0.8,
@@ -82,6 +95,34 @@ try {
     assert.equal(before.keys, 3);
     assert.equal(before.mouse, 1);
     assert.ok(before.food > 0 && before.water > 0);
+    await page.evaluate(async () => {
+      const { d } = await import("/src/day.ts");
+      Object.assign(d, { x: -0.4, y: 0, z: 1.35, t: 260 });
+    });
+    await page.waitForSelector(".choices");
+    await page.keyboard.press("e");
+    await page.waitForFunction(
+      async () => (await import("/src/day.ts")).d.friend === "Main bareng",
+    );
+    await page.evaluate(async () => {
+      const { d } = await import("/src/day.ts");
+      d.t += 7;
+    });
+    await page.waitForSelector(".choices");
+    await page.keyboard.press("g");
+    await page.waitForFunction(
+      async () => (await import("/src/day.ts")).d.reaction === "Usil",
+    );
+    assert.equal((await state()).pranks, 5);
+    await page.evaluate(async () => {
+      const { d } = await import("/src/day.ts");
+      Object.assign(d, { t: 466, x: 1.95, z: 3.19 });
+    });
+    await page.waitForSelector(".action");
+    await page.keyboard.press("e");
+    await page.waitForFunction(
+      async () => (await import("/src/day.ts")).d.greeted,
+    );
     const reward = await page.evaluate(async () => {
       const s = await import("/src/day.ts");
       Object.assign(s.d, { x: 0, z: 1.3 });
@@ -89,7 +130,8 @@ try {
       await s.save();
       return s.d.reward;
     });
-    assert.equal(reward, 65);
+    assert.equal(reward, 95);
+    await page.getByText("Lihat rekap").click();
     await page.waitForSelector("article");
     await page.reload();
     await page.waitForSelector(".hero:enabled");
@@ -97,7 +139,7 @@ try {
       await page.evaluate(
         async () => (await import("/src/day.ts")).profile.coins,
       ),
-      65,
+      95,
     );
     await page.close();
   }

@@ -1,3 +1,4 @@
+import { coat, tail } from "./coat";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { d, profile } from "./day";
@@ -99,107 +100,185 @@ export function label(
     z,
   );
 }
-export function kitten(scene: T.Object3D) {
+
+export function kitten(scene: T.Object3D, cow = false) {
   const root = put(scene, new T.Group()),
-    body = put(root, new T.Group(), 0, 0.19),
-    head = put(body, new T.Group(), 0, 0.084, -0.158);
-  const white = "#fff8ef",
-    tab = "#746052",
-    line = "#403331",
-    pink = "#ff7e91";
-  egg(body, white, 0, 0, 0, 0.099, 0.111, 0.197);
-  const shirt = egg(body, "#fd6298", 0, 0, -0.025, 0.104, 0.115, 0.161);
-  egg(head, white, 0, 0, 0, 0.133, 0.113, 0.112);
+    body = put(root, new T.Group(), 0, 0.204),
+    head = put(body, new T.Group(), 0, 0.095, -0.178);
+  const white = "#fff6eb",
+    pink = "#ef9693",
+    dark = "#381f23";
+  const hair = [coat(body, "body", cow), coat(head, "head", cow)],
+    wag = tail(body, cow);
+  egg(body, white, 0, 0.043, -0.15, 0.082, 0.101, 0.085);
+  const shirt = egg(body, "#f23f84", 0, 0, -0.023, 0.103, 0.121, 0.183);
   const eyes: T.Group[] = [],
     ears: T.Group[] = [],
     legs: T.Group[] = [],
-    tail: T.Group[] = [];
-  for (const i of [-1, 1]) {
-    const ear = put(head, new T.Group(), i * 0.079, 0.066, 0.004);
+    paws: T.Group[] = [];
+  function strand(p: T.Object3D, c: string, points: number[][], r: number) {
+    const curve = new T.CatmullRomCurve3(
+      points.map((v) => new T.Vector3(...v)),
+    );
+    return mesh(p, new T.TubeGeometry(curve, 12, r, 5), c, 0, 0, 0);
+  }
+  for (const side of [-1, 1]) {
+    const ear = put(head, new T.Group(), side * 0.072, 0.06, 0.005);
     ears.push(ear);
-    const tri = new T.ConeGeometry(0.056, 0.122, 3);
-    tri.rotateY(Math.PI);
-    mesh(ear, tri, tab, 0, 0.034, 0, 1.25, 1, 0.8);
-    mesh(ear, tri, pink, 0, 0.034, -0.02, 0.92, 0.78, 0.51);
-    egg(head, tab, i * 0.069, 0.055, 0.002, 0.062, 0.052, 0.089);
-    for (let j = 0; j < 3; j++)
-      egg(
-        head,
-        line,
-        i * (0.037 + j * 0.019),
-        0.071,
-        -0.057,
-        0.006,
-        0.026,
-        0.014,
-      ).rotation.z = i * 0.4;
-    const eye = put(head, new T.Group(), i * 0.052, 0, -0.1);
+    // Curved pinnae and pale rims
+    for (const inner of [false, true]) {
+      const geo = new T.PlaneGeometry(1, 1, 16, 16),
+        pos = geo.attributes.position;
+      for (let k = 0; k < pos.count; k++) {
+        const v = geo.attributes.uv.getY(k),
+          u = geo.attributes.uv.getX(k) * 2 - 1;
+        const w = (inner ? 0.04 : 0.054) * (1 - v) ** 0.68;
+        pos.setXYZ(
+          k,
+          u * w + side * 0.021 * v,
+          (inner ? 0.012 : 0) + v * (inner ? 0.088 : 0.11) - 0.016 * (1 - v),
+          0.061 * (1 - u * u) * (1 - v) - 0.022 - (inner ? 0.003 : 0),
+        );
+      }
+      geo.computeVertexNormals();
+      const outer = mesh(
+        ear,
+        geo,
+        inner ? "#ee9a97" : cow ? "#221e25" : "#695045",
+        0,
+        0,
+        0,
+      );
+      outer.material.side = T.DoubleSide;
+    }
+    for (const i of [-1, 1])
+      strand(
+        ear,
+        "#e2c7ac",
+        [
+          [i * 0.051, -0.011, -0.023],
+          [i * 0.032 + side * 0.009, 0.045, -0.023],
+          [side * 0.021, 0.11, -0.023],
+        ],
+        0.003,
+      );
+    const eye = put(head, new T.Group(), side * 0.052, 0.004, -0.095);
+    eye.rotation.y = -side * 0.37;
     eyes.push(eye);
-    egg(eye, line, 0, 0, 0, 0.029, 0.032, 0.013);
-    egg(eye, "#d4a042", 0, 0, -0.003, 0.027, 0.029, 0.014);
-    egg(eye, "#291e22", 0, 0, -0.009, 0.016, 0.025, 0.011);
-    egg(eye, "white", 0.006, 0.012, -0.02, 0.007);
-    egg(head, white, i * 0.021, -0.036, -0.105, 0.032, 0.025, 0.02);
-    for (let j = -1; j <= 1; j++)
-      egg(
+    egg(eye, "#3a2821", 0, 0, 0, 0.028, 0.026, 0.012);
+    const iris = egg(
+      eye,
+      cow ? "#91b264" : "#bb8c39",
+      0,
+      -0.001,
+      -0.002,
+      0.025,
+      0.023,
+      0.013,
+    );
+    iris.material.roughness = 0.19;
+    egg(eye, "#70502b", 0, 0, -0.008, 0.017, 0.021, 0.009);
+    egg(
+      eye,
+      "#180f0b",
+      0,
+      0.001,
+      -0.01,
+      0.013,
+      0.021,
+      0.009,
+    ).material.roughness = 0.12;
+    egg(
+      eye,
+      "#fffefa",
+      0.006,
+      0.011,
+      -0.018,
+      0.005,
+      0.004,
+      0.002,
+    ).material.emissive.set("#fff9e6");
+    egg(eye, "#fffefa", -0.005, -0.007, -0.019, 0.0016);
+    strand(
+      head,
+      "#533a32",
+      [
+        [side * 0.071, 0.008, -0.089],
+        [side * 0.084, 0.014, -0.076],
+        [side * 0.096, 0.021, -0.061],
+      ],
+      0.002,
+    );
+    egg(head, white, side * 0.019, -0.039, -0.114, 0.032, 0.024, 0.021);
+    strand(
+      head,
+      "#976a65",
+      [
+        [0, -0.047, -0.135],
+        [side * 0.013, -0.053, -0.132],
+        [side * 0.028, -0.053, -0.13],
+      ],
+      0.0012,
+    );
+    for (let k = -2; k <= 2; k++)
+      strand(
         head,
-        "#dfcfc4",
-        i * 0.083,
-        -0.037 + j * 0.009,
-        -0.113,
-        0.067,
-        0.0013,
-        0.0013,
-      ).rotation.z = i * j * 0.14;
+        "#fff9e8",
+        [
+          [side * 0.036, -0.037 + k * 0.004, -0.131],
+          [side * 0.097, -0.034 + k * 0.009, -0.135],
+          [side * (0.148 + 0.007 * k), -0.044 + k * 0.016, -0.108],
+        ],
+        0.00054,
+      );
     for (const j of [-1, 1]) {
-      const leg = put(body, new T.Group(), i * 0.052, -0.008, j * 0.112);
+      const leg = put(body, new T.Group(), side * 0.051, -0.012, j * 0.12);
       legs.push(leg);
-      egg(leg, white, 0, -0.063, 0, 0.041, 0.103, 0.044);
-      egg(leg, white, 0, -0.151, -0.012, 0.039, 0.032, 0.05);
+      egg(
+        leg,
+        white,
+        0,
+        -0.033,
+        0,
+        j === 1 ? 0.049 : 0.037,
+        0.084,
+        j === 1 ? 0.069 : 0.041,
+      );
+      const ankle = put(leg, new T.Group(), 0, -0.092, j === 1 ? -0.015 : 0);
+      paws.push(ankle);
+      egg(ankle, white, 0, -0.032, 0.004, 0.027, 0.071, 0.031);
+      egg(ankle, white, 0, -0.082, -0.011, 0.033, 0.023, 0.041);
+      for (let l = -1; l <= 1; l++)
+        egg(ankle, white, 0.014 * l, -0.085, -0.035, 0.013, 0.016, 0.017);
     }
   }
-  egg(head, pink, 0, -0.023, -0.126, 0.015, 0.01, 0.008);
-  for (const z of [-0.049, 0.036, 0.105]) {
-    const r = z === 0.105 ? 0.034 : 0.055;
-    egg(body, tab, 0.089 - z * z * 1.36, 0.01, z, 0.015, r, r);
-    for (let j = -1; j <= 1; j++)
-      egg(
-        body,
-        line,
-        0.101 - z * z * 1.36,
-        0.015,
-        z + j * 0.02,
-        0.005,
-        r * 0.71,
-        0.006,
-      ).rotation.x = 0.25;
-  }
-  const heart = new T.Shape();
-  heart.moveTo(0, -0.063);
-  heart.bezierCurveTo(-0.14, 0.036, -0.04, 0.095, 0, 0.045);
-  heart.bezierCurveTo(0.04, 0.095, 0.14, 0.036, 0, -0.063);
-  const patch = mesh(body, new T.ShapeGeometry(heart), tab, -0.101, 0, 0);
-  patch.rotation.y = -Math.PI / 2;
-  cyl(body, "#eb2864", 0, 0.02, -0.137, 0.094, 0.032);
-  for (let j = 0; j < 18; j++)
+  egg(head, white, 0, -0.055, -0.106, 0.03, 0.021, 0.022);
+  egg(head, pink, 0, -0.027, -0.135, 0.014, 0.009, 0.007);
+  for (const i of [-1, 1])
+    egg(head, "#9c5354", i * 0.007, -0.029, -0.141, 0.002, 0.0016, 0.0015);
+  const collar = put(body, new T.Group(), 0, 0.041, -0.166);
+  collar.rotation.x = -0.63;
+  cyl(collar, cow ? "#00948c" : "#e52663", 0, 0, 0, 0.096, 0.029);
+  for (let j = 0; j < 28; j++)
     egg(
-      body,
+      collar,
       white,
-      0.094 * Math.cos(j * 0.35),
-      0.02,
-      -0.137 + 0.094 * Math.sin(j * 0.35),
-      0.005,
+      0.096 * Math.sin((j * Math.PI) / 14),
+      0,
+      0.096 * Math.cos((j * Math.PI) / 14),
+      0.0035,
     );
-  egg(body, "#ffc043", 0, -0.012, -0.233, 0.02);
-  label(body, "Lopi", 0, -0.015, -0.254, 0.04).rotation.y = Math.PI;
-  let parent = body;
-  for (let i = 0; i < 8; i++) {
-    parent = put(parent, new T.Group(), 0, i ? 0.043 : 0.021, i ? 0 : 0.161);
-    tail.push(parent);
-    egg(parent, i % 2 ? line : tab, 0, 0.023, 0, 0.024, 0.037, 0.024);
-  }
+  const medal = put(collar, new T.Group(), 0, -0.028, -0.096);
+  medal.rotation.x = 0.63;
+  egg(medal, "#dea341", 0, 0.005, 0, 0.014).material.metalness = 0.33;
+  egg(medal, "#ffdb94", 0, -0.02, -0.008, 0.021, 0.021, 0.005);
+  label(medal, cow ? "Rawing" : "Lopi", 0, -0.02, -0.014, 0.034).rotation.y =
+    Math.PI;
   const toy = egg(head, "#8e8388", 0, -0.065, -0.14, 0.034, 0.025, 0.046);
-  let step = 0;
+  let phase = 0,
+    rest = 0,
+    pace = 0,
+    nap = 0;
   return {
     root,
     animate(
@@ -210,47 +289,71 @@ export function kitten(scene: T.Object3D) {
       action: string,
       aim: boolean,
     ) {
-      const sleeping = !!d.sleep,
-        low = sleeping || aim;
-      step += speed * dt * 13;
-      shirt.visible = profile.pink;
-      toy.visible = d.mouse === 1;
+      const smooth = 1 - Math.exp(-dt * 11);
+      nap += (+(!cow && !!d.sleep) - nap) * smooth;
+      rest += (+((!cow && !!d.sleep) || aim) - rest) * smooth;
+      pace += (speed - pace) * smooth;
+      phase += pace * dt * 16;
+      shirt.visible = !cow && profile.pink;
+      toy.visible = !cow && d.mouse === 1;
+      hair.forEach((o) => (o.visible = profile.quality));
       body.position.y =
-        (low ? 0.115 : 0.19) +
-        0.004 * Math.sin(t * 3) +
-        0.009 * Math.abs(Math.sin(step)) * speed;
-      body.rotation.x = air ? 0.15 : 0;
-      head.rotation.x = sleeping
-        ? -0.5
-        : action === "Makan" || action === "Minum"
-          ? -0.7 + 0.17 * Math.sin(t * 17)
-          : action === "Meong"
-            ? 0.33
-            : 0.055 * Math.sin(t * 2);
-      head.rotation.y = 0.14 * Math.sin(t * 1.7);
+        0.207 -
+        0.104 * rest +
+        0.003 * Math.sin(t * 3) +
+        0.006 * Math.sin(phase * 2) * pace;
+      body.rotation.x += ((air ? 0.13 : 0) - body.rotation.x) * smooth;
+      body.rotation.y = 0.034 * Math.sin(phase) * pace;
+      head.position.y =
+        0.095 - 0.083 * rest + 0.004 * Math.cos(phase * 2) * pace;
+      head.rotation.x +=
+        ((nap > 0.01
+          ? -0.22 * nap
+          : action === "Makan" || action === "Minum"
+            ? -0.75 + 0.15 * Math.sin(t * 17)
+            : action === "Meong"
+              ? 0.28
+              : 0.04 * Math.sin(t * 2)) -
+          head.rotation.x) *
+        smooth;
+      head.rotation.y = 0.17 * Math.sin(t * 1.65) + 0.34 * nap;
+      head.rotation.z = 0.045 * Math.cos(t * 1.92) + 0.18 * nap;
       ears.forEach(
         (e, i) =>
-          (e.rotation.z = (i ? -1 : 1) * (0.25 + 0.13 * Math.sin(t * 3 + i))),
+          (e.rotation.z =
+            (i ? -1 : 1) * (0.12 + 0.062 * Math.sin(t * 3 + i) + 0.32 * nap)),
       );
-      eyes.forEach((e) => (e.scale.y = sleeping || t % 4 < 0.14 ? 0.05 : 1));
-      legs.forEach(
-        (l, i) =>
-          (l.rotation.x = low
-            ? 1.12
-            : air
-              ? i % 2
-                ? -0.9
-                : 0.9
-              : action && i === 0
-                ? 0.99
-                : Math.sin(step) *
-                  (i === 0 || i === 3 ? 1 : -1) *
-                  Math.min(speed * 0.6, 0.77)),
+      eyes.forEach(
+        (e) =>
+          (e.scale.y =
+            0.018 +
+            0.982 * (1 - nap) * Math.min(1, Math.abs((t % 4) - 1.9) * 9)),
       );
-      tail.forEach((e, i) => {
-        e.rotation.x = i === 0 ? (low ? 1.55 : 0.89) : i < 4 ? -0.25 : -0.31;
-        e.rotation.z = 0.11 * Math.sin(3 * t - i * 0.36);
+      legs.forEach((l, i) => {
+        const stride = phase + [0, 3.95, Math.PI, 0.81][i],
+          back = i % 2;
+        const lift = Math.max(0, Math.sin(stride));
+        const bend = air
+          ? back
+            ? -0.67
+            : 0.72
+          : action && i === 0 && action !== "Tidur"
+            ? 0.93
+            : Math.cos(stride) * Math.min(0.66, pace * 0.46);
+        l.rotation.x +=
+          (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - l.rotation.x) *
+          smooth;
+        l.scale.set(1 - 0.27 * rest, 1 - 0.24 * rest, 1 - 0.18 * rest);
+        paws[i].rotation.x =
+          -0.43 * l.rotation.x -
+          lift * Math.min(0.65, pace * 0.31) * (1 - rest) +
+          rest * (back ? -1.95 : 0.29);
+        l.position.y =
+          -0.012 +
+          lift * Math.min(0.021, pace * 0.016) * (1 - rest) +
+          rest * (back ? 0.026 : 0);
       });
+      wag(t, rest, pace);
     },
   };
 }

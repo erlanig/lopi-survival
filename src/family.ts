@@ -1,0 +1,347 @@
+import * as T from "three";
+import { egg, kitten, mesh, put, label } from "./model";
+import { d } from "./day";
+import { contact } from "./surfaces";
+
+export function family(scene: T.Scene, ball: T.Mesh) {
+  const raw = kitten(scene, true),
+    shadow = contact(scene, 0, 0.035, 0, 0.47, 0.83, 0.58);
+  raw.root.scale.setScalar(1.13);
+  const tag = label(scene, "Rawing", 0, 0, 0, 0.34, "#165f5b", "#ffffff");
+  const owner = woman(scene),
+    shade = contact(scene, 1.97, 0.005, 3.2, 0.94, 0.55);
+  const rest = new T.Vector3(0.23, 0.032, 1.21);
+  let heading = 1.96;
+  function position() {
+    const age = d.t - d.reactionAt;
+    if (age >= 5.8) return rest.clone();
+    const route =
+      d.reaction === "Usil"
+        ? [
+            [0.23, 1.21],
+            [0.85, 0.84],
+            [1.6, 1.05],
+            [1.53, 1.32],
+            [1.46, 1.25],
+            [0.86, 0.89],
+            [0.23, 1.21],
+          ]
+        : [
+            [0.23, 1.21],
+            [0.7, 1.57],
+            [1.25, 1.66],
+            [1.43, 1.07],
+            [0.92, 0.82],
+            [0.45, 0.94],
+            [0.23, 1.21],
+          ];
+    const f = T.MathUtils.clamp(age / 5.8, 0, 1) * 6,
+      i = Math.min(5, Math.floor(f)),
+      k = T.MathUtils.smootherstep(f - i, 0, 1);
+    return new T.Vector3(
+      T.MathUtils.lerp(route[i][0], route[i + 1][0], k),
+      0.032,
+      T.MathUtils.lerp(route[i][1], route[i + 1][1], k),
+    );
+  }
+  function update(dt: number, camera: T.Camera) {
+    owner.root.visible = shade.visible = false;
+    const pos = position(),
+      age = d.t - d.reactionAt,
+      playing = age < 5.8 && d.reaction === "Main bareng";
+    const dx = pos.x - raw.root.position.x,
+      dz = pos.z - raw.root.position.z;
+    const velocity = Math.min(1.6, Math.hypot(dx, dz) / Math.max(dt, 0.001));
+    const a =
+      velocity > 0.07
+        ? Math.atan2(-dx, -dz)
+        : Math.atan2(pos.x - d.x, pos.z - d.z);
+    heading +=
+      Math.atan2(Math.sin(a - heading), Math.cos(a - heading)) *
+      (1 - Math.exp(-dt * 7));
+    raw.root.rotation.y = heading;
+    raw.root.position.copy(pos);
+    if (age < 0.6)
+      raw.root.position.y +=
+        Math.sin((age * Math.PI) / 0.6) * (playing ? 0.1 : 0.21);
+    raw.animate(
+      d.t + 0.8,
+      velocity,
+      dt,
+      age < 0.6,
+      playing ? "Main" : "",
+      false,
+    );
+    if (playing) {
+      const chase = Math.sin((age * Math.PI) / 5.8);
+      ball.position.x =
+        0.93 + chase * (pos.x - 0.93 - 0.34 * Math.sin(heading));
+      ball.position.z = 1.7 + chase * (pos.z - 1.7 - 0.34 * Math.cos(heading));
+      ball.rotation.x = age * 6;
+    } else ball.position.z = 1.7;
+    shadow.position.set(pos.x, 0.035, pos.z);
+    shadow.rotation.z = heading;
+    raw.root.visible = pos.distanceTo(camera.position) > 0.45;
+    shadow.visible = raw.root.visible;
+    tag.visible =
+      raw.root.visible &&
+      age > 6 &&
+      Math.hypot(d.x - pos.x, d.z - pos.z) < 3.2 &&
+      !d.sleep;
+    tag.position.set(pos.x, 0.686, pos.z);
+    tag.quaternion.copy(camera.quaternion);
+  }
+  function home(t: number, cat: ReturnType<typeof kitten>, camera: T.Camera) {
+    owner.root.visible =
+      shade.visible =
+      raw.root.visible =
+      shadow.visible =
+        true;
+    tag.visible = false;
+    const progress = T.MathUtils.smootherstep(t, 0, 1.65);
+    owner.root.position.set(1.97, 0, 3.69 - 0.56 * progress);
+    shade.position.z = owner.root.position.z;
+    owner.wave(t, progress);
+    raw.root.position.set(2.43, 0.003, 2.66);
+    raw.root.rotation.y = 2.54;
+    raw.animate(t, 0, 0.016, false, "", false);
+    shadow.position.set(2.43, 0.004, 2.66);
+    {
+      cat.root.position.set(
+        d.greeted ? 1.5 : 1.19,
+        0.002,
+        d.greeted ? 2.67 : 2.58,
+      );
+      cat.root.rotation.y = -2.41;
+      cat.animate(t, 0, 0.016, false, "Meong", false);
+    }
+    camera.position.set(1.68, 1.01, 0.1 + progress * 0.21);
+    camera.lookAt(1.96, 0.73, 3.12);
+  }
+  return { position, update, home };
+}
+
+function woman(s: T.Scene) {
+  const root = put(s, new T.Group()),
+    skin = "#ffcdad",
+    hair = "#362126",
+    blouse = "#fff6e9",
+    denim = "#415475";
+  root.visible = false;
+  function loft(p: T.Group, c: string, rows: number[][], x = 0, y = 0, z = 0) {
+    const curve = new T.CatmullRomCurve3(
+      rows.map(([h, w, r]) => new T.Vector3(w, h, r)),
+    );
+    const g = new T.LatheGeometry(
+      Array.from({ length: 32 }, (_, i) => {
+        const v = curve.getPoint(i / 31);
+        return new T.Vector2(v.x, v.y);
+      }),
+      40,
+    );
+    const a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) {
+      const v = curve.getPoint((i % 32) / 31);
+      a.setZ(i, a.getZ(i) * v.z);
+    }
+    g.computeVertexNormals();
+    return mesh(p, g, c, x, y, z);
+  }
+  function lock(p: T.Group, c: string, pts: number[][], r: number) {
+    return mesh(
+      p,
+      new T.TubeGeometry(
+        new T.CatmullRomCurve3(pts.map((a) => new T.Vector3(...a))),
+        18,
+        r,
+        10,
+      ),
+      c,
+      0,
+      0,
+      0,
+    );
+  }
+  const torso = put(root, new T.Group(), 0, 0.927, 0);
+  loft(torso, skin, [
+    [0.448, 0.059, 1],
+    [0.54, 0.052, 1],
+    [0.626, 0.06, 1],
+  ]);
+  loft(torso, blouse, [
+    [-0.01, 0.153, 0.71],
+    [0.046, 0.156, 0.75],
+    [0.17, 0.123, 0.79],
+    [0.32, 0.16, 0.77],
+    [0.424, 0.183, 0.57],
+    [0.46, 0.159, 0.55],
+    [0.491, 0.074, 1],
+    [0.484, 0.049, 1],
+  ]);
+  loft(torso, denim, [
+    [-0.112, 0.13, 0.72],
+    [-0.06, 0.166, 0.7],
+    [0.036, 0.156, 0.73],
+    [0.06, 0.151, 0.72],
+  ]);
+  loft(torso, "#815446", [
+    [0.016, 0.161, 0.73],
+    [0.051, 0.158, 0.73],
+  ]);
+  egg(torso, "#d6a25d", 0, 0.033, -0.116, 0.036, 0.02, 0.007);
+  for (let j = 0; j < 4; j++)
+    egg(
+      torso,
+      "#dfa968",
+      0,
+      0.145 + j * 0.081,
+      -[0.098, 0.11, 0.124, 0.116][j],
+      0.006,
+    );
+  const head = put(torso, new T.Group(), 0, 0.678, -0.023);
+  loft(head, skin, [
+    [-0.14, 0.009, 1],
+    [-0.126, 0.048, 1.35],
+    [-0.081, 0.088, 1.09],
+    [0, 0.105, 1.02],
+    [0.083, 0.094, 1.08],
+    [0.135, 0.014, 1],
+  ]);
+  egg(head, hair, 0, 0.046, 0.037, 0.125, 0.131, 0.121);
+  egg(head, hair, 0, -0.071, 0.088, 0.137, 0.185, 0.074);
+  egg(head, skin, 0, -0.051, -0.106, 0.013, 0.014, 0.016);
+  lock(
+    head,
+    "#bb5759",
+    [
+      [-0.032, -0.074, -0.096],
+      [0, -0.084, -0.098],
+      [0.032, -0.074, -0.096],
+    ],
+    0.0032,
+  );
+  const arms: T.Group[] = [],
+    legs: T.Group[] = [],
+    eyes: T.Group[] = [];
+  for (const i of [-1, 1]) {
+    const eye = put(head, new T.Group(), i * 0.046, -0.017, -0.095);
+    eyes.push(eye);
+    eye.rotation.y = -i * 0.4;
+    egg(eye, "#fff9ec", 0, 0, 0, 0.021, 0.012, 0.007);
+    egg(eye, "#593029", 0, -0.001, -0.006, 0.0098, 0.011, 0.004);
+    egg(eye, "#261c1d", 0, -0.001, -0.009, 0.005, 0.008, 0.002);
+    egg(eye, "#fffefa", 0.003, 0.004, -0.011, 0.0027);
+    lock(
+      eye,
+      hair,
+      [
+        [-0.021, 0, -0.004],
+        [0, 0.012, -0.006],
+        [0.021, 0.002, -0.004],
+      ],
+      0.002,
+    );
+    lock(
+      head,
+      hair,
+      [
+        [i * 0.023, 0.013, -0.105],
+        [i * 0.05, 0.02, -0.094],
+        [i * 0.072, 0.015, -0.077],
+      ],
+      0.003,
+    );
+    egg(head, "#efa589", i * 0.101, -0.036, 0, 0.017, 0.028, 0.016);
+    egg(head, "#fbd078", i * 0.111, -0.068, -0.006, 0.007, 0.014, 0.007);
+    for (let j = 0; j < 7; j++) {
+      const m = j * 0.012;
+      lock(
+        head,
+        j % 3 === 0 ? "#472c2b" : hair,
+        [
+          [0.022, 0.122, -0.062 + m],
+          [i * 0.073, 0.097, -0.085 + m],
+          [i * (0.109 + m * 0.22), 0.005, -0.046 + m],
+          [i * (0.115 + m * 0.3), -0.12, -0.059 + m],
+          [i * (0.127 + m * 0.3), -0.25 + 0.011 * Math.sin(j), -0.122 + m],
+        ],
+        0.019,
+      );
+    }
+    const leg = put(root, new T.Group(), i * 0.082, 0.873);
+    legs.push(leg);
+    loft(leg, denim, [
+      [-0.81, 0.061, 0.98],
+      [-0.784, 0.071, 0.92],
+      [-0.59, 0.062, 1.1],
+      [-0.448, 0.054, 1.15],
+      [-0.19, 0.078, 1.18],
+      [0.018, 0.085, 1.16],
+    ]);
+    egg(leg, "#fce9d6", 0, -0.818, -0.032, 0.065, 0.056, 0.124);
+    egg(leg, "#995a45", 0, -0.848, -0.036, 0.066, 0.026, 0.127);
+    const arm = put(torso, new T.Group(), i * 0.178, 0.408);
+    arms.push(arm);
+    loft(arm, blouse, [
+      [-0.319, 0.055, 0.96],
+      [-0.291, 0.064, 1],
+      [-0.18, 0.056, 1],
+      [-0.005, 0.06, 1],
+      [0.04, 0.023, 1],
+    ]);
+    const elbow = put(arm, new T.Group(), 0, -0.301, 0);
+    loft(elbow, skin, [
+      [-0.248, 0.028, 1],
+      [-0.16, 0.034, 1],
+      [-0.041, 0.047, 1],
+      [0.008, 0.044, 0.95],
+    ]);
+    egg(elbow, skin, 0, -0.283, 0, 0.035, 0.056, 0.022);
+    for (let n = 0; n < 4; n++)
+      egg(
+        elbow,
+        skin,
+        (n - 1.5) * 0.015,
+        -0.341 + 0.003 * Math.abs(n - 1.6),
+        0,
+        0.008,
+        0.038,
+        0.009,
+      );
+    egg(
+      elbow,
+      skin,
+      -i * 0.034,
+      -0.29,
+      -0.005,
+      0.011,
+      0.037,
+      0.014,
+    ).rotation.z = -i * 0.46;
+  }
+  return {
+    root,
+    wave(t: number, progress: number) {
+      const f = T.MathUtils.smootherstep(t, 0.6, 1.8);
+      torso.rotation.x = -0.06 * f;
+      head.rotation.x = -0.24 * f;
+      head.rotation.y = 0.16 * Math.sin(t * 1.7);
+      eyes.forEach(
+        (o) =>
+          (o.scale.y = Math.max(0.05, Math.min(1, Math.abs((t % 3) - 2) * 10))),
+      );
+      arms[0].rotation.z = -0.16;
+      arms[1].rotation.z = 0.19 + f * 0.73;
+      arms[1].children[1].rotation.set(
+        0.36 * f,
+        0,
+        f * (1.86 + 0.29 * Math.sin(t * 7)),
+      );
+      legs.forEach(
+        (o, i) =>
+          (o.rotation.x =
+            (i ? -1 : 1) * Math.sin(progress * Math.PI * 4) * 0.146),
+      );
+    },
+  };
+}

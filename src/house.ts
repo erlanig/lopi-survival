@@ -124,7 +124,14 @@ export function house(s: T.Scene) {
   windowAt(2, -4.9, 0);
   windowAt(3.92, 1.72, -Math.PI / 2);
   function plant(x: number, y: number, z: number, r: number) {
-    cyl(s, "#d67958", x, y + r * 0.5, z, r * 0.67, r);
+    if (!y) walls.push({ x, z, w: r * 1.22, l: r * 1.22, b: 0, h: r });
+    const pot = new T.Mesh(
+      new T.CylinderGeometry(r * 0.71, r * 0.5, r, 40),
+      new T.MeshStandardMaterial({ color: "#d37e59" }),
+    );
+    pot.castShadow = true;
+    put(s, pot, x, y + r * 0.5, z);
+    cyl(s, "#583525", x, y + r * 1.09, z, r * 0.63, 0.02);
     cyl(s, cream, x, y + r, z, r * 0.74, 0.16 * r);
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4;
@@ -134,10 +141,10 @@ export function house(s: T.Scene) {
         x + Math.cos(a) * r * 0.44,
         y + r * (1.57 + (i % 3) * 0.22),
         z + Math.sin(a) * r * 0.44,
-        0.25 * r,
+        0.177 * r,
         r,
-        0.3 * r,
-      ).rotation.z = Math.cos(a) * 0.64;
+        0.33 * r,
+      ).rotation.set(Math.sin(a) * 0.96, -a, -Math.cos(a) * 0.9);
     }
   }
   plant(-3.49, 0, 3.35, 0.4);

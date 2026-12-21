@@ -18,6 +18,10 @@ export const fresh = (day = 1) => ({
   empty: 0,
   sleep: 0,
   reward: 0,
+  friend: "",
+  reaction: "",
+  reactionAt: -30,
+  greeted: false,
   hit: -10,
 });
 export let d = fresh();
@@ -128,16 +132,19 @@ export function sofa() {
 }
 export const breakfast = () => d.food >= 0 && d.water >= 0;
 export const bonus = () =>
+  15 * +!!d.friend +
+  15 * +d.greeted +
   15 * +breakfast() +
   10 * +(d.keys === 3) +
   20 * +(d.mouse === 2) +
   10 * +!d.help +
   10 * +(d.pranks < 20);
 const events: [[number, string], ...Array<[number, string]>] = [
+  [8, "Temui Rawing di karpet pink lantai satu!"],
   [120, "Robot mulai bergerak!"],
   [240, "Ada boneka tikus di bawah kursi kerja!"],
   [360, "Hujan turun di luar…"],
-  [465, "Ada langkah kaki di depan pintu!"],
+  [465, "Sambut pemilik di pintu cokelat dekat sofa!"],
 ];
 export function advance(
   dt: number,
@@ -209,7 +216,7 @@ export function advance(
     tone(523, 1.5);
     tone(659, 1.5);
     tone(784, 1.5);
-    mode("result");
+    mode("home");
   } else if (Math.floor(old / 30) !== Math.floor(d.t / 30)) save();
 }
 export function gain(i: number, v: number) {
@@ -218,6 +225,30 @@ export function gain(i: number, v: number) {
 export function interact(id: string) {
   tone();
   switch (id) {
+    case "Sambut":
+      if (!d.greeted && d.t >= 465) {
+        d.greeted = true;
+        notify("Lopi menunggu di pintu! +15 koin");
+      }
+      break;
+    case "Main bareng":
+    case "Usil": {
+      if (d.t - d.reactionAt < 6) return;
+      const first = !d.friend;
+      if (first) d.friend = id;
+      d.reaction = id;
+      d.reactionAt = d.t;
+      if (id === "Usil") {
+        d.pranks += 5;
+        tone(510, 0.51, 210);
+        notify("Rawing kabur! Kenakalan +5" + (first ? " • +15 koin" : ""));
+      } else {
+        gain(3, 20);
+        tone(425, 0.51, 720);
+        notify("Rawing mengejar bola! Hati +20" + (first ? " • +15 koin" : ""));
+      }
+      break;
+    }
     case "Makan":
     case "Minum": {
       const key = id === "Makan" ? "food" : "water",

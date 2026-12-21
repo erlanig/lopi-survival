@@ -1,0 +1,283 @@
+import * as T from "three";
+
+const tau = Math.PI * 2;
+type Part = "body" | "head" | "tail";
+const textures = new Map<string, T.CanvasTexture>();
+function furMap(part: Part, cow = false) {
+  const key = part + String(cow);
+  if (textures.has(key)) return textures.get(key)!;
+  const c = document.createElement("canvas"),
+    w = (c.width = 1024),
+    h = (c.height = 512);
+  const ctx = c.getContext("2d")!,
+    image = ctx.createImageData(w, h);
+  let seed = 15;
+  function rnd() {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  }
+  // Circumference is continuous across the belly seam. Patterns live in coat coordinates.
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const z = (2 * i) / w - 1,
+        a = tau * (j / h - 0.5),
+        x = Math.sin(a),
+        y = Math.cos(a);
+      const u =
+        z +
+        0.016 * Math.sin(a * 11 + z * 21) +
+        0.008 * Math.sin(a * 18 - z * 39);
+      const v = y + 0.027 * Math.sin(z * 17 + a * 6) + 0.017 * Math.cos(z * 42);
+      let edge = 0,
+        stripe = 0;
+      if (part === "body") {
+        if (x < 0) {
+          const heartX = (u - 0.14) / 0.415,
+            heartY = (v - 0.08) / 0.56;
+          edge =
+            1 -
+            heartX ** 2 -
+            (heartY - 0.57 * Math.pow(Math.abs(heartX), 0.61)) ** 2;
+        } else
+          edge = Math.max(
+            1 - ((u + 0.12) / 0.29) ** 2 - ((v - 0.07) / 0.56) ** 2,
+            1 - ((u - 0.34) / 0.31) ** 2 - ((v - 0.16) / 0.55) ** 2,
+          );
+        edge = Math.max(
+          edge,
+          1 - ((u + 0.56) / 0.18) ** 2 - ((v - 0.8) / 0.36) ** 2,
+          1 - ((u - 0.69) / 0.24) ** 2 - ((v - 1) / 0.28) ** 2,
+        );
+        stripe = Math.sin(38 * u + v * 2.8 + Math.sin(9 * u + v * 3));
+      } else if (part === "head") {
+        edge = Math.min(
+          (v - 0.31 + u * 0.33) * 3.5,
+          (Math.abs(x) - 0.245 + u * 0.08) * 5,
+          (u + 0.86) * 8,
+        );
+        stripe = Math.sin(
+          14 * a +
+            3 * z +
+            1.2 * Math.sin(8 * u + a) +
+            0.58 * Math.sin(17 * u + 2 * a),
+        );
+      } else {
+        edge = 1;
+        stripe = Math.cos(
+          u * 14 + 0.45 * Math.sin(a * 2) + 0.35 * Math.sin(u * 6),
+        );
+      }
+      if (cow) {
+        if (part === "head")
+          edge = Math.min(
+            (v + 0.12 + x * 0.31) * 3,
+            (Math.abs(x) - 0.21) * 7,
+            (u + 0.86) * 6,
+          );
+        else if (part === "body")
+          edge =
+            Math.max(
+              1 - ((u - 0.45) / 0.38) ** 2 - ((v - 0.48) / 0.82) ** 2,
+              1 - ((u + 0.4) / 0.328) ** 2 - ((v + 0.06) / 0.64) ** 2,
+              1 - ((u + 0.06) / 0.22) ** 2 - ((v - 0.97) / 0.4) ** 2,
+            ) +
+            0.15 * Math.cos(13 * a - 9 * u);
+      }
+      const blend = T.MathUtils.smoothstep(
+        edge + (rnd() - 0.5) * 0.42,
+        -0.32,
+        0.32,
+      );
+      const tabby = cow
+        ? 36 + 4 * Math.sin(28 * u)
+        : part === "tail" && u > 0.78
+          ? 39
+          : 121 -
+            55 * T.MathUtils.smoothstep(stripe, -0.34, 0.83) +
+            11 * Math.cos(70 * u + 6 * v);
+      const noise = (rnd() - 0.5) * (15 + blend * 46) - Math.max(0, -y) * 22;
+      const pos = (j * w + i) * 4;
+      for (let m = 0; m < 3; m++)
+        image.data[pos + m] =
+          (1 - blend) * [255, 249, 240][m] +
+          blend * (tabby - (cow ? [4, 5, 0] : [0, 14, 25])[m]) +
+          noise;
+      image.data[pos + 3] = 255;
+    }
+  ctx.putImageData(image, 0, 0);
+  // Overlapping tapered colour strokes soften boundaries along the direction of growth.
+  for (let n = 0; n < 68000; n++) {
+    const i = Math.floor(rnd() * w),
+      j = Math.floor(rnd() * h),
+      pos = (j * w + i) * 4;
+    const length = 5 + rnd() * 30,
+      drift =
+        (j / h - 0.5) * 12 +
+        Math.sin(i * 0.032 + j * 0.07) * 1.8 +
+        (rnd() - 0.5) * 4;
+    ctx.strokeStyle =
+      "rgba(" +
+      image.data[pos] +
+      "," +
+      image.data[pos + 1] +
+      "," +
+      image.data[pos + 2] +
+      ",.56)";
+    ctx.lineWidth = 0.28 + rnd() * 0.54;
+    ctx.beginPath();
+    ctx.moveTo(i, j);
+    ctx.lineTo(i + length, j + drift);
+    ctx.stroke();
+  }
+  const map = new T.CanvasTexture(c);
+  map.flipY = false;
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 4;
+  textures.set(key, map);
+  return map;
+}
+export function coat(parent: T.Group, part: "body" | "head", cow = false) {
+  const torso = part === "body";
+  // Longitudinal profiles describe the neck, shoulder, flank, haunch and skull.
+  const profile = torso
+    ? [
+        [-0.209, 0, 0, 0.02],
+        [-0.189, 0.055, 0.074, 0.018],
+        [-0.133, 0.088, 0.112, 0.003],
+        [-0.068, 0.083, 0.099, 0.002],
+        [0.025, 0.081, 0.092, 0.003],
+        [0.116, 0.098, 0.108, 0.006],
+        [0.166, 0.081, 0.088, 0.006],
+        [0.2, 0.042, 0.047, 0.005],
+        [0.209, 0, 0, 0.006],
+      ]
+    : [
+        [-0.125, 0, 0, -0.03],
+        [-0.111, 0.046, 0.046, -0.024],
+        [-0.088, 0.084, 0.073, -0.011],
+        [-0.056, 0.109, 0.092, 0.001],
+        [-0.005, 0.12, 0.104, 0.005],
+        [0.049, 0.112, 0.096, 0.007],
+        [0.089, 0.077, 0.068, 0.006],
+        [0.111, 0, 0, 0.005],
+      ];
+  const g = new T.PlaneGeometry(1, 1, 80, 80),
+    pos = g.attributes.position,
+    uv = g.attributes.uv;
+  const curve = new T.CatmullRomCurve3(
+    profile.map(([z, r, h]) => new T.Vector3(z, r, h)),
+  );
+  const centers = new T.CatmullRomCurve3(
+    profile.map(([z, , , y]) => new T.Vector3(z, y, 0)),
+  );
+  for (let i = 0; i < pos.count; i++) {
+    const u = uv.getX(i),
+      v = uv.getY(i),
+      a = (v - 0.5) * tau,
+      p = curve.getPoint(u),
+      y = centers.getPoint(u).y;
+    const cheek = torso ? 1 : 1 - 0.09 * Math.cos(a);
+    pos.setXYZ(i, p.y * Math.sin(a) * cheek, p.z * Math.cos(a) + y, p.x);
+  }
+  g.computeVertexNormals();
+  const map = furMap(part, cow),
+    mat = new T.MeshStandardMaterial({
+      map,
+      roughness: 0.88,
+      side: T.DoubleSide,
+    });
+  const skin = new T.Mesh(g, mat);
+  skin.castShadow = skin.receiveShadow = true;
+  parent.add(skin);
+  // Fine edge hairs share the coat UVs so even a close side view keeps the tabby pattern.
+  const coords: number[] = [],
+    normals: number[] = [],
+    tex: number[] = [],
+    normal = g.attributes.normal;
+  for (let k = 0; k < 15500; k++) {
+    const i = Math.floor(Math.random() * (pos.count - 82)),
+      u = uv.getX(i),
+      v = uv.getY(i);
+    if (u < 0.08 || u > 0.95 || (!torso && u < 0.34)) continue;
+    const p = new T.Vector3()
+      .fromBufferAttribute(pos, i)
+      .lerp(new T.Vector3().fromBufferAttribute(pos, i + 1), Math.random());
+    const n = new T.Vector3().fromBufferAttribute(normal, i);
+    if (n.x * p.x + n.y * p.y < 0) n.negate();
+    const tangent = new T.Vector3(-n.y, n.x, 0);
+    p.addScaledVector(tangent, (Math.random() - 0.5) * 0.009);
+    for (const j of [-1, 1, 0]) {
+      const q = p.clone().addScaledVector(tangent, j * 0.00068);
+      if (!j) {
+        q.addScaledVector(n, 0.001 + Math.random() * 0.004);
+        q.z += 0.003 + Math.random() * 0.006;
+      }
+      coords.push(q.x, q.y, q.z);
+      normals.push(n.x, n.y, n.z);
+      tex.push(u, v);
+    }
+  }
+  const hair = new T.BufferGeometry();
+  for (const [key, arr, size] of [
+    ["position", coords, 3],
+    ["normal", normals, 3],
+    ["uv", tex, 2],
+  ] as const)
+    hair.setAttribute(key, new T.Float32BufferAttribute(arr, size));
+  const fuzz = new T.Mesh(hair, mat);
+  parent.add(fuzz);
+  return fuzz;
+}
+export function tail(body: T.Group, cow = false) {
+  const g = new T.PlaneGeometry(1, 1, 40, 18),
+    pos = g.attributes.position;
+  const mesh = new T.Mesh(
+    g,
+    new T.MeshStandardMaterial({
+      map: furMap("tail", cow),
+      side: T.DoubleSide,
+    }),
+  );
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  body.add(mesh);
+  return (t: number, low: number, speed: number) => {
+    const path = new T.CatmullRomCurve3([
+      new T.Vector3(0, 0.023, 0.15),
+      new T.Vector3(0.027, 0.064, 0.229),
+      new T.Vector3(
+        0.062 + 0.05 * Math.sin(t * 2),
+        0.19 - low * 0.172 - speed * 0.032,
+        0.265 + low * 0.043,
+      ),
+      new T.Vector3(
+        0.047 + 0.085 * Math.sin(t * 2 - 0.52) + low * 0.117,
+        0.285 - low * 0.322 - speed * 0.054,
+        0.239 + low * 0.056,
+      ),
+      new T.Vector3(
+        0.006 + 0.1 * Math.sin(t * 2 - 1) + low * 0.192,
+        0.278 - low * 0.35 - speed * 0.05,
+        0.166 + low * 0.014,
+      ),
+    ]);
+    const frame = path.computeFrenetFrames(40, false);
+    for (let i = 0; i <= 40; i++) {
+      const center = path.getPointAt(i / 40);
+      const radius =
+        (0.026 - (0.006 * i) / 40) *
+        Math.sqrt(1 - Math.max(0, (i - 37) / 3) ** 2);
+      for (let j = 0; j <= 18; j++) {
+        const a = (tau * j) / 18,
+          q = center
+            .clone()
+            .addScaledVector(frame.normals[i], radius * Math.cos(a))
+            .addScaledVector(frame.binormals[i], radius * Math.sin(a));
+        pos.setXYZ(j * 41 + i, q.x, q.y, q.z);
+      }
+    }
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+  };
+}

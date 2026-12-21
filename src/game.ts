@@ -1,3 +1,6 @@
+import { family } from "./family";
+import { finish, contact } from "./surfaces";
+import { follow } from "./camera";
 import * as T from "three";
 import { house } from "./house";
 import { kitten, put, cyl } from "./model";
@@ -16,21 +19,33 @@ import {
 export function game(scene: T.Scene, camera: T.Camera) {
   scene.background = new T.Color("#ffd7ae");
   const world = house(scene),
-    cat = kitten(scene);
+    daylight = finish(scene),
+    followCamera = follow(scene, camera),
+    cat = kitten(scene),
+    friends = family(scene, world.ball);
+  const prev = new T.Vector3(d.x, d.y, d.z),
+    current = new T.Vector3();
+  let priorAngle = d.yaw;
+  let ending = 0,
+    moveX = 0,
+    moveZ = 0;
   const sun = put(scene, new T.DirectionalLight("#ffe2bd", 2.2), 4, 6, 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1536, 1536);
   Object.assign(sun.shadow.camera, { left: -6, right: 6, bottom: -6, top: 6 });
   sun.shadow.normalBias = 0.008;
   scene.add(new T.HemisphereLight("#fff5ed", "#f8c4ba", 1.94));
-  put(scene, new T.PointLight("#ff95ba", 1.6, 2), 2.34, 1, -3.8);
+  put(scene, new T.PointLight("#ff95ba", 0.22, 2), 2.34, 1, -3.8);
   const mark = cyl(scene, "#ff5487", 0, 0, 0, 0.113, 0.012);
-  const shadow = cyl(scene, "#513127", 0, 0, 0, 0.13, 0.002);
-  shadow.material.transparent = true;
-  shadow.material.opacity = 0.23;
-  shadow.scale.z *= 1.5;
+  const shadow = contact(scene, 0, 0, 0, 0.39, 0.77, 0.64);
+
+  const robotShadow = contact(scene, 0, 0, 0, 0.73, 0.65);
+  [-1, 1].forEach((i) =>
+    contact(scene, -1.6 + i * 0.78, 0.451, 3.01, 0.84, 0.58, 0.32),
+  );
+
   shadow.castShadow = false;
-  let cameraPitch = 0.8;
+
   let vy = 0,
     ground = true,
     buffer = 0,
@@ -39,8 +54,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     action = "",
     until = 0,
     robotClock = 0,
-    dist = 1.55,
-    angle = 0,
+    angle = d.yaw,
     speed = 0,
     flight = 0,
     vx = 0,
@@ -60,7 +74,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       (v, o) => (inside(o, x, z) && o.h <= y + 0.002 ? Math.max(o.h, v) : v),
       0,
     );
-  const focus = new T.Vector3();
+
   function step(dt: number) {
     const sin = Math.sin(d.yaw),
       cos = Math.cos(d.yaw);
@@ -77,7 +91,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const dx = (a * cos - b * sin) / Math.max(1, mag),
       dz = (-a * sin - b * cos) / Math.max(1, mag);
     speed = d.sleep ? 0 : Math.min(1, mag) * (run ? 2.25 : 1.15);
-    if (speed)
+    if (speed && !flight)
       angle +=
         Math.atan2(
           Math.sin(Math.atan2(-dx, -dz) - angle),
@@ -134,10 +148,19 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
     }
     hold = jump;
-    const mx = d.x + (flight > 0 ? vx : dx * speed) * dt,
-      mz = d.z + (flight > 0 ? vz : dz * speed) * dt;
-    if (free(mx, d.y, d.z)) d.x = mx;
-    if (free(d.x, d.y, mz)) d.z = mz;
+    moveX += (dx * speed - moveX) * 0.29;
+    moveZ += (dz * speed - moveZ) * 0.29;
+    if (d.sleep) moveX = moveZ = 0;
+    const mx = d.x + (flight > 0 ? vx : moveX) * dt,
+      mz = d.z + (flight > 0 ? vz : moveZ) * dt;
+    const friend = friends.position();
+    const pass = (x: number, z: number) =>
+      d.y > 0.3 ||
+      d.t - d.reactionAt < 6 ||
+      Math.hypot(x - friend.x, z - friend.z) >=
+        Math.min(0.41, Math.hypot(d.x - friend.x, d.z - friend.z));
+    if (free(mx, d.y, d.z) && pass(mx, d.z)) d.x = mx;
+    if (free(d.x, d.y, mz) && pass(d.x, mz)) d.z = mz;
     const base = floor(d.x, d.y, d.z);
     vy -= 14 * dt;
     const y = d.y + vy * dt;
@@ -165,11 +188,32 @@ export function game(scene: T.Scene, camera: T.Camera) {
         near = id === "Ketik" && d.keys === 3 ? "Tidur" : id;
       }
     }
+    const other = friends.position();
+    if (
+      d.y < 0.15 &&
+      d.t - d.reactionAt >= 6 &&
+      Math.hypot(other.x - d.x, other.z - d.z) < 0.83
+    )
+      near = "Rawing";
+    if (d.t >= 465 && !d.greeted && Math.hypot(d.x - 1.97, d.z - 3.63) < 1.16)
+      near = "Sambut";
+    if (near === "Rawing" && !speed)
+      angle +=
+        Math.atan2(
+          Math.sin(Math.atan2(d.x - other.x, d.z - other.z) - angle),
+          Math.cos(Math.atan2(d.x - other.x, d.z - other.z) - angle),
+        ) * 0.11;
     if (d.sleep) near = "Bangun";
+    const tease = keys.delete("KeyG");
+    if (tease && near === "Rawing") {
+      interact("Usil");
+      action = "Usil";
+      until = d.t + 0.5;
+    }
     if (keys.delete("KeyE") && near) {
       if (near === "Bangun") d.sleep = 0;
       else {
-        interact(near);
+        interact(near === "Rawing" ? "Main bareng" : near);
         action = near;
         until = d.t + 0.64;
       }
@@ -193,23 +237,57 @@ export function game(scene: T.Scene, camera: T.Camera) {
     advance(dt, run, world.robot.position.x, world.robot.position.z);
   }
   return (dt: number) => {
+    if (ui.getState().mode === "home") {
+      followCamera(dt, false, angle, current, current, true);
+      ending += Math.min(dt, 0.15);
+      friends.home(ending, cat, camera);
+      shadow.position.set(
+        d.greeted ? 1.5 : 1.19,
+        0.004,
+        d.greeted ? 2.67 : 2.58,
+      );
+      world.robot.visible = robotShadow.visible = mark.visible = false;
+      return;
+    }
+    if (ending) {
+      moveX = moveZ = vy = flight = until = angle = robotClock = 0;
+      ground = true;
+      hold = false;
+    }
+    ending = 0;
     if (ui.getState().mode !== "play" || document.hidden) {
       hold = false;
       return;
     }
     buffer += Math.min(dt, 0.5);
     while (buffer >= 1 / 60 && ui.getState().mode === "play") {
+      prev.set(d.x, d.y, d.z);
+      priorAngle = angle;
       step(1 / 60);
       buffer -= 1 / 60;
     }
     const { x, y, z, yaw, t } = d;
     world.update();
-    cat.root.position.set(x, y, z);
-    cat.root.rotation.y = angle;
+    const pad =
+      y === 0 && Math.abs(x) < 1.83 && Math.abs(z - 1.35) < 1
+        ? 0.031
+        : y === 0.75 && Math.abs(z + 3.86) < 0.31 && Math.abs(x - 2.34) < 0.43
+          ? 0.041
+          : 0;
+    if (d.sleep && y === 0.75)
+      angle +=
+        Math.atan2(Math.sin(2.94 - angle), Math.cos(2.94 - angle)) *
+        (1 - Math.exp(-dt * 6));
+    current.set(x, y, z);
+    if (current.distanceToSquared(prev) < 0.16)
+      current.lerp(prev, 1 - buffer * 60);
+    current.y += pad;
+    cat.root.position.copy(current);
+    cat.root.rotation.y = T.MathUtils.lerp(priorAngle, angle, buffer * 60);
     cat.animate(
       t,
-      speed,
-      dt,
+      Math.hypot(moveX, moveZ),
+      Math.min(0.1, dt),
       !ground,
       t < until ? action : "",
       hold || !free(x, y, z, 0.12, 0.4),
@@ -217,48 +295,25 @@ export function game(scene: T.Scene, camera: T.Camera) {
     world.ball.position.x =
       0.93 +
       (action === "Main" && t < until ? 0.5 * Math.sin((until - t) * 4.9) : 0);
-    shadow.position.set(x, floor(x, y, z) + (y < 0.04 ? 0.035 : 0.003), z);
-    sun.intensity = t > 360 ? 1.12 : 2.2;
+    daylight(t);
+    const surface = (x: number, z: number) =>
+      Math.abs(x) < 1.85 && Math.abs(z - 1.35) < 1
+        ? 0.033
+        : x < 0 && z < -0.7
+          ? 0.009
+          : 0.002;
+    const base = floor(x, y, z);
+    shadow.position.set(x, base ? base + pad + 0.002 : surface(x, z), z);
+    shadow.rotation.z = angle;
+    shadow.material.opacity = 0.69 / (1 + (y - base) * 5);
+    const robot = world.robot.position;
+    robotShadow.position.set(robot.x, surface(robot.x, robot.z), robot.z);
+    world.robot.visible = t >= 120 && camera.position.distanceTo(robot) > 0.43;
+    robotShadow.visible = world.robot.visible;
+    sun.intensity = 2.2 - 1.08 * T.MathUtils.smoothstep(t, 345, 365);
     sun.castShadow = profile.quality;
     const low = !free(x, y, z, 0.08, 0.65);
-    const target = y + (low ? 0.16 : 0.26);
-    focus.set(
-      x,
-      profile.steady
-        ? target
-        : focus.y + (target - focus.y) * Math.min(1, dt * 11),
-      z,
-    );
-    let pitch = low ? 0 : stick.pitch;
-    if (!low)
-      for (let h = 0.18; h < 1.55; h += 0.06) {
-        const px = x + Math.sin(yaw) * h,
-          pz = z + Math.cos(yaw) * h;
-        const height = floor(px, y + 1.05, pz);
-        if (height > focus.y - 0.04)
-          pitch = Math.max(
-            pitch,
-            Math.min(1.12, Math.atan2(height - focus.y + 0.105, h)),
-          );
-      }
-    cameraPitch += (pitch - cameraPitch) * (1 - Math.exp(-dt * 12));
-    pitch = Math.max(cameraPitch, pitch);
-    const vec = new T.Vector3(
-      Math.sin(yaw) * Math.cos(pitch),
-      Math.sin(pitch),
-      Math.cos(yaw) * Math.cos(pitch),
-    );
-    let limit = 1.55;
-    for (let r = 0.15; r < 1.56; r += 0.045) {
-      const p = focus.clone().addScaledVector(vec, r);
-      if (!free(p.x, p.y - 0.04, p.z, 0.065, 0.08) || p.y < 0.06) {
-        limit = Math.max(0.13, r - 0.06);
-        break;
-      }
-    }
-    dist = Math.min(limit, dist + dt * 3);
-    camera.position.copy(focus).addScaledVector(vec, dist);
-    camera.lookAt(focus);
-    cat.root.visible = dist > 0.41;
+    followCamera(dt, low, angle, friends.position(), current);
+    friends.update(dt, camera);
   };
 }

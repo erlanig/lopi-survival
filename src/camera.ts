@@ -1,0 +1,117 @@
+import * as T from "three";
+import { d, stick, profile } from "./day";
+
+// Geometry bounds include cushions, foliage and trim, even without game colliders.
+export function follow(scene: T.Scene, camera: T.Camera) {
+  scene.updateMatrixWorld(true);
+  const blockers: { obj: T.Mesh; box: T.Box3 }[] = [];
+  scene.traverse((obj) => {
+    if (!(obj instanceof T.Mesh) || !obj.visible || obj.material.transparent)
+      return;
+    const box = new T.Box3().setFromObject(obj);
+    if (box.max.y < 0.06 || box.min.y > 2.6) return;
+    blockers.push({ obj, box: box.expandByScalar(0.046) });
+  });
+  const focus = new T.Vector3(),
+    dir = new T.Vector3(),
+    hit = new T.Vector3(),
+    ray = new T.Ray(focus, dir);
+  let social = 0,
+    side = 1,
+    pitch = 0.42,
+    sleep = 0,
+    offset = 0,
+    lastSleep = false,
+    dist = 1.27,
+    init = false,
+    yaw = 0;
+  const cut = new Set<T.Mesh>();
+  return (
+    dt: number,
+    low: boolean,
+    angle: number,
+    friend: T.Vector3,
+    player: T.Vector3,
+    home = false,
+  ) => {
+    for (const mesh of cut) mesh.visible = true;
+    cut.clear();
+    if (home) return;
+    const asleep = !!d.sleep;
+    if (asleep && !lastSleep) {
+      const delta = (d.y === 0.75 ? 0.49 : angle + 2.38) - d.yaw;
+      offset = Math.atan2(Math.sin(delta), Math.cos(delta));
+    }
+    lastSleep = asleep;
+    const k = 1 - Math.exp(-dt * 10);
+    sleep += (+asleep - sleep) * (profile.steady ? 1 : 1 - Math.exp(-dt * 5));
+    yaw = init ? yaw + (d.yaw - yaw) * (1 - Math.exp(-dt * 24)) : d.yaw;
+    const near =
+      1 - T.MathUtils.smoothstep(player.distanceTo(friend), 0.72, 1.2);
+    const socialGoal = asleep || profile.steady ? 0 : near;
+    if (social < 0.01)
+      side =
+        (friend.x - player.x) * Math.cos(yaw) -
+          (friend.z - player.z) * Math.sin(yaw) >
+        0
+          ? -1
+          : 1;
+    social += (socialGoal - social) * (1 - Math.exp(-dt * 5));
+    const heading = yaw + offset * sleep + side * 0.81 * social;
+    const y = player.y + (low ? 0.144 : 0.226) - sleep * 0.082;
+    focus.set(
+      T.MathUtils.lerp(player.x, friend.x, social * 0.44),
+      init && !profile.steady
+        ? T.MathUtils.clamp(focus.y + (y - focus.y) * k, y - 0.09, y + 0.09)
+        : y,
+      T.MathUtils.lerp(player.z, friend.z, social * 0.44),
+    );
+    init = true;
+    const sx = Math.sin(heading),
+      sz = Math.cos(heading);
+    let desired = low
+      ? 0.025
+      : Math.max(0.045, stick.pitch * (1 - sleep) + 0.31 * sleep);
+    const reach = (low ? 0.86 : 1.32) - 0.38 * sleep + 0.12 * social;
+    // Raise the boom over low furniture. A wall near the player calls for an overhead view.
+    dir.set(sx, 0, sz);
+    for (const { box } of blockers) {
+      if (
+        low ||
+        box.max.y < focus.y ||
+        box.min.y > focus.y + 0.46 ||
+        !ray.intersectBox(box, hit)
+      )
+        continue;
+      const r = hit.distanceTo(focus);
+      if (r > reach || box.containsPoint(focus)) continue;
+      if (box.max.y > 2.5)
+        desired = Math.max(
+          desired,
+          Math.acos(Math.min(1, Math.max(0.09, r - 0.03) / reach)),
+        );
+      else if (box.max.y < focus.y + 1)
+        desired = Math.max(
+          desired,
+          Math.atan2(box.max.y - focus.y + 0.025, Math.max(0.12, r)),
+        );
+    }
+    desired = Math.min(desired, 1.48);
+    pitch += (desired - pitch) * k;
+    dist += (reach - dist) * k;
+    dir.set(sx * Math.cos(pitch), Math.sin(pitch), sz * Math.cos(pitch));
+    // Keep a safe framing distance. Cut away only the actual pieces crossing the sight line.
+    for (const { obj, box } of blockers) {
+      if (box.max.y < focus.y - 0.06 || !ray.intersectBox(box, hit)) continue;
+      if (
+        !box.containsPoint(focus) &&
+        hit.distanceToSquared(focus) > dist * dist
+      )
+        continue;
+      cut.add(obj);
+      obj.visible = false;
+    }
+    camera.position.copy(focus).addScaledVector(dir, dist);
+    camera.lookAt(focus);
+  };
+}
