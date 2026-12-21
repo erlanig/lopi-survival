@@ -10,7 +10,11 @@ Pilih **Main online** lalu **Buat room**. Bagikan tautan atau kode tujuh karakte
 - **Petak umpet** berlangsung dua ronde. Pencari menutup mata selama 15 detik, lalu punya satu menit untuk mencari. Tekan E di dekat kardus ruang keluarga atau ruang kerja untuk bersembunyi, keluar atau memeriksa isinya.
 - **Usil bareng** memberi waktu tiga menit. Jatuhkan gelas di dapur, pulpen di meja kerja dan kotak tisu di rak dekat sofa. Tekan F di dekat pemilik di pintu. Kedua pemain harus berkontribusi.
 
-PeerJS mempertemukan pemain melalui layanan publik PeerServer. Permainan memakai WebRTC dan pembuat room mengendalikan waktu, skor serta fisika benda. Tetap buka tab selama bermain. Jeda berlaku bagi keduanya. Jaringan yang membatasi WebRTC dapat menggagalkan sambungan. Jika salah satu pemain terputus, buat room baru. Sesi ini terpisah dari simpanan solo.
+Game mencoba WebSocket di /api/room terlebih dahulu. Server meneruskan pesan ke satu rekan dalam room. Setiap perangkat menyimpan token sementara untuk mengambil kembali kursinya jika koneksi terputus. Biarkan tab terbuka. Setelah tersambung kembali, pilih **Lanjutkan**. Jika terputus lebih dari 20 detik, buat room baru.
+
+Daftar room berada di memori satu proses server. Bila kedua pemain masuk ke proses berbeda atau WebSocket server tidak tersedia, game mencoba koneksi langsung WebRTC melalui PeerJS. Koneksi langsung memerlukan dukungan jaringan kedua pemain. Pembuat room mengendalikan skor, waktu dan fisika. Jeda berlaku untuk keduanya dan sesi berdua terpisah dari simpanan solo.
+
+Gunakan `node pair.mjs --live` untuk memeriksa jalur server dengan WebRTC dinonaktifkan dan `node pair.mjs --live --direct` untuk memeriksa jalur WebRTC dengan server room dinonaktifkan.
 
 ## Menjalankan proyek
 

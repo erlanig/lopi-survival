@@ -39,6 +39,20 @@ export function Room() {
     [copied, copy] = useState("");
   const icons = [Footprints, EyeOff, Heart];
   if (s.page === "closed") return null;
+  if (s.recovering)
+    return (
+      <div className="veil">
+        <article>
+          <h2>Menyambung kembali…</h2>
+          <p>
+            Room tetap terbuka selama 20 detik. Biarkan kedua tab game terbuka.
+          </p>
+          <button className="link" onClick={() => leave()}>
+            Keluar room
+          </button>
+        </article>
+      </div>
+    );
   if (net.active) {
     const a = net.match,
       team = net.game === 2,
@@ -194,8 +208,8 @@ export function Room() {
             </form>
             <p className="error">{s.error}</p>
             <small>
-              Koneksi langsung antarperangkat. Bagikan kode hanya kepada teman
-              tepercaya.
+              Koneksi lewat server atau langsung antarperangkat. Bagikan kode
+              hanya kepada teman tepercaya.
             </small>
           </>
         ) : s.page === "connecting" ? (
@@ -253,6 +267,12 @@ export function Room() {
               })}
             </div>
             <p className="rules">{rules[s.game]}</p>
+            {s.linked && (
+              <small data-route={s.route}>
+                Terhubung lewat{" "}
+                {s.route === "server" ? "server game" : "koneksi langsung"}
+              </small>
+            )}
             <div className="status">
               {s.linked ? <Check size={17} /> : null}
               {s.status ||

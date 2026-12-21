@@ -17,7 +17,20 @@ const [a, c] = await Promise.all(
   [0, 1].map(() => b.newPage({ viewport: { width: 1000, height: 610 } })),
 );
 for (const p of [a, c]) {
-  p.setDefaultTimeout(16000);
+  p.setDefaultTimeout(26000);
+  await p.addInitScript((direct) => {
+    const Original = window.WebSocket;
+    if (!direct)
+      Object.defineProperty(window, "RTCPeerConnection", { value: undefined });
+    window.WebSocket = class extends Original {
+      constructor(url, protocols) {
+        const isRoom = new URL(url).pathname === "/api/room";
+        if (isRoom && direct) throw Error("test blocked relay");
+        super(url, protocols);
+        if (isRoom) window.roomSocket = this;
+      }
+    };
+  }, process.argv.includes("--direct"));
   p.on("pageerror", (e) => console.log("err", e.message));
   p.on("console", (m) => {
     if (m.type() === "error" || m.type() === "warning")
@@ -37,13 +50,23 @@ try {
   await c.goto(url + "?room=" + code);
   await button(c, "Gabung");
   await button(c, "Saya siap");
-  console.log("client ready");
+  const route = process.argv.includes("--direct") ? "langsung" : "server";
+  await a.waitForSelector('[data-route="' + route + '"]');
+  await c.waitForSelector('[data-route="' + route + '"]');
+  console.log("client ready", route);
   if (process.env.CAPTURE) await a.screenshot({ path: "lobby.jpg" });
   await button(a, "Mulai berdua");
   for (const p of [a, c]) {
     await p.waitForSelector(".match");
     await p.waitForSelector(".blind", { state: "detached" });
     console.log(await p.locator(".match").innerText());
+  }
+  if (route === "server") {
+    await c.evaluate(() => window.roomSocket.close());
+    await a.getByText("Menyambung kembali…").waitFor();
+    await button(c, "Lanjutkan");
+    await a.waitForSelector(".match");
+    console.log("socket resumed");
   }
   await c.keyboard.down("w");
   await c.waitForTimeout(750);

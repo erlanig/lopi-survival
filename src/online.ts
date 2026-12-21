@@ -1,3 +1,4 @@
+import { relay } from "./relay";
 import { create } from "zustand";
 import type { Peer, DataConnection } from "peerjs";
 import { d, enterOnline, exitOnline, mode, notify, tone } from "./day";
@@ -52,6 +53,8 @@ const initial = {
   error: "",
   status: "",
   serial: 0,
+  route: "",
+  recovering: false,
 };
 export const room = create(() => ({ ...initial }));
 const patch = room.setState;
@@ -119,6 +122,7 @@ export const net = {
   started: false,
   hit: null as null | ((id: string) => void),
 };
+let server: ReturnType<typeof relay> | undefined;
 let peer: Peer | undefined,
   link: DataConnection | undefined,
   timeout = 0,
@@ -127,9 +131,12 @@ let peer: Peer | undefined,
   lastSeen = 0;
 function send(type: string, data?: unknown) {
   if (link?.open) link.send({ type, data });
+  else server?.send(type, data);
 }
 function dispose() {
   epoch++;
+  server?.stop();
+  server = undefined;
   clearTimeout(timeout);
   clearInterval(heartbeat);
   const old = peer;
@@ -143,7 +150,7 @@ function dispose() {
   }
 }
 export function leave(page = "closed", error = "") {
-  if (link?.open) send("bye");
+  send("bye");
   dispose();
   patch({ ...initial, page, error });
   if (invited && location.search)
@@ -196,7 +203,7 @@ export function loadedScene() {
   if (net.otherReady) net.started = true;
 }
 export function pauseRoom(value: boolean) {
-  if (!net.active || net.match.done) return;
+  if (!net.active || net.match.done || room.getState().recovering) return;
   send("pause", value);
   mode(value ? "pause" : "play");
 }
@@ -351,46 +358,15 @@ function incoming(type: string, v: any) {
     if (m.done) mode("finish");
   }
 }
-function connect(c: DataConnection, host: boolean) {
-  if (link) {
-    c.on("open", () => {
-      c.send({ type: "busy" });
-      setTimeout(() => c.close(), 300);
-    });
-    return;
+function paired(host: boolean, route: string) {
+  clearTimeout(timeout);
+  patch({ route, linked: true, status: "", recovering: false });
+  if (host) {
+    const s = room.getState();
+    choose(s.game, s.iwing);
   }
-  link = c;
-  c.on("open", () => {
-    if (c !== link) return;
-    lastSeen = performance.now();
-    heartbeat = window.setInterval(() => {
-      send("ping");
-      if (performance.now() - lastSeen > 17000)
-        leave("setup", "Koneksi terputus. Buat room baru.");
-    }, 3000);
-    if (host) {
-      patch({ linked: true, status: "" });
-      const s = room.getState();
-      choose(s.game, s.iwing);
-    }
-  });
-  c.on("data", (msg: any) => {
-    if (c !== link) return;
-    lastSeen = performance.now();
-    if (msg?.type === "busy") {
-      leave("setup", "Room sudah penuh.");
-      return;
-    }
-    if (typeof msg?.type === "string") incoming(msg.type, msg.data);
-  });
-  c.on("close", () => {
-    if (link === c) leave("setup", "Teman keluar atau koneksi terputus.");
-  });
-  c.on("error", () => {
-    if (link === c) leave("setup", "Gagal menyambung ke teman.");
-  });
 }
-export async function openRoom(host: boolean, code = "") {
+export function openRoom(host: boolean, code = "") {
   dispose();
   const id = epoch;
   if (host)
@@ -404,44 +380,154 @@ export async function openRoom(host: boolean, code = "") {
     code,
     host,
     page: "connecting",
-    status: host ? "Membuat room…" : "Menghubungkan ke teman…",
+    status: host ? "Membuat room…" : "Menghubungkan melalui server game…",
   });
-  timeout = window.setTimeout(() => {
-    if (id === epoch)
-      leave("setup", "Koneksi gagal. Cek kode atau coba jaringan lain.");
-  }, 20000);
-  try {
-    const { Peer } = await import("peerjs");
-    if (id !== epoch) return;
-    const name = "lopi-survival-3-" + code;
-    const p = (peer = host ? new Peer(name) : new Peer());
-    p.on("open", () => {
-      if (id !== epoch) return;
-      if (host) {
-        clearTimeout(timeout);
-        patch({ page: "lobby", status: "Menunggu teman masuk…" });
-      } else
-        connect(
-          p.connect(name, { reliable: true, serialization: "json" }),
-          false,
-        );
-    });
-    p.on("connection", (c) => {
-      if (host && id === epoch) connect(c, true);
-      else c.close();
-    });
-    p.on("error", (err) => {
-      if (id === epoch && !link?.open)
-        leave(
-          "setup",
-          err.type === "peer-unavailable"
-            ? "Room tidak ditemukan. Cek kode dan pastikan teman masih online."
-            : "Gagal terhubung ke jaringan room. Coba lagi.",
-        );
-    });
-  } catch {
-    if (id === epoch) leave("setup", "Tidak bisa membuka koneksi online.");
+  let registered = false,
+    directReady = false,
+    tryingDirect = false,
+    activeRoute = "";
+  const showHost = () => {
+    if (id !== epoch || !host || activeRoute) return;
+    clearTimeout(timeout);
+    patch({ page: "lobby", status: "Menunggu teman masuk…" });
+  };
+  function directFail(text: string) {
+    if (id !== epoch || activeRoute === "server") return;
+    if (host && registered && !activeRoute) {
+      link = undefined;
+      return;
+    }
+    leave("setup", text);
   }
+  async function direct() {
+    if (tryingDirect || activeRoute || id !== epoch) return;
+    tryingDirect = true;
+    if (!host) patch({ status: "Mencoba koneksi langsung…" });
+    try {
+      const { Peer } = await import("peerjs");
+      if (id !== epoch || activeRoute) return;
+      const name = "lopi-survival-3-" + code;
+      const p = (peer = host ? new Peer(name) : new Peer());
+      function attach(c: DataConnection) {
+        if (id !== epoch || activeRoute || link) {
+          c.close();
+          return;
+        }
+        link = c;
+        c.on("open", () => {
+          if (id !== epoch || link !== c || activeRoute) {
+            c.close();
+            return;
+          }
+          activeRoute = "direct";
+          server?.stop();
+          server = undefined;
+          lastSeen = performance.now();
+          heartbeat = window.setInterval(() => {
+            send("ping");
+            if (performance.now() - lastSeen > 21000)
+              leave("setup", "Koneksi terputus. Buat room baru.");
+          }, 3000);
+          paired(host, "langsung");
+        });
+        c.on("data", (msg: any) => {
+          if (id !== epoch || c !== link) return;
+          lastSeen = performance.now();
+          if (typeof msg?.type === "string") incoming(msg.type, msg.data);
+        });
+        c.on("close", () => {
+          if (link === c)
+            directFail("Teman keluar atau koneksi langsung terputus.");
+        });
+        c.on("error", () => {
+          if (link === c)
+            directFail(
+              "Kedua jalur koneksi tidak tersedia. Muat ulang game di kedua perangkat lalu buat room baru.",
+            );
+        });
+      }
+      p.on("open", () => {
+        if (id !== epoch || activeRoute) return;
+        directReady = true;
+        if (host) {
+          if (!registered && !server) showHost();
+        } else
+          attach(p.connect(name, { reliable: true, serialization: "json" }));
+      });
+      p.on("connection", (c) => {
+        if (host) attach(c);
+        else c.close();
+      });
+      p.on("error", (err) => {
+        if (id !== epoch || activeRoute || (host && server)) return;
+        directFail(
+          err.type === "peer-unavailable"
+            ? "Room tidak ditemukan. Periksa kode dan pastikan pembuat room masih online."
+            : "Tidak dapat membuka koneksi langsung. Coba buat room baru.",
+        );
+      });
+    } catch {
+      if (!host || !server)
+        directFail("Layanan room belum tersedia. Silakan coba lagi.");
+    }
+  }
+  timeout = window.setTimeout(() => {
+    if (id === epoch && !activeRoute)
+      leave("setup", "Room belum terhubung. Periksa kode atau buat room baru.");
+  }, 24000);
+  server = relay(host, code, {
+    registered() {
+      if (id !== epoch) return;
+      registered = true;
+      if (host) showHost();
+    },
+    paired(restored) {
+      if (id !== epoch || activeRoute === "direct") return;
+      activeRoute = "server";
+      link = undefined;
+      peer?.destroy();
+      peer = undefined;
+      if (!restored) {
+        paired(host, "server");
+        return;
+      }
+      patch({ recovering: false, status: "" });
+      const s = room.getState();
+      if (!net.active) {
+        if (host) choose(s.game, s.iwing);
+      } else if (net.match.done) {
+        if (host) send("frame", { p: net.local, m: net.match });
+      } else {
+        if (net.localReady) send("loaded");
+        pauseRoom(true);
+      }
+    },
+    waiting() {
+      if (id !== epoch) return;
+      patch({ recovering: true, status: "Menyambung kembali…" });
+      if (net.active && !net.match.done) mode("pause");
+    },
+    packet(msg) {
+      if (id === epoch) incoming(msg.type, msg.data);
+    },
+    failed(reason) {
+      if (id !== epoch || activeRoute === "direct") return;
+      server = undefined;
+      registered = false;
+      if (reason === "left")
+        return leave("setup", "Teman sudah keluar dari room.");
+      if (reason === "busy")
+        return leave("setup", "Room sudah penuh. Minta kode room baru.");
+      if (activeRoute)
+        return leave(
+          "setup",
+          "Sambungan terputus lebih dari 20 detik. Buat room baru.",
+        );
+      if (host && directReady) showHost();
+      else direct();
+    },
+  });
+  if (host) direct();
 }
 export function tickRoom(dt: number, clear: boolean) {
   const m = net.match;
