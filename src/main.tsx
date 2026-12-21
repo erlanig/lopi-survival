@@ -1,0 +1,562 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  Play,
+  Settings,
+  BookOpen,
+  Shirt,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  X,
+  PawPrint,
+  Cat,
+  Pause,
+  Clock,
+  Heart,
+  Drumstick,
+  Droplet,
+  Zap,
+  Coins,
+  House,
+  Check,
+  Star,
+} from "lucide-react";
+import {
+  ui,
+  profile as p,
+  load,
+  save,
+  d,
+  keys,
+  stick,
+  tone,
+  mode,
+  set,
+  start,
+  sofa,
+  breakfast,
+} from "./day";
+import { game } from "./game";
+import "@fontsource-variable/nunito";
+import "./style.css";
+load();
+function Scene() {
+  const { scene, camera } = useThree();
+  const loop = useRef<ReturnType<typeof game> | null>(null);
+  useEffect(() => {
+    loop.current = game(scene, camera);
+    set({ ready: true });
+  }, []);
+  useFrame((_, dt) => loop.current?.(dt));
+  return null;
+}
+const press = (key: string) => keys.add(key);
+function pause() {
+  if (ui.getState().mode === "play") mode("pause");
+}
+function App() {
+  const { mode: m, notice, prompt, error, ready, loaded } = ui();
+  const [panel, show] = useState(""),
+    [full, fullscreen] = useState(false);
+  const refresh = () => set({ tick: performance.now() });
+  const play = m === "play",
+    menu = m === "menu",
+    resume = d.t > 0 && d.t < 480;
+  useEffect(() => {
+    document.onfullscreenchange = () =>
+      fullscreen(!!document.fullscreenElement);
+    document.onvisibilitychange = () => {
+      if (document.hidden) pause();
+    };
+    window.onblur = pause;
+    window.onpagehide = () => {
+      pause();
+      save();
+    };
+    window.onkeyup = (e) => {
+      if (["KeyE", "KeyF"].includes(e.code)) return;
+      if (e.code === "Space" && keys.has("Space")) press("JumpTap");
+      keys.delete(e.code);
+    };
+    const timer = setInterval(() => {
+      if (ui.getState().mode === "play") refresh();
+    }, 125);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    window.onkeydown = (e) => {
+      if (e.repeat) return;
+      if (e.code === "Escape") {
+        if (panel) show("");
+        else if (m === "pause") mode("play");
+        else pause();
+      } else if (
+        play &&
+        [
+          "KeyW",
+          "KeyS",
+          "KeyA",
+          "KeyD",
+          "Space",
+          "ShiftLeft",
+          "ShiftRight",
+          "KeyE",
+          "KeyF",
+        ].includes(e.code)
+      ) {
+        e.preventDefault();
+        press(e.code);
+      }
+    };
+  }, [panel, m]);
+  function toggle(k: "music" | "sound" | "quality" | "invert" | "steady") {
+    p[k] = !p[k];
+    save();
+    refresh();
+    tone();
+  }
+  const sound = (
+    <button
+      aria-label="Efek suara"
+      title="Efek suara"
+      onClick={() => toggle("sound")}
+    >
+      {p.sound ? <Volume2 /> : <VolumeX />}
+    </button>
+  );
+  const tools = (
+    <>
+      <button
+        aria-label="Panduan"
+        title="Panduan"
+        onClick={() => show("Panduan")}
+      >
+        <BookOpen />
+      </button>
+      <button
+        aria-label="Pakaian"
+        title="Pakaian"
+        onClick={() => show("Pakaian")}
+      >
+        <Shirt />
+      </button>
+      <button
+        aria-label="Pengaturan"
+        title="Pengaturan"
+        onClick={() => show("Pengaturan")}
+      >
+        <Settings />
+      </button>
+    </>
+  );
+  const tasks = (
+    <section>
+      {[
+        ["Sarapan dulu", breakfast(), "Makan dan minum di dapur", 15],
+        [
+          "Asisten kantor",
+          d.keys === 3,
+          "Ketik di laptop (" + d.keys + "/3)",
+          10,
+        ],
+        [
+          "Pemburu kecil",
+          d.mouse === 2,
+          "Bawa tikus dari ruang kerja ke karpet setelah 13.00",
+          20,
+        ],
+      ].map(([name, done, detail, n]) => (
+        <div className="task" key={String(name)}>
+          {done ? <Check color="#449765" /> : <Star color="#f49e35" />}
+          <div>
+            <b>{name}</b>
+            <small>{detail}</small>
+          </div>
+          <b>+{n}</b>
+        </div>
+      ))}
+    </section>
+  );
+  return (
+    <main>
+      {!menu && (
+        <div
+          className="world"
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (play && e.currentTarget.hasPointerCapture(e.pointerId)) {
+              d.yaw += e.movementX * 0.006 * p.sens;
+              stick.pitch = Math.max(
+                -0.2,
+                Math.min(
+                  1.13,
+                  stick.pitch +
+                    e.movementY * 0.005 * p.sens * (p.invert ? -1 : 1),
+                ),
+              );
+            }
+          }}
+        >
+          <Canvas
+            shadows="percentage"
+            camera={{ fov: 54, near: 0.025, far: 32 }}
+            dpr={p.quality ? [1, 1.5] : 0.8}
+            frameloop={play ? "always" : "never"}
+            fallback={<h2>Aktifkan WebGL untuk bermain.</h2>}
+          >
+            <Scene />
+          </Canvas>
+        </div>
+      )}
+      {menu && (
+        <div className="cover">
+          <div className="glints">
+            {Array.from({ length: 24 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  left: ((i * 41) % 100) + "%",
+                  top: ((i * 73) % 100) + "%",
+                  animationDelay: -i * 0.71 + "s",
+                }}
+              />
+            ))}
+          </div>
+          <div className="top">
+            {sound}
+            {document.fullscreenEnabled && (
+              <button
+                aria-label="Layar penuh"
+                title="Layar penuh"
+                onClick={() =>
+                  full
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen()
+                }
+              >
+                {full ? <Minimize /> : <Maximize />}
+              </button>
+            )}
+          </div>
+          <div className="menu">
+            <button
+              className="primary hero"
+              disabled={!loaded}
+              onClick={() => start(!resume)}
+            >
+              <Play fill="currentColor" />
+              {resume ? "Lanjutkan" : "Mulai"}
+            </button>
+            <div className="row">{tools}</div>
+            {resume && (
+              <button className="new" onClick={() => show("Hari baru")}>
+                Hari baru
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {play && (
+        <>
+          {!ready && <div className="veil">Menyiapkan rumah…</div>}
+          <div className="stats">
+            {[Drumstick, Droplet, Zap, Heart].map((Icon, i) => (
+              <div
+                key={i}
+                style={{
+                  color: ["#ec9143", "#3fa9df", "#e6b22b", "#ec517c"][i],
+                }}
+              >
+                <Icon fill="currentColor" />
+                <span>
+                  {["Kenyang", "Cairan", "Energi", "Suasana hati"][i]}
+                  <em style={{ width: d.stats[i] + "%" }} />
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="top">
+            <b className="time">
+              <Clock /> {String(9 + Math.floor(d.t / 60)).padStart(2, "0")}.
+              {String(Math.floor(d.t % 60)).padStart(2, "0")}
+            </b>
+            <button
+              aria-label="Misi"
+              onClick={() => {
+                pause();
+                show("Misi");
+              }}
+            >
+              <Star />
+            </button>
+            <button aria-label="Jeda" onClick={pause}>
+              <Pause fill="currentColor" />
+            </button>
+          </div>
+          {(notice || d.sleep > 0 || Math.min(...d.stats) < 15) && (
+            <div className="notice">
+              {notice ||
+                (d.sleep
+                  ? "Zzz… " + Math.ceil(d.sleep - d.t)
+                  : "⚠ " +
+                    ["Lopi lapar", "Lopi haus", "Lopi lelah", "Ayo bermain"][
+                      d.stats.indexOf(Math.min(...d.stats))
+                    ])}
+            </div>
+          )}
+          <div className="desktop">
+            WASD • Gerak　 Spasi • Lompat　 Shift • Lari　 F • Meong　 Geser •
+            Kamera
+          </div>
+          {prompt && (
+            <button
+              className="primary action"
+              onPointerDown={() => press("KeyE")}
+            >
+              <kbd>E</kbd>
+              {["tisu", "gelas", "pulpen"].includes(prompt)
+                ? "Senggol " + prompt
+                : prompt}
+            </button>
+          )}
+          <div className="touch">
+            <div
+              className="stick"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                joystick(e);
+              }}
+              onPointerMove={joystick}
+              onLostPointerCapture={(e) => {
+                stick.x = stick.z = 0;
+                e.currentTarget.firstElementChild!.removeAttribute("style");
+              }}
+            >
+              <div />
+            </div>
+            <button aria-label="Meong" onPointerDown={() => press("KeyF")}>
+              <Cat />
+            </button>
+            <button
+              aria-label="Lompat"
+              onPointerDown={(e) => {
+                press("Space");
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onLostPointerCapture={() => {
+                keys.delete("Space");
+                press("JumpTap");
+              }}
+            >
+              <PawPrint fill="currentColor" />
+            </button>
+          </div>
+        </>
+      )}
+      {(panel || m === "pause" || m === "result") && (
+        <div className="veil">
+          <article>
+            {panel && (
+              <button
+                className="close"
+                aria-label="Tutup"
+                onClick={() => show("")}
+              >
+                <X />
+              </button>
+            )}
+            <h2>{panel || (m === "pause" ? "Jeda" : "Pemilik pulang!")}</h2>
+            {panel === "Pengaturan" && (
+              <>
+                {(
+                  ["music", "sound", "quality", "steady", "invert"] as const
+                ).map((k, i) => (
+                  <label key={k}>
+                    {
+                      [
+                        "Musik",
+                        "Efek suara",
+                        "Grafis tinggi",
+                        "Kurangi gerak kamera",
+                        "Balik sumbu Y",
+                      ][i]
+                    }
+                    <input
+                      type="checkbox"
+                      checked={p[k]}
+                      onChange={() => toggle(k)}
+                    />
+                  </label>
+                ))}
+                <label>
+                  Sensitivitas
+                  <input
+                    type="range"
+                    min=".3"
+                    max="2"
+                    step=".1"
+                    value={p.sens}
+                    onChange={(e) => {
+                      p.sens = +e.target.value;
+                      refresh();
+                      save();
+                    }}
+                  />
+                </label>
+              </>
+            )}
+            {panel === "Panduan" && (
+              <>
+                <p>
+                  Temani Lopi dari pukul 09.00 sampai 17.00 selama 8 menit. Jaga
+                  kebutuhannya dan selesaikan misi untuk mengumpulkan koin.
+                </p>
+                {[
+                  "Gerak|WASD / joystick",
+                  "Kamera|Geser layar",
+                  "Lari|Shift / tepi joystick",
+                  "Lompat|Spasi / telapak",
+                  "Interaksi|E / tombol aksi",
+                  "Meong|F / ikon kucing",
+                  "Jeda|Esc / ikon jeda",
+                ].map((v) => (
+                  <label key={v}>
+                    {v.split("|")[0]}
+                    <b>{v.split("|")[1]}</b>
+                  </label>
+                ))}
+                <p>
+                  Tahan lompat untuk membidik pijakan. Lepaskan saat tanda pink
+                  muncul.
+                </p>
+              </>
+            )}
+            {panel === "Pakaian" && (
+              <>
+                <Shirt size={86} fill="#ff8eaf" />
+                <p>Baju pink • {p.coins} koin tersedia</p>
+                <button
+                  className="primary"
+                  disabled={!p.owned && p.coins < 80}
+                  onClick={() => {
+                    if (!p.owned) {
+                      p.owned = true;
+                      p.coins -= 80;
+                    }
+                    p.pink = !p.pink;
+                    save();
+                    refresh();
+                  }}
+                >
+                  {p.owned ? (p.pink ? "Lepas" : "Pakai") : "Beli • 80 koin"}
+                </button>
+              </>
+            )}
+            {panel === "Misi" && (
+              <>
+                {tasks}
+                <p>
+                  Kenakalan {d.pranks} •{" "}
+                  {d.pranks >= 30
+                    ? "Si Usil"
+                    : "Raih 30 poin untuk gelar Si Usil"}
+                </p>
+              </>
+            )}
+            {panel === "Hari baru" && (
+              <>
+                <p>Mulai ulang hari ini? Progres hari ini akan diganti.</p>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    show("");
+                    start(true);
+                  }}
+                >
+                  Mulai ulang
+                </button>
+              </>
+            )}
+            {!panel && m === "pause" && (
+              <>
+                <p>
+                  Hari {d.day} • {p.coins} koin
+                </p>
+                <button className="primary" onClick={() => mode("play")}>
+                  Lanjutkan
+                </button>
+                <div className="row">{tools}</div>
+                <button
+                  className="link"
+                  onClick={() => {
+                    sofa();
+                    mode("play");
+                  }}
+                >
+                  Kembali ke sofa
+                </button>
+                <button
+                  className="link"
+                  onClick={() => {
+                    set({ ready: false });
+                    mode("menu");
+                  }}
+                >
+                  <House /> Menu utama
+                </button>
+              </>
+            )}
+            {!panel && m === "result" && (
+              <>
+                <p>Hari {d.day} • 17.00</p>
+                {tasks}
+                <p>
+                  Kenakalan {d.pranks} {d.pranks >= 30 ? "• Si Usil" : ""}
+                  <br />
+                  {!d.help && "Mandiri +10 "}
+                  {d.pranks < 20 && "Anak baik +10"}
+                </p>
+                <h3>
+                  <Coins /> +{d.reward} koin • Total {p.coins}
+                </h3>
+                <button className="primary" onClick={() => start(true)}>
+                  Hari berikutnya
+                </button>
+                <button
+                  className="link"
+                  onClick={() => {
+                    set({ ready: false });
+                    mode("menu");
+                  }}
+                >
+                  Menu utama
+                </button>
+              </>
+            )}
+          </article>
+        </div>
+      )}
+      {error && (
+        <small className="warn">
+          Simpanan lokal gagal. Progres hanya tersedia selama sesi ini.
+        </small>
+      )}
+    </main>
+  );
+}
+function joystick(e: React.PointerEvent<HTMLDivElement>) {
+  const el = e.currentTarget;
+  if (!el.hasPointerCapture(e.pointerId)) return;
+  const rect = el.getBoundingClientRect(),
+    x = e.clientX - rect.left - rect.width / 2,
+    z = e.clientY - rect.top - rect.height / 2,
+    r = Math.max(42, Math.hypot(x, z));
+  stick.x = x / r;
+  stick.z = z / r;
+  (el.firstChild as HTMLElement).style.transform =
+    "translate(" + stick.x * 36 + "px," + stick.z * 36 + "px)";
+}
+createRoot(document.getElementById("root")!).render(<App />);

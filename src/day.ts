@@ -1,0 +1,265 @@
+import { openDB } from "idb";
+import { create } from "zustand";
+export const fresh = (day = 1) => ({
+  day,
+  t: 0,
+  stats: [65, 60, 75, 70],
+  x: -1.6,
+  z: 2.66,
+  y: 0.45,
+  yaw: 0,
+  food: -30,
+  water: -30,
+  keys: 0,
+  mouse: 0,
+  pranks: 0,
+  fallen: [] as string[],
+  help: false,
+  empty: 0,
+  sleep: 0,
+  reward: 0,
+  hit: -10,
+});
+export let d = fresh();
+export const profile = {
+  schema: 1,
+  coins: 0,
+  paid: 0,
+  owned: false,
+  pink: false,
+  music: true,
+  sound: true,
+  quality: true,
+  invert: false,
+  steady: false,
+  sens: 1,
+};
+export const ui = create(() => ({
+  mode: "menu",
+  loaded: false,
+  error: false,
+  tick: 0,
+  notice: "",
+  prompt: "",
+  ready: false,
+}));
+export const set = ui.setState;
+export const keys = new Set<string>();
+export const stick = { x: 0, z: 0, pitch: 0.32 };
+let db: Awaited<ReturnType<typeof openDB>>;
+export async function load() {
+  try {
+    db = await openDB("lopi-survival", 1, {
+      upgrade: (b) => b.createObjectStore("save"),
+    });
+    const data = await db.get("save", "main");
+    if (data?.profile.schema === 1) {
+      Object.assign(profile, data.profile);
+      d = { ...fresh(), ...data.d };
+    }
+  } catch {
+    set({ error: true });
+  } finally {
+    set({ loaded: true });
+  }
+}
+export async function save() {
+  try {
+    await db.put("save", { profile, d }, "main");
+  } catch {
+    set({ error: true });
+  }
+}
+let ac: AudioContext,
+  timer = 0;
+export function tone(
+  hz = 550,
+  len = 0.16,
+  end = hz,
+  vol = 0.05,
+  music = false,
+) {
+  if (!ac || !(music ? profile.music : profile.sound)) return;
+  const osc = ac.createOscillator(),
+    g = ac.createGain(),
+    t = ac.currentTime;
+  osc.type = hz === 425 ? "triangle" : "sine";
+  osc.frequency.value = hz;
+  osc.frequency.exponentialRampToValueAtTime(end, t + len * 0.75);
+  g.gain.value = vol;
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  osc.connect(g).connect(ac.destination);
+  osc.start();
+  osc.stop(t + len);
+}
+export function audio() {
+  if (window.AudioContext) {
+    ac ??= new AudioContext();
+    ac.resume();
+    tone(760, 0.28, 1120);
+  }
+}
+export function notify(notice: string) {
+  set({ notice });
+  clearTimeout(timer);
+  timer = window.setTimeout(() => set({ notice: "" }), 3200);
+}
+export function mode(mode: string) {
+  if (mode === "play") ac?.resume();
+  else if (mode !== "result") ac?.suspend();
+  keys.clear();
+  stick.x = stick.z = 0;
+  set({ mode, notice: "", prompt: "" });
+  if (mode !== "menu" || d.t > 0) save();
+}
+export function start(reset = false) {
+  if (reset) d = fresh(d.day + Number(d.t >= 480));
+  audio();
+  mode("play");
+  notify(
+    d.t
+      ? "Selamat datang kembali, Lopi!"
+      : "Cari mangkuk di dapur sebelah kiri!",
+  );
+}
+export function sofa() {
+  Object.assign(d, { x: -1.6, z: 2.66, y: 0.45, yaw: 0, sleep: 0 });
+  stick.pitch = 0.32;
+}
+export const breakfast = () => d.food >= 0 && d.water >= 0;
+export const bonus = () =>
+  15 * +breakfast() +
+  10 * +(d.keys === 3) +
+  20 * +(d.mouse === 2) +
+  10 * +!d.help +
+  10 * +(d.pranks < 20);
+const events: [[number, string], ...Array<[number, string]>] = [
+  [120, "Robot mulai bergerak!"],
+  [240, "Ada boneka tikus di bawah kursi kerja!"],
+  [360, "Hujan turun di luar…"],
+  [465, "Ada langkah kaki di depan pintu!"],
+];
+export function advance(
+  dt: number,
+  run: boolean,
+  robotX: number,
+  robotZ: number,
+) {
+  const old = d.t;
+  d.t = Math.min(480, d.t + dt);
+  for (const [t, msg] of events)
+    if (old < t && d.t >= t) {
+      notify(msg);
+      tone(900, 0.5, 1400);
+    }
+  if (Math.floor(old * 2) !== Math.floor(d.t * 2)) {
+    const n = Math.floor(d.t * 2),
+      notes = [
+        392, 494, 587, 740, 659, 587, 494, 440, 330, 392, 494, 587, 523, 494,
+        440, 392,
+      ];
+    if (n % 3 !== 2) tone(notes[n % 16], 1.3, notes[n % 16], 0.023, true);
+    if (n % 4 === 0) tone(notes[n % 16] / 2, 2, notes[n % 16] / 2, 0.026, true);
+    if (d.t > 465) tone(135, 0.22, 50);
+  }
+  if (d.t > 360 && Math.random() < dt * 14)
+    tone(300 + Math.random() * 900, 0.075, 120, 0.009);
+  d.stats = d.stats.map((v, i) =>
+    Math.max(0, v - dt * ([9, 10, 5, 4][i] / 60 + (i === 2 && run ? 2 : 0))),
+  );
+  if (d.sleep && d.t >= d.sleep) {
+    d.sleep = 0;
+    gain(2, 45);
+    notify("Segar lagi! Energi +45");
+  }
+  d.empty = Math.min(...d.stats.slice(0, 2)) === 0 ? d.empty + dt : 0;
+  if (d.empty >= 15) {
+    d.help = true;
+    d.empty = 0;
+    d.x = -2.4;
+    d.z = -3.5;
+    d.y = 0;
+    d.yaw = 0;
+    d.sleep = 0;
+    for (let i = 0; i < 2; i++) if (!d.stats[i]) d.stats[i] = 30;
+    notify("Lopi dibantu kembali ke mangkuk.");
+  }
+  if (
+    d.t >= 120 &&
+    d.t - d.hit >= 5 &&
+    d.y < 0.12 &&
+    Math.hypot(d.x - robotX, d.z - robotZ) < 0.4
+  ) {
+    d.hit = d.t;
+    gain(3, -10);
+    notify("Tersenggol robot! Suasana hati −10");
+    tone(240, 0.4, 80);
+  }
+  if (d.mouse === 1 && Math.abs(d.x) < 1.9 && Math.abs(d.z - 1.35) < 1.05) {
+    d.mouse = 2;
+    notify("Pemburu kecil selesai! +20 koin");
+    tone();
+  }
+  if (d.t === 480) {
+    if (profile.paid < d.day) {
+      d.reward = bonus();
+      profile.coins += d.reward;
+      profile.paid = d.day;
+    }
+    tone(523, 1.5);
+    tone(659, 1.5);
+    tone(784, 1.5);
+    mode("result");
+  } else if (Math.floor(old / 30) !== Math.floor(d.t / 30)) save();
+}
+export function gain(i: number, v: number) {
+  d.stats[i] = Math.max(0, Math.min(100, d.stats[i] + v));
+}
+export function interact(id: string) {
+  tone();
+  switch (id) {
+    case "Makan":
+    case "Minum": {
+      const key = id === "Makan" ? "food" : "water",
+        was = breakfast();
+      if (d.t - d[key] < 20)
+        return notify("Tunggu " + Math.ceil(20 - d.t + d[key]) + " detik");
+      d[key] = d.t;
+      gain(key === "food" ? 0 : 1, key === "food" ? 45 : 50);
+      notify(
+        !was && breakfast()
+          ? "Sarapan dulu selesai! +15 koin"
+          : id === "Makan"
+            ? "Kenyang +45"
+            : "Cairan +50",
+      );
+      break;
+    }
+    case "Tidur":
+      d.sleep = d.t + 8;
+      break;
+    case "Main":
+      gain(3, 20);
+      notify("Suasana hati +20");
+      break;
+    case "Ambil":
+      d.mouse = 1;
+      notify("Bawa tikus ke karpet pink!");
+      break;
+    case "Ketik":
+      d.keys = Math.min(3, d.keys + 1);
+      notify(
+        d.keys === 3
+          ? "mmmmiawww • +10 koin"
+          : "Asisten kantor • " + d.keys + "/3",
+      );
+      break;
+    default:
+      if (!d.fallen.includes(id)) {
+        d.fallen.push(id);
+        const n = id === "pulpen" ? 5 : id === "tisu" ? 15 : 25;
+        d.pranks += n;
+        notify("Kenakalan +" + n + (d.pranks >= 30 ? " • Si Usil!" : ""));
+      }
+  }
+}
