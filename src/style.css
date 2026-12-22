@@ -787,11 +787,11 @@ h3 {
   font-size: 13px;
   gap: 2px;
 }
-.modes button:last-child {
-  grid-column: span 3;
-  flex-direction: row;
-  gap: 8px;
-  height: 36px;
+.modes button {
+  white-space: normal;
+  line-height: 1.1;
+  padding: 4px 2px;
+  touch-action: pan-y;
 }
 .where,
 .alternate {
@@ -943,4 +943,113 @@ h3 {
     height: 34px;
     width: 34px;
   }
+}
+
+.story {
+  position: absolute;
+  top: calc(3% + 155px);
+  left: 3%;
+  text-align: left;
+  display: flex;
+  gap: 9px;
+  padding: 9px 14px;
+  width: auto;
+  height: auto;
+  border-radius: 17px;
+  color: #88482b;
+  background: #fff5e8ef;
+  box-shadow: 0 3px 9px #53260925;
+  font-size: 13px;
+}
+.story small {
+  display: block;
+  color: #c83460;
+  font-size: 12px;
+}
+.journal {
+  border-radius: 17px;
+  background: #ffe4d4;
+  padding: 12px;
+  font-size: 15px;
+  text-align: left;
+  margin-bottom: 10px;
+}
+.journal p {
+  margin: 6px 0;
+  font-weight: 600;
+}
+.journal small {
+  color: #ba2c54;
+  font-weight: 900;
+}
+.match[data-signal="stop"] {
+  background: #ffccd1;
+  border-left: 6px solid #ce143e;
+}
+.match[data-signal="wait"] {
+  background: #fff0bc;
+  border-left: 6px solid #eb9425;
+}
+.match[data-signal="go"] {
+  background: #def6d7;
+  border-left: 6px solid #369761;
+}
+@media (max-height: 550px), (max-width: 650px), (pointer: coarse) {
+  .story {
+    left: 2%;
+    top: calc(3% + 108px);
+    font-size: 11px;
+    padding: 5px 9px;
+    gap: 5px;
+  }
+  .story small {
+    font-size: 10px;
+  }
+  .room .modes button {
+    height: 39px;
+    font-size: 11px;
+  }
+  .room .modes svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-height: 450px) {
+  .story {
+    top: 4%;
+    left: calc(3% + 138px);
+    width: 34px;
+    height: 34px;
+    padding: 6px;
+  }
+  .story span {
+    display: none;
+  }
+  .room .modes button {
+    height: 35px;
+  }
+}
+@media (max-width: 620px) {
+  .story {
+    top: 130px;
+    left: 2%;
+    width: 34px;
+    height: 34px;
+    padding: 6px;
+  }
+  .story span {
+    display: none;
+  }
+}
+
+.story svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+.story span {
+  white-space: nowrap;
+}
+.homecoming div {
+  max-width: 85vw;
 }

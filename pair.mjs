@@ -187,6 +187,24 @@ try {
     await place(c, 5.65, 0, 11.18);
     await c.locator(".action").filter({ hasText: "Periksa bagasi" }).click();
     await a.getByText("Main lagi").waitFor();
+    await replay("Petak umpet");
+    await place(c, 1.97, 0, 19.5);
+    await c.locator(".action").filter({ hasText: "Panjat pohon" }).click();
+    await a.waitForFunction(
+      () =>
+        window.online.net.remote.y >= 3.14 && window.online.net.remote.x < 1.29,
+    );
+    await c.waitForTimeout(450);
+    await place(c, 0.77, 3.15, 20.05);
+    await c.locator(".action").filter({ hasText: "Masuk kandang" }).click();
+    await a.waitForFunction(() => window.online.net.remote.hide === 9);
+    await skip(15.2);
+    await place(a, 0.72, 3.15, 20.01);
+    await a.locator(".action").filter({ hasText: "Periksa kandang" }).click();
+    await c.waitForFunction(() => window.online.net.match.turn === 1);
+    console.log("Birdhouse OK");
+    await skip(150);
+    await a.getByText("Main lagi").waitFor();
     await replay("Kejar-kejaran");
     await skip(3.5);
     await place(c, 1.15, 0, 1.05);
@@ -198,6 +216,11 @@ try {
       ["Buru koin", 120],
       ["Reli rumah", 150],
       ["Rebut zona", 150],
+      ["Kejar laser", 90],
+      ["Dua sahabat", 180],
+      ["Lampu merah", 100],
+      ["Kurir kardus", 150],
+      ["Raja halaman", 90],
       ["Bola taman", 120],
     ]) {
       await replay(game);
@@ -215,11 +238,42 @@ try {
         await place(c, 0, 0, 1.23);
         await a.waitForFunction(() => window.online.net.match.points[1] > 0);
       }
+      if (game === "Kejar laser") {
+        await place(a, 2.55, 0, 9.48);
+        await c.waitForFunction(
+          () => window.online.net.match.points[0] > 0,
+          {},
+          { timeout: 10000 },
+        );
+      }
+      if (game === "Dua sahabat") {
+        await place(a, -1.55, 0, 0.43);
+        await place(c, 1.95, 0, 3.25);
+        await c.waitForFunction(() => window.online.net.match.points[0] === 1);
+      }
+      if (game === "Lampu merah") {
+        await place(a, 1.95, 0, 3.25);
+        await c.waitForFunction(() => window.online.net.match.points[0] > 0);
+        await skip(7.2);
+        await c.waitForSelector("[data-signal=stop]");
+      }
+      if (game === "Kurir kardus") {
+        await a.locator(".alternate").filter({ hasText: "Bawa" }).click();
+        await a.locator(".alternate").filter({ hasText: "Taruh" }).waitFor();
+        await place(a, 1.95, 0, 3.25);
+        await c.waitForFunction(() => window.online.net.match.points[0] > 0);
+      }
+      if (game === "Raja halaman") {
+        await skip(4);
+        await place(c, 2.32, 0, 8.55);
+        await c.waitForFunction(() => window.online.net.match.seeker === 1);
+      }
+      console.log(game, "OK");
       if (game === "Bola taman") break;
       await skip(time);
       await a.getByText("Main lagi").waitFor();
     }
-    console.log("Seven modes started");
+    console.log("Twelve modes started");
   }
   if (process.env.CAPTURE) await a.screenshot({ path: "multiplayer.jpg" });
   await button(a, "Jeda");

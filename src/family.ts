@@ -67,7 +67,15 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       heading +=
         Math.atan2(Math.sin(p.a - heading), Math.cos(p.a - heading)) * k;
       raw.root.rotation.y = heading;
-      raw.animate(d.t, p.v, Math.min(0.09, dt), p.air, p.act, p.low);
+      raw.animate(
+        d.t,
+        p.climb ? 1.27 : p.v,
+        Math.min(0.09, dt),
+        p.air,
+        p.act,
+        p.low,
+      );
+      raw.root.rotation.x = 1.27 * (p.climb || 0);
       raw.root.visible = !p.hide && pos.distanceTo(camera.position) > 0.32;
       shadow.visible = raw.root.visible && !p.air;
       shadow.position.set(pos.x, pos.y + 0.003, pos.z);

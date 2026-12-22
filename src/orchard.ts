@@ -1,0 +1,360 @@
+import * as T from "three";
+import { box, cyl, egg, label, put } from "./model";
+import { d, tone } from "./day";
+import { texture, contact } from "./surfaces";
+import { nearSpot, type Spot } from "./activities";
+
+export const roost: Spot = [0.68, 3.15, 20.25, "Kandang burung"];
+export const atRoost = (p: { x: number; y: number; z: number }) =>
+  nearSpot(p, roost, 0.68);
+export const fruit = [
+  [5.62, 0.84, 17.1],
+  [5.87, 0.84, 17.26],
+  [6.12, 0.84, 17.11],
+  [6.46, 0.84, 17.2],
+  [-1.55, 0.19, 16.75],
+  [-1.23, 0.22, 16.39],
+];
+export function treeClimb() {
+  let elapsed = 0,
+    dir = 0,
+    from = new T.Vector3(),
+    yaw = 0;
+  function prompt() {
+    if (dir) return "";
+    if (d.y === 0 && Math.hypot(d.x - 1.97, d.z - 19.55) < 0.87 && d.z < 20)
+      return "Panjat pohon";
+    if (d.y === 3.15 && Math.hypot(d.x - 1.22, d.z - 19.68) < 0.56)
+      return "Turun pohon";
+    return "";
+  }
+  function begin(id: string) {
+    if (!id || id !== prompt()) return false;
+    dir = d.y === 0 ? 1 : -1;
+    elapsed = 0;
+    from.set(d.x, d.y, d.z);
+    yaw = d.yaw;
+    tone(428, 0.18, 670);
+    return true;
+  }
+  function step(dt: number) {
+    if (!dir) return 0;
+    if (Math.abs(d.x - 1.97) > 1.65 || Math.abs(d.z - 19.65) > 1.3) {
+      dir = 0;
+      return 0;
+    }
+    elapsed += dt;
+    const u = Math.min(1, elapsed / 2.35),
+      s = dir > 0 ? u : 1 - u;
+    const start = T.MathUtils.smoothstep(u, 0, 0.16),
+      land = T.MathUtils.smoothstep(s, 0.79, 1);
+    const h = T.MathUtils.smoothstep(s, 0.11, 0.92);
+    d.x = T.MathUtils.lerp(from.x, 1.97 - 0.75 * land, start);
+    d.z = T.MathUtils.lerp(
+      from.z,
+      19.59 + 0.39 * T.MathUtils.smoothstep(s, 0, 0.16) - 0.3 * land,
+      start,
+    );
+    d.y = 3.15 * h + 0.16 * Math.sin(land * Math.PI);
+    d.yaw =
+      yaw +
+      Math.atan2(Math.sin(Math.PI - yaw), Math.cos(Math.PI - yaw)) *
+        T.MathUtils.smoothstep(u, 0, 0.4);
+    const tilt = Math.sin(Math.PI * T.MathUtils.smoothstep(s, 0.06, 0.96));
+    if (u === 1) dir = 0;
+    return Math.min(1, tilt * 2.6);
+  }
+  return { prompt, begin, step, active: () => dir !== 0 };
+}
+type Wall = {
+  x: number;
+  z: number;
+  w: number;
+  l: number;
+  h: number;
+  b: number;
+};
+export function orchard(g: T.Group, walls: Wall[]) {
+  const bark = "#815035",
+    oak = "#c18350",
+    dark = "#654231",
+    cream = "#fff0cc",
+    red = "#b84e40",
+    green = "#458779";
+  function solid(
+    c: string,
+    x: number,
+    z: number,
+    w: number,
+    l: number,
+    b: number,
+    h: number,
+  ) {
+    walls.push({ x, z, w, l, b, h });
+    return box(g, c, x, (b + h) / 2, z, w, h - b, l);
+  }
+  function branch(a: number[], b: number[], radius: number) {
+    const p = new T.Vector3(...a),
+      q = new T.Vector3(...b),
+      m = p.clone().lerp(q, 0.5);
+    const o = cyl(g, bark, m.x, m.y, m.z, radius, p.distanceTo(q));
+    o.quaternion.setFromUnitVectors(
+      new T.Vector3(0, 1, 0),
+      q.sub(p).normalize(),
+    );
+  }
+  // Passage through the original rear fence.
+  for (const x of [0.65, 3.29]) solid(dark, x, 14, 0.16, 0.19, 0, 2.53);
+  solid(oak, 1.97, 14, 3.19, 0.29, 2.24, 2.48);
+  label(g, "KEBUN", 1.97, 2.34, 13.835, 1.03, green, cream).rotation.y =
+    Math.PI;
+  for (let j = 0; j < 8; j++)
+    box(g, "#d4bda2", 1.97, 0.008, 13.45 + j * 0.72, 1.42, 0.029, 0.68, 0.014);
+  for (const x of [-6, 10]) solid(cream, x, 19.5, 0.14, 11.14, 0, 2);
+  solid(cream, 2, 25, 16, 0.15, 0, 2);
+  for (const x of [-5.89, 9.89]) box(g, dark, x, 2, 19.5, 0.26, 0.12, 11.14);
+  box(g, dark, 2, 2, 25, 16, 0.12, 0.31);
+  for (let i = 0; i < 20; i++) {
+    const x = i < 10 ? -5.48 : 9.48,
+      z = 14.52 + (i % 10) * 1.07;
+    egg(g, i % 2 ? "#579150" : "#85a849", x, 0.62, z, 0.69, 0.93, 0.84);
+    box(g, bark, x, 1.02, z, 0.116, 2, 0.116);
+  }
+  // Lookout around an old tree, with a clear climbing slot on its south face.
+  function grain(
+    obj: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>,
+    vertical = false,
+  ) {
+    const wood = texture("wood").clone();
+    wood.repeat.set(2, vertical ? 3 : 4);
+    wood.rotation = vertical ? Math.PI / 2 : 0;
+    wood.needsUpdate = true;
+    obj.material = obj.material.clone();
+    obj.material.map = wood;
+    obj.material.bumpMap = wood;
+    obj.material.bumpScale = 0.045;
+  }
+  grain(cyl(g, bark, 1.97, 2.76, 20.52, 0.35, 5.52), true);
+  for (let k = 0; k < 19; k++) {
+    const a = (k * 2 * Math.PI) / 19;
+    cyl(
+      g,
+      k % 2 ? "#75442e" : "#925a38",
+      1.97 + 0.341 * Math.cos(a),
+      2.5,
+      20.52 + 0.341 * Math.sin(a),
+      0.015 + 0.008 * Math.sin(k * 6.8),
+      4.9,
+    );
+  }
+  walls.push({ x: 1.97, z: 20.52, w: 0.67, l: 0.67, b: 0, h: 5.5 });
+  contact(g, 1.97, 0.002, 20.52, 4.8, 4.9, 0.75);
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5,
+      x = Math.sin(a),
+      z = Math.cos(a);
+    branch(
+      [1.97, 3.98 + (i % 3) * 0.29, 20.52],
+      [1.97 + x * 1.84, 5.56, 20.52 + z * 1.84],
+      0.112,
+    );
+    branch(
+      [1.97, 0.49, 20.52],
+      [1.97 + x * 0.8, 0.018, 20.52 + z * 0.8],
+      0.089,
+    );
+    for (let j = 0; j < 3; j++)
+      egg(
+        g,
+        ["#508348", "#789943", "#8eaf59"][j],
+        1.97 + x * (2.1 - j * 0.68),
+        5.69 + j * 0.44 + 0.23 * Math.sin(i * 7),
+        20.52 + z * (2.1 - j * 0.68),
+        1.04,
+        0.89,
+        1.08,
+      );
+  }
+  for (let j = 0; j < 11; j++)
+    box(g, oak, 1.97, 0.24 + j * 0.254, 20.16, 0.49, 0.055, 0.105);
+  for (const x of [0.87, 3.07])
+    grain(solid(oak, x, 20.56, 1.48, 2.74, 2.99, 3.15));
+  grain(solid(oak, 1.97, 21.14, 0.72, 1.58, 2.99, 3.15));
+  for (const x of [0.22, 3.72]) {
+    for (const z of [19.3, 21.83]) solid(dark, x, z, 0.095, 0.095, 3.15, 3.71);
+    solid(bark, x, 20.56, 0.08, 2.64, 3.57, 3.68);
+    branch([1.97, 1.65, 20.52], [x, 3.04, 20.57], 0.1);
+  }
+  for (let i = 0; i < 11; i++)
+    box(g, "#985d39", 0.27 + i * 0.34, 3.152, 21.13, 0.012, 0.006, 1.55);
+  solid(dark, 1.97, 21.87, 3.56, 0.074, 3.55, 3.66);
+  // Aviary with a framed entrance, perches and a pitched canopy.
+  for (const x of [0.23, 1.13]) {
+    solid(green, x, 21.18, 0.084, 1.16, 3.15, 4.12);
+    for (const z of [20.61, 21.74])
+      box(g, cream, x, 3.66, z, 0.114, 1.03, 0.108);
+  }
+  solid(green, 0.68, 21.74, 0.96, 0.086, 3.15, 4.1);
+  solid(cream, 0.68, 20.61, 0.94, 0.08, 3.8, 4.1);
+  for (const side of [-1, 1]) {
+    box(g, red, 0.68 + side * 0.31, 4.19, 21.18, 0.73, 0.084, 1.56).rotation.z =
+      -side * 0.46;
+    for (let i = 0; i < 3; i++)
+      box(
+        g,
+        oak,
+        0.68 + side * (0.33 + i * 0.043),
+        3.48,
+        20.603,
+        0.022,
+        0.67,
+        0.026,
+      );
+  }
+  solid(bark, 0.68, 20.56, 0.94, 0.119, 3.15, 3.24);
+  label(g, "PIPIT", 0.68, 3.942, 20.55, 0.56, green, cream).rotation.y =
+    Math.PI;
+  const bird = put(g, new T.Group(), 0.68, 4.5, 20.6);
+  bird.userData.dynamic = true;
+  egg(bird, "#c89058", 0, 0, 0, 0.092, 0.095, 0.133);
+  egg(bird, dark, 0, 0.083, -0.083, 0.071);
+  egg(bird, "#eba32f", 0, 0.066, -0.164, 0.027, 0.024, 0.042);
+  const wings = [-1, 1].map((s) => {
+    egg(bird, "#1e1b1b", 0.055 * s, 0.098, -0.123, 0.014);
+    const pivot = put(bird, new T.Group(), 0.06 * s, 0.02, 0);
+    egg(pivot, bark, s * 0.081, 0, 0, 0.119, 0.019, 0.079);
+    return pivot;
+  });
+  let fly = 0;
+  // Orchard stall, a low table, pergola and flower beds.
+  solid(oak, 6.05, 17.2, 2.22, 0.82, 0.64, 0.74);
+  for (const x of [5.1, 7])
+    for (const z of [16.94, 17.47]) solid(dark, x, z, 0.11, 0.11, 0, 0.65);
+  for (const x of [4.81, 7.32])
+    for (const z of [16.4, 18.1]) solid(bark, x, z, 0.112, 0.112, 0, 2.31);
+  for (let j = 0; j < 13; j++)
+    box(
+      g,
+      j % 2 ? cream : green,
+      4.65 + j * 0.226,
+      2.23,
+      17.18,
+      0.228,
+      0.084,
+      2.4,
+    ).rotation.x = -0.16;
+  label(g, "APEL", 6.04, 1.976, 16, 0.86, red, cream).rotation.y = Math.PI;
+  for (const x of [-3.97, -2.24, 5.63, 7.49]) {
+    solid(bark, x, 22.28, 1.34, 3.11, 0, 0.26);
+    box(g, "#5c402c", x, 0.263, 22.28, 1.22, 0.02, 2.99);
+    for (let k = 0; k < 9; k++) {
+      const z = 21 + k * 0.315,
+        xx = x + Math.sin(k * 4) * 0.37;
+      cyl(g, green, xx, 0.49, z, 0.022, 0.45);
+      for (let j = 0; j < 5; j++)
+        egg(
+          g,
+          k % 3 ? "#ffbb36" : "#ec8194",
+          xx + Math.cos(j * 1.257) * 0.092,
+          0.712 + Math.sin(j * 1.257) * 0.092,
+          z,
+          0.071,
+        );
+      egg(g, bark, xx, 0.712, z - 0.052, 0.06);
+    }
+  }
+  // Layered tree line and distant houses beyond the fence.
+  const backdrop = put(g, new T.Group());
+  backdrop.userData.dynamic = true;
+  const distant = new T.InstancedMesh(
+    new T.SphereGeometry(1, 10, 7),
+    new T.MeshStandardMaterial(),
+    126,
+  );
+  const dummy = new T.Object3D();
+  for (let j = 0; j < 126; j++) {
+    const row = Math.floor(j / 42),
+      k = j % 42,
+      u = (k % 21) * 1.4 - 3.2;
+    dummy.position.set(
+      row === 0 ? u - 9 : row === 1 ? -10 - (k % 6) : 14 + (k % 6),
+      2.85 + Math.sin(k * 2.73) + 0.61 * Math.sin(j * 54),
+      row === 0 ? 29 + (k % 6) : u + 3,
+    );
+    dummy.scale.set(1.9, 2.3 + 0.56 * Math.sin(j * 1.7), 1.98);
+    dummy.updateMatrix();
+    distant.setMatrixAt(j, dummy.matrix);
+    distant.setColorAt(
+      j,
+      new T.Color(["#72985a", "#598764", "#8dac69", "#426c57"][j % 4]),
+    );
+  }
+  backdrop.add(distant);
+  for (let k = 0; k < 3; k++) {
+    const x = k * 8 - 6;
+    box(backdrop, k === 1 ? "#f2dfc2" : "#ebb391", x, 2.3, 28, 6.65, 4.6, 3.22);
+    for (const s of [-1, 1]) {
+      box(
+        backdrop,
+        "#924838",
+        x,
+        4.96,
+        28 + s * 0.97,
+        7.13,
+        0.13,
+        2.38,
+      ).rotation.x = s * 0.42;
+      box(backdrop, "#598493", x + s * 1.43, 3.33, 26.36, 1.43, 1.29, 0.102);
+      box(backdrop, cream, x + s * 1.43, 3.33, 26.272, 0.072, 1.31, 0.069);
+      box(backdrop, cream, x + s * 1.43, 3.33, 26.272, 1.46, 0.069, 0.069);
+    }
+  }
+  // Main house roof, ridge, rows of terracotta tiles and rain gutters.
+  for (const s of [-1, 1]) {
+    const roof = box(
+      g,
+      "#9b4435",
+      2,
+      7.01,
+      -0.49 + s * 2.52,
+      12.98,
+      0.164,
+      5.43,
+    );
+    roof.rotation.x = s * 0.339;
+    for (let j = 0; j < 15; j++) {
+      const z = 0.18 + j * 0.35;
+      box(
+        g,
+        j % 2 ? "#b65440" : "#aa4e39",
+        2,
+        8.02 - z * 0.352,
+        -0.49 + s * z,
+        13,
+        0.095,
+        0.43,
+      ).rotation.x = s * 0.39;
+    }
+    box(g, dark, 2, 6.17, -0.49 + s * 5.13, 13.08, 0.18, 0.2);
+  }
+  box(g, "#7f3830", 2, 8.035, -0.49, 13.11, 0.21, 0.29, 0.099);
+  for (const x of [-3.79, 7.79]) cyl(g, dark, x, 3.14, 4.33, 0.068, 6.2);
+  return (t: number, dt: number) => {
+    const lift = +(Math.hypot(d.x - 0.68, d.z - 20.61) < 1.77 && d.y > 1.71);
+    fly += (lift - fly) * (1 - Math.exp(-dt * 2));
+    bird.position.set(
+      0.68 + 2.9 * fly,
+      4.49 +
+        1.28 * Math.sin(fly * Math.PI) -
+        0.67 * fly +
+        0.012 * Math.sin(4 * t),
+      20.6 + 1.24 * fly,
+    );
+    wings.forEach(
+      (wing, i) =>
+        (wing.rotation.z =
+          (i ? 1 : -1) *
+          (-0.66 + Math.sin(t * 36) * Math.min(1, fly * (1 - fly) * 14))),
+    );
+  };
+}

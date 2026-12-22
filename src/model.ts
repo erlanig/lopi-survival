@@ -301,7 +301,7 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
       lastAir = air;
       landing *= Math.exp(-dt * 12);
       aloft += (+air - aloft) * smooth;
-      phase += Math.min(19, pace * 16) * dt;
+      phase += Math.min(22, pace * 17.5) * dt * (1 - aloft * 0.82) * (1 - rest);
       const gait = T.MathUtils.smoothstep(pace, 0.88, 2);
       const motion = Math.min(1, pace) * (1 - aloft) * (1 - rest);
       shirt.visible = !other && !cow && profile.pink;
@@ -313,7 +313,12 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
         0.003 * Math.sin(t * 3) +
         0.006 * Math.sin(phase * 2) * motion -
         0.029 * landing;
-      body.rotation.x += ((air ? 0.13 : 0) - body.rotation.x) * smooth;
+      const bound = Math.sin(phase) * gait * motion;
+      body.rotation.x +=
+        ((air ? 0.13 : 0.068 * bound - 0.065 * landing) - body.rotation.x) *
+        smooth;
+      body.position.x = 0.007 * motion * Math.cos(phase) + 0.006 * turn;
+      body.scale.z = 1 + 0.047 * bound + 0.04 * aloft - 0.026 * landing;
       body.rotation.y = 0.04 * Math.sin(phase) * motion;
       body.rotation.z = 0.026 * Math.cos(phase) * motion + turn * 0.115;
       head.position.y =
@@ -338,7 +343,12 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
       ears.forEach(
         (e, i) =>
           (e.rotation.z =
-            (i ? -1 : 1) * (0.12 + 0.062 * Math.sin(t * 3 + i) + 0.32 * nap)),
+            (i ? -1 : 1) *
+            (0.12 +
+              0.036 * Math.sin(t * 3 + i) +
+              0.32 * nap +
+              0.22 * Math.exp(-((((t + i * 2.26) % 5.41) - 1.33) ** 2) * 105) +
+              0.07 * gait)),
       );
       eyes.forEach(
         (e) =>
@@ -356,16 +366,22 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
             ),
           back = i % 2;
         const lift = Math.max(0, Math.sin(stride)) ** 2;
+        const extension =
+          Math.min(0.81, pace * 0.65) * (1 - 0.18 * turn * (i < 2 ? -1 : 1));
+        const plant =
+          Math.sin(stride) < 0
+            ? (Math.asin(Math.cos(stride)) * 2) / Math.PI
+            : Math.cos(stride);
         const bend = air
           ? back
             ? -0.67
             : 0.72
           : action && i === 0 && action !== "Tidur"
             ? 0.93
-            : Math.cos(stride) * Math.min(0.78, pace * 0.55);
+            : plant * extension;
         l.rotation.x +=
           (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - l.rotation.x) *
-          smooth;
+          (1 - Math.exp(-dt * 28));
         l.scale.set(
           1 - 0.27 * rest,
           1 - 0.24 * rest - 0.15 * landing,
@@ -378,7 +394,7 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
         l.position.y =
           -0.012 +
           lift * 0.031 * motion -
-          0.08 * (1 - Math.cos(l.rotation.x)) * motion +
+          0.107 * (1 - Math.cos(l.rotation.x)) * motion +
           rest * (back ? 0.026 : 0);
       });
       wag(t, rest, pace, turn);

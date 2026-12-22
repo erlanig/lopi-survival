@@ -23,6 +23,7 @@ export const fresh = (day = 1) => ({
   doors: 0,
   found: [] as number[],
   crate: [-1.02, 0, 1.28, 0],
+  chapter: 0,
   friend: "",
   reaction: "",
   reactionAt: -30,
@@ -136,6 +137,7 @@ export function mode(mode: string) {
   if (mode === "play") ac?.resume();
   else if (mode !== "result") ac?.suspend();
   keys.clear();
+  keys.add("CancelHold");
   stick.x = stick.z = 0;
   set({ mode, notice: "", prompt: "" });
   if (mode !== "menu" || d.t > 0) save();
@@ -147,7 +149,7 @@ export function start(reset = false) {
   notify(
     d.t
       ? "Selamat datang kembali, Lopi!"
-      : "Cari mangkuk di dapur sebelah kiri!",
+      : "Sebelum pergi, Melati meninggalkan surat di karpet pink…",
   );
 }
 export function sofa() {
@@ -161,6 +163,7 @@ export function earn(amount: number) {
 }
 export const breakfast = () => d.food >= 0 && d.water >= 0;
 export const bonus = () =>
+  30 * +(d.chapter === 4) +
   15 * +!!d.friend +
   15 * +d.greeted +
   15 * +breakfast() +

@@ -30,6 +30,10 @@ export const coins: Spot[] = [
   [8, 0, 8.92, "Parkiran"],
   [0.28, 0, 5.9, "Rumput"],
   [-1.49, 0, 9.99, "Kebun"],
+  [1.97, 0, 15.34, "Gerbang kebun"],
+  [3.07, 3.15, 21.1, "Rumah pohon"],
+  [5.94, 0.74, 17.3, "Apel"],
+  [-3.12, 0, 22.51, "Bunga"],
 ];
 export const zones: Spot[] = [
   [0, 0, 1.26, "Karpet bawah"],
@@ -39,7 +43,9 @@ export const zones: Spot[] = [
   [-0.66, 3, 2.19, "Perpustakaan"],
   [6.92, 3, -3.75, "Atas tangga"],
 ];
-export const duration = [120, 150, 180, 120, 150, 150, 120];
+export const duration = [
+  120, 150, 180, 120, 150, 150, 120, 90, 180, 100, 150, 90,
+];
 export const nearSpot = (
   p: { x: number; y: number; z: number },
   s: Spot,
@@ -48,10 +54,54 @@ export const nearSpot = (
 export const zoneAt = (t: number) =>
   zones[Math.min(zones.length - 1, Math.floor(t / 25))];
 export function zoneName(x: number, y: number, z: number) {
+  if (z > 14) return y > 2.8 ? "Rumah pohon" : x > 4 ? "Kios apel" : "Kebun";
   if (z > 4) return x > 4 ? "Parkiran" : "Taman";
   if (x > 6.1 && z > -2.9 && z < 2.63) return "Tangga";
   if (y >= 2.9)
     return x > 1 ? "Ruang main" : z > 0.4 ? "Perpustakaan" : "Kamar tidur";
   if (x > 4) return "Lorong tangga";
   return z < -0.65 ? (x < 0 ? "Dapur" : "Ruang kerja") : "Ruang keluarga";
+}
+
+export function laser(t: number): Spot {
+  return [
+    1.1 + 1.65 * Math.sin(t * 1.09),
+    0,
+    8.16 + 1.95 * Math.sin(t * 0.73),
+    "Taman",
+  ];
+}
+export const pairs: Spot[][] = [
+  [coins[7], trail[0]],
+  [trail[1], trail[2]],
+  [coins[14], trail[3]],
+  [trail[4], trail[5]],
+];
+export const deliveries: Spot[] = [
+  trail[0],
+  trail[1],
+  trail[2],
+  coins[25],
+  coins[23],
+];
+export const red = (time: number) => time % 10 >= 7;
+export const cooperative = (game: number) => game === 2 || game === 8;
+export function marker(
+  game: number,
+  t: number,
+  points: number[],
+  slot: number,
+) {
+  switch (game) {
+    case 4:
+      return trail[points[slot]];
+    case 5:
+      return zoneAt(t);
+    case 7:
+      return laser(t);
+    case 8:
+      return pairs[points[0]]?.[slot];
+    case 10:
+      return deliveries[points[slot]];
+  }
 }

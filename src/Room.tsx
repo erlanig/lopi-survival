@@ -1,7 +1,17 @@
-import { coins, trail, zoneAt } from "./activities";
+import { cooperative, red, marker, coins, trail, zoneAt } from "./activities";
 import { d, sofa } from "./day";
 import { conceal } from "./online";
-import { Coins, Flag, Target, Volleyball } from "lucide-react";
+import {
+  Crosshair,
+  Handshake,
+  TrafficCone,
+  Package,
+  Crown,
+  Coins,
+  Flag,
+  Target,
+  Volleyball,
+} from "lucide-react";
 import { useState } from "react";
 import {
   Check,
@@ -41,7 +51,20 @@ export function Room() {
     m = ui((x) => x.mode);
   const [code, setCode] = useState(valid(invited) ? invited : ""),
     [copied, copy] = useState("");
-  const icons = [Footprints, EyeOff, Heart, Coins, Flag, Target, Volleyball];
+  const icons = [
+    Footprints,
+    EyeOff,
+    Heart,
+    Coins,
+    Flag,
+    Target,
+    Volleyball,
+    Crosshair,
+    Handshake,
+    TrafficCone,
+    Package,
+    Crown,
+  ];
   if (s.page === "closed") return null;
   if (s.recovering)
     return (
@@ -59,40 +82,64 @@ export function Room() {
     );
   if (net.active) {
     const a = net.match,
-      team = net.game === 2,
+      team = cooperative(net.game),
       seek = net.game === 1;
     const title = games[net.game],
       me = catName(net.slot);
     const count = Math.max(0, Math.ceil(a.until - a.time)),
       left = remaining();
-    const score = team
-      ? "Benda " +
-        a.fallen.length +
-        "/3  •  " +
-        (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
-      : "Lopi " +
-        a.points[net.iwing ? 1 - net.slot : net.slot] +
-        "　:　" +
-        a.points[net.iwing ? net.slot : 1 - net.slot] +
-        " Iwing";
+    const score =
+      net.game === 8
+        ? "Tahap " + a.points[0] + " / 4"
+        : team
+          ? "Benda " +
+            a.fallen.length +
+            "/3  •  " +
+            (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
+          : "Lopi " +
+            a.points[net.iwing ? 1 - net.slot : net.slot] +
+            "　:　" +
+            a.points[net.iwing ? net.slot : 1 - net.slot] +
+            " Iwing";
+    const goal = marker(net.game, a.time, a.points, net.slot);
     const objective =
-      net.game === 3
-        ? `${a.found.length}/${coins.length} koin ditemukan`
-        : net.game === 4
-          ? `Tujuan • ${trail[a.points[net.slot]]?.[3] || "Finis"}`
-          : net.game === 5
-            ? `Zona • ${zoneAt(a.time)[3]} · ${25 - (Math.floor(a.time) % 25)} dtk`
-            : net.game === 6
-              ? `Bidik gawang ${net.iwing ? "pink" : "hijau"}`
-              : "";
+      net.game === 7
+        ? "Dekati cahaya merah di taman"
+        : net.game === 8
+          ? "Tunggu bersama • " + (goal?.[3] || "Selesai")
+          : net.game === 9
+            ? red(a.time)
+              ? "Merah • Diam!"
+              : a.time % 10 >= 5
+                ? "Bersiap berhenti…"
+                : "Hijau • Ambil koin"
+            : net.game === 10
+              ? d.crate[3] === 1
+                ? "Antar • " + (goal?.[3] || "Selesai")
+                : "Bawa kardus di karpet"
+              : net.game === 11
+                ? "Mahkota • " +
+                  catName(a.seeker) +
+                  (count ? " · Kebal " + count + " dtk" : "")
+                : net.game === 3
+                  ? `${a.found.length}/${coins.length} koin ditemukan`
+                  : net.game === 4
+                    ? `Tujuan • ${trail[a.points[net.slot]]?.[3] || "Finis"}`
+                    : net.game === 5
+                      ? `Zona • ${zoneAt(a.time)[3]} · ${25 - (Math.floor(a.time) % 25)} dtk`
+                      : net.game === 6
+                        ? `Bidik gawang ${net.iwing ? "pink" : "hijau"}`
+                        : "";
     const line =
       objective ||
       (a.seeker !== net.slot && net.local.hide
-        ? net.local.hide === 7
-          ? "Di bagasi"
-          : net.local.hide >= 3 && net.local.hide <= 6
-            ? "Di dalam mobil"
-            : "Di dalam kardus"
+        ? net.local.hide === 9
+          ? "Di kandang burung"
+          : net.local.hide === 7
+            ? "Di bagasi"
+            : net.local.hide >= 3 && net.local.hide <= 6
+              ? "Di dalam mobil"
+              : "Di dalam kardus"
         : team
           ? a.actors !== 3 && a.fallen.length === 3
             ? "Kedua pemain harus beraksi"
@@ -112,7 +159,18 @@ export function Room() {
     if (m === "play")
       return (
         <>
-          <div className="match">
+          <div
+            className="match"
+            data-signal={
+              net.game === 9
+                ? red(a.time)
+                  ? "stop"
+                  : a.time % 10 >= 5
+                    ? "wait"
+                    : "go"
+                : undefined
+            }
+          >
             <b>
               {me} · {title}
               {seek ? " " + (a.turn + 1) + "/2" : ""}
@@ -172,7 +230,7 @@ export function Room() {
                 onClick={() => {
                   conceal(0);
                   sofa();
-                  if (net.game === 6) {
+                  if ([6, 7, 11].includes(net.game)) {
                     d.x = net.iwing ? 2.5 : -1.1;
                     d.z = 8.55;
                     d.y = 0;

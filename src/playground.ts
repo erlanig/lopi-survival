@@ -1,3 +1,5 @@
+import { atRoost, treeClimb } from "./orchard";
+import { storyPrompt, collectStory, keepsakes } from "./story";
 import * as T from "three";
 import { d, earn, keys, notify, tone, ui, set } from "./day";
 import {
@@ -11,7 +13,7 @@ import {
   net,
   searchVehicle,
 } from "./online";
-import { nearSpot, coins, trail, zoneAt } from "./activities";
+import { marker, nearSpot, coins, trail, zoneAt } from "./activities";
 import { box, cyl, egg, put } from "./model";
 function makeCrate(scene: T.Scene) {
   const g = put(scene, new T.Group());
@@ -81,7 +83,7 @@ function coinField(scene: T.Scene) {
   return (t: number) => {
     const seen = net.active ? net.match.found : d.found;
     let count = 0;
-    if (!net.active || net.game === 3)
+    if (!net.active || net.game === 3 || net.game === 9)
       coins.forEach(([x, y, z], i) => {
         if (seen.includes(i)) return;
         dummy.position.set(x, y + 0.24 + 0.044 * Math.sin(2.7 * t + i), z);
@@ -104,6 +106,8 @@ function coinField(scene: T.Scene) {
   };
 }
 export function playground(scene: T.Scene) {
+  const climb = treeClimb();
+  const keepsake = net.active ? null : keepsakes(scene);
   const local = makeCrate(scene),
     remote = makeCrate(scene);
   const renderCoins = coinField(scene);
@@ -152,6 +156,10 @@ export function playground(scene: T.Scene) {
     if (net.active && blind()) return "";
     const h = hidden(),
       i = carSpot(d);
+    if (h === 9) return "Keluar kandang";
+    if (!h && atRoost(d) && (!net.active || net.game === 1))
+      return isHunter() ? "Periksa kandang" : "Masuk kandang";
+    if (!h && climb.prompt()) return climb.prompt();
     if (h === 8) return "Keluar dari kardus";
     if (h >= 3) return h === 7 ? "Keluar bagasi" : "Keluar mobil";
     if (
@@ -161,6 +169,7 @@ export function playground(scene: T.Scene) {
         0.9
     )
       return "Cek kardus";
+    if (!net.active && storyPrompt()) return storyPrompt();
     if (i >= 0) {
       const name =
         i === 4 ? "bagasi" : i % 2 ? "pintu belakang" : "pintu depan";
@@ -175,6 +184,19 @@ export function playground(scene: T.Scene) {
   }
   function use(id: string) {
     if (!id || id !== prompt()) return false;
+    if (climb.begin(id)) return true;
+    if (id === "Periksa kandang") {
+      searchVehicle(9);
+      return true;
+    }
+    if (id === "Masuk kandang" || id === "Keluar kandang") {
+      conceal(hidden() ? 0 : 9);
+      return true;
+    }
+    if (!net.active && id === storyPrompt()) {
+      collectStory();
+      return true;
+    }
     const h = hidden(),
       idx = carSpot(d);
     if (h === 8) {
@@ -238,22 +260,49 @@ export function playground(scene: T.Scene) {
       });
     }
   }
+  const crown = put(scene, new T.Group());
+  if (net.active && net.game === 11) {
+    cyl(crown, "#ee960a", 0, 0, 0, 0.106, 0.047);
+    for (let j = 0; j < 6; j++) {
+      const a = (j * Math.PI) / 3;
+      egg(
+        crown,
+        "#ffcb34",
+        0.085 * Math.sin(a),
+        0.032,
+        0.085 * Math.cos(a),
+        0.027,
+        0.052,
+        0.027,
+      );
+    }
+  }
+  if (net.active && net.game === 7) {
+    for (const mat of [ring.material, beacon.material]) {
+      mat.color.set("#ff1637");
+      if (mat instanceof T.MeshStandardMaterial) mat.emissive.set("#ed001f");
+    }
+  }
   function render(t: number, angle: number) {
+    if (net.active && net.game === 11) {
+      const p = net.match.seeker === net.slot ? d : net.remote;
+      crown.position.set(p.x, p.y + 0.65 + 0.025 * Math.sin(t * 5), p.z);
+      crown.rotation.y = t;
+    }
     renderCoins(t);
-    const target =
-      net.game === 4
-        ? trail[net.match.points[net.slot]]
-        : net.game === 5
-          ? zoneAt(t)
-          : null;
+    keepsake?.(t);
+    const target = net.active
+      ? marker(net.game, t, net.match.points, net.slot)
+      : null;
     beacon.visible = ring.visible = !!(net.active && target);
     if (target) {
       const [x, y, z] = target,
-        r = net.game === 4 ? 0.76 : 1.03;
+        r = net.game === 7 ? 0.61 : net.game === 5 ? 1.03 : 0.76;
       ring.position.set(x, y + 0.063, z);
       beacon.position.set(x, y + 0.392, z);
       ring.scale.setScalar(r);
-      beacon.scale.set(r, 1, r);
+      beacon.scale.set(r, net.game === 7 ? 0.09 : 1, r);
+      if (net.game === 7) beacon.position.y = 0.07;
     }
     for (const [i, crate] of [local, remote].entries()) {
       if (i && !net.active) {
@@ -281,5 +330,5 @@ export function playground(scene: T.Scene) {
       }
     }
   }
-  return { render, step, prompt, use };
+  return { render, step, prompt, use, climb };
 }

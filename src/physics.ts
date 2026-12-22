@@ -1,3 +1,5 @@
+import { fruit } from "./orchard";
+import { put, cyl, egg } from "./model";
 import * as C from "cannon-es";
 import * as T from "three";
 import type { house } from "./house";
@@ -25,25 +27,34 @@ export function dynamics(room: ReturnType<typeof house>) {
       }),
     );
   }
-  obstacle(2, -0.1, 4.5, 16, 0.2, 19);
+  obstacle(2, -0.1, 10, 16, 0.2, 30);
   sim.broadphase = new C.SAPBroadphase(sim);
   for (const { x, z, w, l, b, h } of room.walls)
     obstacle(x, (b + h) / 2, z, w, h - b, l);
   const ids = ["gelas", "pulpen", "tisu", "Main"];
-  const objects = [...room.props, room.ball];
+  const apples = fruit.map(([x, y, z], i) => {
+    const g = put(room.ball.parent!, new T.Group(), x, y, z);
+    g.userData.dynamic = true;
+    egg(g, i % 3 ? "#ca3431" : "#9fc236", 0, 0, 0, 0.091, 0.085, 0.091);
+    cyl(g, "#7a4523", 0, 0.088, 0, 0.009, 0.065).rotation.z = 0.28;
+    egg(g, "#428846", 0.029, 0.1, 0, 0.043, 0.012, 0.021).rotation.z = 0.32;
+    return g;
+  });
+  const objects = [...room.props, room.ball, ...apples];
   const shapes = [
     new C.Cylinder(0.082, 0.062, 0.24, 14),
     new C.Box(new C.Vec3(0.013, 0.013, 0.12)),
     new C.Box(new C.Vec3(0.117, 0.075, 0.085)),
     new C.Sphere(0.135),
+    ...fruit.map(() => new C.Sphere(0.09)),
   ];
   const bodies = objects.map((o, i) => {
     const p = o.position;
     const body = new C.Body({
-      mass: [0.09, 0.025, 0.18, 0.21][i],
+      mass: [0.09, 0.025, 0.18, 0.21][i] ?? 0.115,
       shape: shapes[i],
       position: new C.Vec3(p.x, p.y, p.z),
-      linearDamping: i === 3 ? 0.92 : 0.34,
+      linearDamping: i >= 4 ? 0.73 : i === 3 ? 0.92 : 0.34,
       angularDamping: 0.76,
       sleepTimeLimit: 0.45,
       sleepSpeedLimit: 0.07,
@@ -54,13 +65,18 @@ export function dynamics(room: ReturnType<typeof house>) {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1 && d.t - last > 0.12) {
         last = d.t;
-        tone([730, 920, 165, 205][i], 0.16, 120, Math.min(0.08, v * 0.018));
+        tone(
+          [730, 920, 165, 205][i] ?? 264,
+          0.16,
+          120,
+          Math.min(0.08, v * 0.018),
+        );
       }
     });
     return body;
   });
-  const owners = [0, 0, 0, 0],
-    next = [0, 0, 0, 0];
+  const owners = objects.map(() => 0),
+    next = objects.map(() => 0);
   let day = 0;
   function reset() {
     day = d.day;
@@ -90,12 +106,12 @@ export function dynamics(room: ReturnType<typeof house>) {
     const x = p.x - actor.x,
       z = p.z - actor.z,
       r = Math.hypot(x, z);
-    const top = [0.12, 0.013, 0.075, 0.135][i];
+    const top = [0.12, 0.013, 0.075, 0.135][i] ?? 0.09;
     if (
       (!manual && d.t < next[i]) ||
       p.y - top > actor.y + 0.32 ||
       p.y + top < actor.y - 0.035 ||
-      r > (manual ? 0.81 : [0.237, 0.21, 0.245, 0.27][i])
+      r > (manual ? 0.81 : ([0.237, 0.21, 0.245, 0.27][i] ?? 0.225))
     )
       return;
     if (!manual && speed < 0.09) return;
@@ -104,17 +120,23 @@ export function dynamics(room: ReturnType<typeof house>) {
       dz = z / Math.max(0.01, r);
     if (manual || r < 0.04) {
       const yaw = slot === 0 ? d.yaw : net.remote.a;
-      dx = [-0.92, 0.22, 0.96, -Math.sin(yaw)][i];
-      dz = [0.39, 0.97, 0.23, -Math.cos(yaw)][i];
+      dx = [-0.92, 0.22, 0.96, -Math.sin(yaw)][i] ?? -Math.sin(yaw);
+      dz = [0.39, 0.97, 0.23, -Math.cos(yaw)][i] ?? -Math.cos(yaw);
     }
     const power =
       (manual ? 2.55 : Math.min(3.8, 1.42 + speed * 1.04)) *
       (i === 3 ? 1.53 : 1);
     b.wakeUp();
     b.position.y += 0.006;
-    b.velocity.set(dx * power, manual ? 1.04 : 0.49, dz * power);
+    if (i >= 4) {
+      const impulse = (0.46 + Math.min(2.8, speed) * 0.82) * b.mass;
+      b.applyImpulse(
+        new C.Vec3(dx * impulse, 0.24 * impulse, dz * impulse),
+        new C.Vec3(-dz * 0.024, 0.037, dx * 0.024),
+      );
+    } else b.velocity.set(dx * power, manual ? 1.04 : 0.49, dz * power);
     if (i === 1) b.angularVelocity.set(dz * 2, 8, -dx * 11);
-    else b.angularVelocity.set(dz * 10, dx * 2, -dx * 10);
+    else if (i < 4) b.angularVelocity.set(dz * 10, dx * 2, -dx * 10);
     owners[i] = slot;
     next[i] = d.t + 0.32;
     tone(370, 0.08, 220);
@@ -180,6 +202,10 @@ export function dynamics(room: ReturnType<typeof house>) {
       if (!pose) return;
       o.position.lerp(temp.fromArray(pose), k);
       o.quaternion.slerp(rot.fromArray(pose, 3), k);
+      if (i >= 4) {
+        o.visible = d.z > 4;
+        return;
+      }
       const item = room.items[i === 3 ? 2 : i + 6];
       item[1] = o.position.x;
       item[2] = o.position.y - [0.12, 0.013, 0.075, 0.135][i];

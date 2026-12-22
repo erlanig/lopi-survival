@@ -68,6 +68,49 @@ try {
   await show("raize");
   await place(1.92, 0, 8.8, 0, 0.05);
   await show("facade");
+  await place(1.97, 0, 12.54, Math.PI, 0.04);
+  await page.keyboard.down("w");
+  await page.waitForFunction(() => window.sessionDay.d.z > 19.34);
+  await page.keyboard.up("w");
+  await show("tree");
+  const action = async (name) => {
+    await page
+      .locator(".action")
+      .filter({ hasText: name })
+      .click({ timeout: 7000 });
+  };
+  await action("Panjat pohon");
+  await page.waitForFunction(
+    () => window.sessionDay.d.y === 3.15 && window.sessionDay.d.x < 1.29,
+  );
+  await show("deck");
+  await page.keyboard.down("d");
+  await page.waitForFunction(() => window.sessionDay.d.x < 0.84);
+  await page.keyboard.up("d");
+  await action("Masuk kandang");
+  await show("roost");
+  assert.equal(await page.evaluate(() => window.sessionDay.d.hidden), 9);
+  await action("Keluar kandang");
+  await page.keyboard.down("a");
+  await page.waitForFunction(() => window.sessionDay.d.x > 1.23);
+  await page.keyboard.up("a");
+  await action("Turun pohon");
+  await page.waitForFunction(() => window.sessionDay.d.y === 0);
+  await show("ground");
+  await place(5.31, 0.74, 17.1, -Math.PI / 2);
+  await page.keyboard.down("w");
+  await page.waitForTimeout(820);
+  await page.keyboard.up("w");
+  await show("apples");
+  assert(
+    await page.evaluate(() =>
+      window.sessionDay.d.objects.slice(4, 8).some((p) => p[1] < 0.4),
+    ),
+  );
+  await place(-0.55, 0, 15.08, -2.77, -0.18);
+  await show("canopy");
+  await place(1.9, 0, 13.12, 0.016, -0.18);
+  await show("roof");
 } finally {
   await b.close();
   await server.close();

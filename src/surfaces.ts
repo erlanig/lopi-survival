@@ -1,7 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 const library = new Map<string, T.CanvasTexture>();
-function texture(type: string) {
+export function texture(type: string) {
   if (library.has(type)) return library.get(type)!;
   const canvas = document.createElement("canvas"),
     size = (canvas.width = canvas.height = 512);

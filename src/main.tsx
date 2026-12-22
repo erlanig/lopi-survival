@@ -39,6 +39,7 @@ import {
   sofa,
   breakfast,
 } from "./day";
+import { journal, endingLine } from "./story";
 import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
 import { secondary } from "./playground";
@@ -59,6 +60,7 @@ function Scene() {
   useFrame((_, dt) => loop.current?.(dt));
   return null;
 }
+let stickOwner: number | null = null;
 const press = (key: string) => keys.add(key);
 function pause() {
   if (ui.getState().mode === "play") {
@@ -78,16 +80,35 @@ function App() {
     menu = m === "menu",
     resume = d.t > 0 && d.t < 480;
   useEffect(() => {
+    const resetInput = () => {
+      pointer.current = null;
+      stickOwner = null;
+      keys.clear();
+      keys.add("CancelHold");
+      stick.x = stick.z = 0;
+      document.querySelector(".stick div")?.removeAttribute("style");
+    };
+    const endStick = (e: PointerEvent) => {
+      if (e.pointerId === stickOwner) {
+        stickOwner = null;
+        stick.x = stick.z = 0;
+        document.querySelector(".stick div")?.removeAttribute("style");
+      }
+    };
+    window.addEventListener("pointerup", endStick, true);
+    window.addEventListener("pointercancel", endStick, true);
+    window.addEventListener("resize", resetInput);
     document.onfullscreenchange = () =>
       fullscreen(!!document.fullscreenElement);
     document.onvisibilitychange = () => {
-      if (document.hidden) pause();
+      if (document.hidden) {
+        resetInput();
+        pause();
+      }
     };
     window.onblur = () => {
-      if (net.active) {
-        keys.clear();
-        stick.x = stick.z = 0;
-      } else pause();
+      resetInput();
+      if (!net.active) pause();
     };
     window.onpagehide = () => {
       pause();
@@ -101,11 +122,25 @@ function App() {
     const timer = setInterval(() => {
       if (ui.getState().mode === "play") refresh();
     }, 125);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pointerup", endStick, true);
+      window.removeEventListener("pointercancel", endStick, true);
+      window.removeEventListener("resize", resetInput);
+    };
   }, []);
   useEffect(() => {
+    if (!play) {
+      stickOwner = null;
+      pointer.current = null;
+    }
     window.onkeydown = (e) => {
-      if (e.repeat) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.repeat) {
+        if (play && (e.code.startsWith("Arrow") || e.code === "Space"))
+          e.preventDefault();
+        return;
+      }
       if (e.code === "Escape") {
         if (net.active) {
           if (m === "play" || m === "pause") pauseRoom(m === "play");
@@ -183,8 +218,16 @@ function App() {
       </button>
     </>
   );
+  const story = journal();
   const tasks = (
     <section>
+      <div className="journal">
+        <b>
+          {story.title} · {d.chapter}/4 langkah
+        </b>
+        <p>{story.line}</p>
+        <small>{story.place?.[3] || "Hadiah selesai"} · +30 koin</small>
+      </div>
       {[
         [
           "Teman satu rumah",
@@ -232,6 +275,9 @@ function App() {
       {!menu && (
         <div
           className="world"
+          onLostPointerCapture={(e) => {
+            if (pointer.current?.id === e.pointerId) pointer.current = null;
+          }}
           onPointerDown={(e) => {
             pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -372,6 +418,22 @@ function App() {
                     ])}
             </div>
           )}
+          {!net.active && (
+            <button
+              className="story"
+              aria-label="Jurnal Melati"
+              onClick={() => {
+                pause();
+                show("Misi");
+              }}
+            >
+              <BookOpen size={17} />
+              <span>
+                {story.title} · {d.chapter}/4
+                <small>{story.place?.[3] || "Hadiah siap"}</small>
+              </span>
+            </button>
+          )}
           <div className="where">
             <Coins size={16} /> {p.coins} · {zoneName(d.x, d.y, d.z)}
           </div>
@@ -382,8 +444,8 @@ function App() {
             </button>
           )}
           <div className="desktop">
-            WASD • Gerak　 Spasi • Lompat　 Shift • Lari　 F • Meong　 Geser •
-            Kamera
+            WASD • Gerak　 ← → • Belok　 Spasi • Lompat　 Shift • Lari　 F •
+            Meong
           </div>
           {prompt === "Rawing" && (
             <div className="choices">
@@ -410,16 +472,15 @@ function App() {
             <div
               className="stick"
               onPointerDown={(e) => {
+                if (stickOwner !== null) return;
+                stickOwner = e.pointerId;
                 e.currentTarget.setPointerCapture(e.pointerId);
                 joystick(e);
               }}
               onPointerUp={releaseStick}
               onPointerCancel={releaseStick}
               onPointerMove={joystick}
-              onLostPointerCapture={(e) => {
-                stick.x = stick.z = 0;
-                e.currentTarget.firstElementChild!.removeAttribute("style");
-              }}
+              onLostPointerCapture={releaseStick}
             >
               <div />
             </div>
@@ -432,9 +493,11 @@ function App() {
                 press("Space");
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
+              onPointerUp={() => {
+                if (keys.delete("Space")) press("JumpTap");
+              }}
               onLostPointerCapture={() => {
-                keys.delete("Space");
-                press("JumpTap");
+                if (keys.delete("Space")) keys.add("CancelJump");
               }}
             >
               <PawPrint fill="currentColor" />
@@ -445,9 +508,7 @@ function App() {
       {m === "home" && (
         <div className="homecoming">
           <div>
-            {d.greeted
-              ? "Terima kasih sudah menyambutku, Lopi!"
-              : "Aku pulang, Lopi dan Rawing!"}
+            <b>Melati</b> · {endingLine()}
           </div>
           <button className="primary" onClick={() => mode("result")}>
             Lihat rekap
@@ -515,6 +576,8 @@ function App() {
                 </p>
                 {[
                   "Gerak|WASD / joystick",
+                  "Panjat pohon di kebun|E / Panjat pohon",
+                  "Belok|← → / geser layar",
                   "Kamera|Geser layar",
                   "Lari|Shift / tepi joystick",
                   "Lompat|Spasi / telapak",
@@ -651,18 +714,21 @@ function App() {
   );
 }
 function releaseStick(e: React.PointerEvent<HTMLDivElement>) {
+  if (stickOwner !== e.pointerId) return;
+  stickOwner = null;
   stick.x = stick.z = 0;
   e.currentTarget.firstElementChild?.removeAttribute("style");
 }
 function joystick(e: React.PointerEvent<HTMLDivElement>) {
   const el = e.currentTarget;
-  if (!el.hasPointerCapture(e.pointerId)) return;
+  if (stickOwner !== e.pointerId || !el.hasPointerCapture(e.pointerId)) return;
   const rect = el.getBoundingClientRect(),
     x = e.clientX - rect.left - rect.width / 2,
     z = e.clientY - rect.top - rect.height / 2,
-    r = Math.max(42, Math.hypot(x, z));
-  stick.x = x / r;
-  stick.z = z / r;
+    r = Math.hypot(x, z),
+    power = Math.min(1, Math.max(0, (r - 8) / 34)) / Math.max(1, r);
+  stick.x = x * power;
+  stick.z = z * power;
   (el.firstChild as HTMLElement).style.transform =
     "translate(" + stick.x * 36 + "px," + stick.z * 36 + "px)";
 }

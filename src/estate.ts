@@ -1,9 +1,10 @@
+import { orchard } from "./orchard";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { box, cyl, egg, label, put } from "./model";
-import { contact } from "./surfaces";
+import { texture, contact } from "./surfaces";
 import { raize } from "./raize";
-import { d } from "./day";
+import { d, profile } from "./day";
 type Wall = {
   x: number;
   z: number;
@@ -93,7 +94,24 @@ export function estate(scene: T.Scene, walls: Wall[]) {
       Math.atan2(3, 5.28);
     walls.push({ x, z: -0.14, b: 0, h: 4, w: 0.06, l: 5.28 });
   }
-  block(upper, oak, 1.05, -0.5, 10.1, 9, 3, 2.87);
+  function surface(
+    obj: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>,
+    type: string,
+    u: number,
+    v: number,
+    strength: number,
+  ) {
+    const map = texture(type).clone();
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.repeat.set(u, v);
+    map.anisotropy = 4;
+    map.needsUpdate = true;
+    obj.material = obj.material.clone();
+    obj.material.map = map;
+    obj.material.bumpMap = map;
+    obj.material.bumpScale = strength;
+  }
+  surface(block(upper, oak, 1.05, -0.5, 10.1, 9, 3, 2.87), "wood", 3, 7, 0.012);
   block(upper, oak, 7.05, -3.89, 1.9, 2.22, 3, 2.87);
   block(upper, oak, 7.05, 3.25, 1.9, 1.5, 3, 2.87);
   block(upper, milk, 7.89, -0.14, 0.22, 5.28, 3, 2.87);
@@ -141,7 +159,13 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   }
   block(upper, mint, -2.2, 1.86, 1.9, 0.86, 3.45, 3, 0.124);
   block(upper, mint, -2.2, 1.54, 1.9, 0.27, 3.97, 3.4, 0.12);
-  box(upper, pink, 3.4, 3.012, -0.15, 4.1, 0.02, 3.2);
+  surface(
+    box(upper, pink, 3.4, 3.012, -0.15, 4.1, 0.02, 3.2),
+    "rug",
+    3,
+    2,
+    0.023,
+  );
   for (let k = 0; k < 4; k++) {
     const x = 2.35 + k * 0.82,
       h = 3.31 + k * 0.328;
@@ -200,7 +224,83 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   box(east, "#bce2ec", 4.13, 1.37, -2.34, 0.06, 1.58, 2.54);
   label(east, "↑  LANTAI 2", 6.96, 1.4, -4.9, 1.53, ink, milk);
   // Lawn, paths, boundary and planting
-  box(yard, "#8fbf6d", 2, -0.065, 9, 16, 0.12, 10.12);
+  surface(
+    box(yard, "#99c978", 2, -0.065, 14.5, 16, 0.12, 21.12),
+    "rug",
+    9,
+    12,
+    0.024,
+  );
+  // Short blades outside paved paths, in one draw call.
+  const blades: number[] = [],
+    colors: number[] = [];
+  let seed = 138;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 37000; i++) {
+    const x = -5.85 + 15.7 * rnd(),
+      z = 4.15 + 20.68 * rnd();
+    if (
+      (Math.abs(x - 1.97) < 0.91 && z < 19) ||
+      (z < 14 && x > 3.78 && x < 7.56 && z > 5.21)
+    )
+      continue;
+    const h = 0.018 + rnd() * 0.043,
+      w = 0.006 + rnd() * 0.009;
+    blades.push(
+      x - w,
+      -0.006,
+      z,
+      x + w,
+      -0.006,
+      z + w,
+      x + rnd() * 0.04,
+      h,
+      z - 0.012,
+    );
+    colors.push(
+      0.1,
+      0.23,
+      0.046,
+      0.12,
+      0.27,
+      0.048,
+      0.29 + rnd() * 0.13,
+      0.52 + rnd() * 0.15,
+      0.123,
+    );
+  }
+  const turf = new T.BufferGeometry();
+  turf.setAttribute("position", new T.Float32BufferAttribute(blades, 3));
+  turf.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  const grass = put(
+    yard,
+    new T.Mesh(
+      turf,
+      new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+    ),
+  );
+  grass.userData.dynamic = true;
+  const rainGeo = new T.BufferGeometry(),
+    drops = new Float32Array(1200 * 6);
+  const rain = put(
+    yard,
+    new T.LineSegments(
+      rainGeo,
+      new T.LineBasicMaterial({
+        color: "#dcefff",
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      }),
+    ),
+  );
+  rainGeo.setAttribute("position", new T.BufferAttribute(drops, 3));
+  rain.frustumCulled = false;
+  for (let i = 0; i < drops.length; i += 6) {
+    drops[i] = rnd() * 16 - 6;
+    drops[i + 3] = drops[i] + 0.023;
+    drops[i + 2] = drops[i + 5] = 4.17 + rnd() * 20.78;
+  }
   box(yard, "#bfafa0", 5.67, 0.001, 9.61, 3.71, 0.022, 8.72);
   for (let j = 0; j < 12; j++)
     for (const x of [4.75, 6.59])
@@ -243,18 +343,20 @@ export function estate(scene: T.Scene, walls: Wall[]) {
       );
     box(yard, wood, x, 1.592, 9, 0.19, 0.064, 10);
   }
-  block(yard, "#91664f", 2, 14, 16, 0.12, 1.86);
+  const garden = orchard(yard, walls);
+  for (const x of [-2.65, 6.65]) block(yard, "#91664f", x, 14, 6.7, 0.12, 1.86);
   for (let k = 0; k < 54; k++)
-    box(
-      yard,
-      k % 2 ? wood : oak,
-      -5.86 + 0.297 * k,
-      0.94,
-      13.9,
-      0.28,
-      1.88,
-      0.085,
-    );
+    if (Math.abs(-5.86 + 0.297 * k - 1.97) > 1.36)
+      box(
+        yard,
+        k % 2 ? wood : oak,
+        -5.86 + 0.297 * k,
+        0.94,
+        13.9,
+        0.28,
+        1.88,
+        0.085,
+      );
   function tree(x: number, z: number, r: number) {
     cyl(yard, "#8f5c3c", x, r * 1.12, z, 0.154 * r, r * 2.24);
     walls.push({ x, z, w: 0.31 * r, l: 0.31 * r, b: 0, h: 2.2 * r });
@@ -383,7 +485,19 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   for (const group of [upper, yard, east]) group.updateMatrixWorld(true);
   const position = new T.Vector3();
   return (t: number, dt: number) => {
+    garden(t, dt);
     updateCar(dt);
+    grass.visible = profile.quality;
+    rain.visible = t >= 360 && d.z > 2;
+    if (rain.visible) {
+      rainGeo.setDrawRange(0, profile.quality ? 2400 : 800);
+      for (let i = 0; i < drops.length; i += 6) {
+        const y = 6 - ((t * (7 + (i % 7) * 0.38) + i * 0.61803) % 6);
+        drops[i + 1] = y;
+        drops[i + 4] = y - 0.174;
+      }
+      rainGeo.attributes.position.needsUpdate = true;
+    }
     yard.visible = d.z > 2.05 || d.y > 2.5;
     upper.visible = d.y > 1.25 || d.z > 3.65 || d.x > 5.5;
     east.visible = d.x > -0.7 || d.z > 3.7 || d.y > 1.25;

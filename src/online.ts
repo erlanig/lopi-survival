@@ -1,4 +1,16 @@
-import { coins, trail, nearSpot, zoneAt, duration } from "./activities";
+import {
+  cooperative,
+  laser,
+  pairs,
+  deliveries,
+  red,
+  coins,
+  trail,
+  nearSpot,
+  zoneAt,
+  duration,
+} from "./activities";
+import { atRoost, fruit } from "./orchard";
 import { earn } from "./day";
 import { relay } from "./relay";
 import { create } from "zustand";
@@ -13,15 +25,25 @@ export const games = [
   "Reli rumah",
   "Rebut zona",
   "Bola taman",
+  "Kejar laser",
+  "Dua sahabat",
+  "Lampu merah",
+  "Kurir kardus",
+  "Raja halaman",
 ];
 export const rules = [
   "Sentuh teman untuk mencetak poin dan bertukar peran. Raih 5 poin atau unggul saat waktu habis.",
-  "Dua ronde bergantian. Ada 15 detik untuk bersembunyi. Sentuh teman atau periksa kardus tempat ia bersembunyi dengan E. Makin cepat, makin tinggi skormu.",
+  "Dua ronde bergantian. Ada 15 detik untuk bersembunyi. Sentuh teman atau periksa kardus, mobil dan kandang burung di atas pohon dengan E. Makin cepat, makin tinggi skormu.",
   "Jatuhkan gelas di dapur, pulpen di meja kerja dan tisu di rak dekat sofa. Salah satu kucing juga harus mengeong dekat pemilik di pintu. Keduanya harus ikut beraksi!",
   "Kumpulkan koin di rumah dan halaman. Setiap keping hanya bisa direbut sekali.",
   "Ikuti cincin emas dari pintu taman hingga kamar tidur. Yang pertama mencapai tujuh pos menang.",
   "Berdiri sendirian di lingkaran berwarna untuk mencetak poin. Zona berpindah setiap 25 detik.",
   "Dorong bola ke gawang lawan di taman. Raih tiga gol atau unggul saat waktu habis.",
+  "Kejar laser di taman. Setiap setengah detik di dalam cahaya merah bernilai satu poin.",
+  "Kerja sama! Berdiri bersamaan di cincin masing-masing. Selesaikan empat tahap dari karpet sampai lantai dua.",
+  "Pungut koin saat hijau. Saat merah, berhenti! Bergerak mengurangi satu poin tiap detik setelah aba-aba.",
+  "Ambil kardusmu dengan Q atau tombol Bawa kardus. Bawa melewati lima pos di taman. Yang pertama tiba menang.",
+  "Iwing memegang mahkota pertama. Sentuh pemegang untuk merebutnya. Setiap detik memegang mahkota bernilai satu poin. Kebal dua detik setelah direbut.",
 ];
 export const boxes = [
   [2.94, 1.05],
@@ -85,15 +107,19 @@ function checkBox(index = 0) {
   const target = hunter === 0 ? net.remote : net.local;
   const seeker = hunter === 0 ? d : net.remote;
   const spot =
-    index === 8
-      ? Math.hypot(seeker.x - target.x, seeker.z - target.z) < 0.91
-        ? 8
+    index === 9
+      ? atRoost(seeker)
+        ? 9
         : 0
-      : index >= 3
-        ? carSpot(seeker) === index - 3
-          ? index
+      : index === 8
+        ? Math.hypot(seeker.x - target.x, seeker.z - target.z) < 0.91
+          ? 8
           : 0
-        : nearby(seeker);
+        : index >= 3
+          ? carSpot(seeker) === index - 3
+            ? index
+            : 0
+          : nearby(seeker);
   if (spot && target.hide === spot) searched = true;
   else if (hunter === 0) notify("Kosong!");
   else send("empty");
@@ -134,6 +160,7 @@ const pose = () => ({
   a: 0,
   v: 0,
   air: false,
+  climb: 0,
   low: false,
   act: "",
   hide: 0,
@@ -267,7 +294,9 @@ export function begin() {
   });
   patch({ page: "playing", serial: s.serial + 1 });
   enterOnline(s.iwing);
-  if (s.game === 6) {
+  if (s.game === 1) net.match.until = 15;
+  if ([6, 7, 11].includes(s.game)) {
+    if (s.game === 11) net.match.seeker = +!s.iwing;
     d.x = s.iwing ? 2.5 : -1.1;
     d.z = 8.55;
     d.yaw = s.iwing ? Math.PI / 2 : -Math.PI / 2;
@@ -424,7 +453,7 @@ function incoming(type: string, v: any) {
     p.x < -6.15 ||
     p.x > 10.15 ||
     p.z < -5.2 ||
-    p.z > 14.2 ||
+    p.z > 25.2 ||
     p.y < 0 ||
     p.y > 6.3 ||
     Math.abs(p.v) > 4
@@ -447,7 +476,7 @@ function incoming(type: string, v: any) {
     const m = v.m;
     if (
       !Array.isArray(m.objects) ||
-      m.objects.length > 4 ||
+      m.objects.length > 4 + fruit.length ||
       !m.objects.every(
         (a: unknown) =>
           Array.isArray(a) && a.length === 7 && a.every(Number.isFinite),
@@ -646,7 +675,7 @@ function finishMatch() {
     net.paid =
       20 +
       ((
-        net.game === 2
+        cooperative(net.game)
           ? winTeam()
           : net.match.points[net.slot] > net.match.points[1 - net.slot]
       )
@@ -704,7 +733,7 @@ export function tickRoom(dt: number, clear: boolean) {
     } else if (net.game === 2) m.done = m.time >= 180 || winTeam();
     else {
       const players = [d, net.remote];
-      if (net.game === 3) {
+      if (net.game === 3 || (net.game === 9 && !red(m.time))) {
         players.forEach((p, i) =>
           coins.forEach((spot, j) => {
             if (!m.found.includes(j) && nearSpot(p, spot)) {
@@ -742,7 +771,52 @@ export function tickRoom(dt: number, clear: boolean) {
           alertBoth("Gol untuk " + catName(i) + "!");
         }
       }
+      if (net.game === 7 && Math.floor(m.time * 2) > m.zoneTick) {
+        m.zoneTick = Math.floor(m.time * 2);
+        players.forEach((p, i) => {
+          if (nearSpot(p, laser(m.time), 0.61)) m.points[i]++;
+        });
+      }
+      if (net.game === 8) {
+        const pair = pairs[m.points[0]];
+        if (pair && players.every((p, i) => nearSpot(p, pair[i], 0.76))) {
+          m.points[0]++;
+          m.points[1]++;
+          alertBoth("Kompak! • " + m.points[0] + "/4");
+        }
+      }
+      if (net.game === 9 && Math.floor(m.time) > m.zoneTick) {
+        m.zoneTick = Math.floor(m.time);
+        if (red(m.time) && m.time % 10 > 7.5)
+          [net.local, net.remote].forEach((p, i) => {
+            if (p.v > 0.12 || p.air) m.points[i] = Math.max(0, m.points[i] - 1);
+          });
+      }
+      if (net.game === 10)
+        players.forEach((p, i) => {
+          const target = deliveries[m.points[i]];
+          if (target && p.crate[3] === 1 && nearSpot(p, target, 0.76)) {
+            m.points[i]++;
+            alertBoth(catName(i) + " • Kiriman " + m.points[i] + "/5");
+          }
+        });
+      if (net.game === 11) {
+        if (!close) m.apart = true;
+        if (m.apart && close && m.time >= m.until) {
+          m.seeker = 1 - m.seeker;
+          m.until = m.time + 2;
+          m.apart = false;
+          alertBoth(catName(m.seeker) + " merebut mahkota!");
+        }
+        if (Math.floor(m.time) > m.zoneTick) {
+          m.zoneTick = Math.floor(m.time);
+          m.points[m.seeker]++;
+        }
+      }
       m.done =
+        (net.game === 8 && winTeam()) ||
+        (net.game === 9 && m.found.length === coins.length) ||
+        (net.game === 10 && Math.max(...m.points) >= deliveries.length) ||
         m.time >= duration[net.game] ||
         (net.game === 3 && m.found.length === coins.length) ||
         (net.game === 4 && Math.max(...m.points) >= trail.length) ||
@@ -758,5 +832,6 @@ export function tickRoom(dt: number, clear: boolean) {
 }
 export function winTeam() {
   const m = net.match;
+  if (net.game === 8) return m.points[0] >= pairs.length;
   return m.fallen.length === 3 && m.meow && m.actors === 3;
 }

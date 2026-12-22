@@ -1,5 +1,5 @@
 import * as T from "three";
-import { d, stick, profile } from "./day";
+import { d, stick, profile, keys } from "./day";
 
 // Geometry bounds include cushions, foliage and trim, even without game colliders.
 export function follow(scene: T.Scene, camera: T.Camera) {
@@ -54,7 +54,20 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     yaw = init ? yaw + (d.yaw - yaw) * (1 - Math.exp(-dt * 24)) : d.yaw;
     const near =
       1 - T.MathUtils.smoothstep(player.distanceTo(friend), 0.72, 1.2);
-    const socialGoal = asleep || profile.steady ? 0 : near;
+    const steering =
+      stick.x !== 0 ||
+      stick.z !== 0 ||
+      [
+        "KeyW",
+        "KeyS",
+        "KeyA",
+        "KeyD",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowDown",
+        "ArrowUp",
+      ].some((k) => keys.has(k));
+    const socialGoal = asleep || profile.steady || steering ? 0 : near;
     if (social < 0.01)
       side =
         (friend.x - player.x) * Math.cos(yaw) -
@@ -77,7 +90,10 @@ export function follow(scene: T.Scene, camera: T.Camera) {
       sz = Math.cos(heading);
     let desired = low
       ? 0.025
-      : Math.max(0.045, stick.pitch * (1 - sleep) + 0.31 * sleep);
+      : Math.max(
+          d.z > 4 && player.y < 0.4 ? -0.115 : 0.045,
+          stick.pitch * (1 - sleep) + 0.31 * sleep,
+        );
     const reach = (low ? 0.86 : 1.32) - 0.38 * sleep + 0.12 * social;
     // Raise the boom over low furniture. A wall near the player calls for an overhead view.
     dir.set(sx, 0, sz);

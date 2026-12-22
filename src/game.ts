@@ -30,7 +30,9 @@ import {
   sofa,
 } from "./day";
 export function game(scene: T.Scene, camera: T.Camera) {
-  scene.background = new T.Color("#addcf5");
+  const sky = new T.Color("#addcf5"),
+    storm = new T.Color("#8397b2");
+  scene.background = sky.clone();
   scene.fog = new T.Fog("#e1f1ef", 12, 25);
   const world = house(scene),
     daylight = finish(scene),
@@ -44,6 +46,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
   loadedScene();
   const prev = new T.Vector3(d.x, d.y, d.z),
     current = new T.Vector3();
+  let wasBlocked = false;
+  let tilt = 0,
+    bump = 0,
+    impactAt = -2;
   let priorAngle = d.yaw,
     boarding = -1,
     progress = 0;
@@ -112,7 +118,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         if (
           Math.abs(y - d.y) > 0.42 ||
           !free(x, y, z, 0.135) ||
-          z > 13.8 ||
+          z > 24.8 ||
           z < -4.8 ||
           x < -5.8 ||
           x > 9.8
@@ -130,28 +136,31 @@ export function game(scene: T.Scene, camera: T.Camera) {
     ground = true;
   }
   function step(dt: number) {
-    if (ground) recover();
+    const climbing = extras.climb.active();
+    if (ground && !climbing) recover();
     if (!Number.isFinite(d.yaw + stick.pitch)) {
       d.yaw = 0;
       stick.pitch = 0.3;
       moveX = moveZ = spin = angle = 0;
     }
+    if (keys.delete("CancelJump")) hold = false;
+    const steering = +keys.has("ArrowLeft") - +keys.has("ArrowRight");
+    if (!d.sleep && !hidden()) d.yaw += steering * dt * 2.64;
     const sin = Math.sin(d.yaw),
       cos = Math.cos(d.yaw);
-    const a =
-        +(keys.has("KeyD") || keys.has("ArrowRight")) -
-        +(keys.has("KeyA") || keys.has("ArrowLeft")) +
-        stick.x,
-      b =
-        +(keys.has("KeyW") || keys.has("ArrowUp")) -
-        +(keys.has("KeyS") || keys.has("ArrowDown")) -
-        stick.z;
-    const locked = (net.active && blind()) || !!hidden();
+    const horizontal = +keys.has("KeyD") - +keys.has("KeyA");
+    const forward =
+      +(keys.has("KeyW") || keys.has("ArrowUp")) -
+      +(keys.has("KeyS") || keys.has("ArrowDown"));
+    const keyboard = horizontal !== 0 || forward !== 0;
+    const a = keyboard ? horizontal : stick.x,
+      b = keyboard ? forward : -stick.z;
+    const locked = climbing || (net.active && blind()) || !!hidden();
     const mag = locked ? 0 : Math.hypot(a, b),
       run =
         (keys.has("ShiftLeft") ||
           keys.has("ShiftRight") ||
-          Math.hypot(stick.x, stick.z) > 0.91) &&
+          (!keyboard && Math.hypot(stick.x, stick.z) > 0.91)) &&
         d.stats[2] >= 15 &&
         mag > 0 &&
         !d.sleep;
@@ -164,9 +173,19 @@ export function game(scene: T.Scene, camera: T.Camera) {
       Math.cos(Math.atan2(-dx, -dz) - angle),
     );
     const turnRate =
-      speed && !flight ? T.MathUtils.clamp(delta * 11, -12, 12) : 0;
-    spin += (turnRate - spin) * 0.39;
+      !flight && !locked && !d.sleep && (speed || steering)
+        ? T.MathUtils.clamp(
+            (speed
+              ? delta
+              : Math.atan2(Math.sin(d.yaw - angle), Math.cos(d.yaw - angle))) *
+              17,
+            -16,
+            16,
+          )
+        : 0;
+    spin += (turnRate - spin) * 0.57;
     angle += spin * dt;
+    if (keys.delete("CancelHold")) hold = false;
     if (keys.delete("JumpTap") && !d.sleep && !locked) hold = true;
     const jump = keys.has("Space") && !d.sleep && !locked;
     mark.visible = false;
@@ -218,7 +237,11 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
     }
     hold = jump;
-    const acceleration = speed ? 0.168 : 0.235;
+    const acceleration = speed
+      ? dx * moveX + dz * moveZ < 0
+        ? 0.75
+        : 0.34
+      : 1;
     moveX += (dx * speed - moveX) * acceleration;
     moveZ += (dz * speed - moveZ) * acceleration;
     if (d.sleep || locked) moveX = moveZ = 0;
@@ -241,20 +264,40 @@ export function game(scene: T.Scene, camera: T.Camera) {
       d.x = x;
       d.z = z;
     }
-    walk(mx, d.z);
-    walk(d.x, mz);
-    const base = floor(d.x, d.y, d.z);
-    vy -= 14 * dt;
-    const y = d.y + vy * dt;
-    if (vy > 0 && !free(d.x, y, d.z)) vy = 0;
-    else d.y = Math.max(base, y);
-    ground = d.y <= base + 0.0001;
-    if (ground) {
-      vy = 0;
-      flight = 0;
+    if (climbing) {
+      tilt = extras.climb.step(dt);
+      vy = flight = moveX = moveZ = 0;
+      ground = !extras.climb.active();
+      angle +=
+        Math.atan2(Math.sin(Math.PI - angle), Math.cos(Math.PI - angle)) * 0.28;
+    } else {
+      tilt = 0;
+      walk(mx, d.z);
+      walk(d.x, mz);
+      const base = floor(d.x, d.y, d.z);
+      vy -= 14 * dt;
+      const y = d.y + vy * dt;
+      if (vy > 0 && !free(d.x, y, d.z)) vy = 0;
+      else d.y = Math.max(base, y);
+      ground = d.y <= base + 0.0001;
+      if (ground) {
+        vy = 0;
+        flight = 0;
+      }
     }
     const actualSpeed = Math.hypot(d.x - prev.x, d.z - prev.z) / dt;
-    footSpeed = actualSpeed;
+    if (ground && !climbing) {
+      const blocked = Math.hypot(mx - d.x, mz - d.z) / dt;
+      const hit = blocked > 0.68;
+      if (hit && !wasBlocked && d.t - impactAt > 0.38) {
+        bump = Math.min(1, blocked * 0.44);
+        impactAt = d.t;
+        tone(139, 0.09, 68, 0.018 + blocked * 0.009);
+      }
+    }
+    wasBlocked =
+      ground && !climbing && Math.hypot(mx - d.x, mz - d.z) > 0.68 * dt;
+    footSpeed = climbing ? 1.27 : actualSpeed;
     extras.step(ground, angle, free, floor);
     physics.step(actualSpeed);
     if (net.active) {
@@ -264,7 +307,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
         z: d.z,
         a: angle,
         v: Math.min(3, actualSpeed),
-        air: !ground,
+        air: !ground && !climbing,
+        climb: tilt,
         low: hold || !free(d.x, d.y, d.z, 0.12, 0.4),
         act: d.t < until ? action : "",
       });
@@ -306,7 +350,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       Math.hypot(d.x - 1.97, d.z - 3.63) < 1.16
     )
       near = "Sambut";
-    if (near === "Rawing" && !speed)
+    if (near === "Rawing" && !speed && !steering)
       angle +=
         Math.atan2(
           Math.sin(Math.atan2(d.x - other.x, d.z - other.z) - angle),
@@ -314,6 +358,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         ) * 0.11;
     near = extras.prompt() || hidingPrompt() || near;
     if (d.sleep) near = "Bangun";
+    if (climbing) near = "";
     const tease = keys.delete("KeyG");
     if (tease && near === "Rawing") {
       interact("Usil");
@@ -413,7 +458,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
       pad +
       (y === 0 &&
       z > 4 &&
-      (Math.abs(x - 1.97) < 0.93 || (x > 3.83 && x < 7.5 && z > 5.26))
+      ((Math.abs(x - 1.97) < 0.93 && z < 19) ||
+        (z < 14 && x > 3.83 && x < 7.5 && z > 5.26))
         ? 0.025
         : 0);
     if (x > 6 && x < 7.85 && z > -3 && z < 2.8 && ground)
@@ -453,11 +499,14 @@ export function game(scene: T.Scene, camera: T.Camera) {
       cat.root.rotation.y +=
         Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, jump * 4);
     }
+    bump *= Math.exp(-dt * 10);
+    cat.root.rotation.x = tilt * 1.27 + bump * 0.09;
+    cat.root.scale.z = 1 - bump * 0.09;
     cat.animate(
       t,
       Math.min(footSpeed, 2.25),
       Math.min(0.1, dt),
-      !ground || progress > 0,
+      (!ground && !extras.climb.active()) || progress > 0,
       t < until ? action : "",
       hold || !free(x, y, z, 0.12, 0.4),
       spin / 12,
@@ -465,11 +514,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
     physics.render(dt);
     daylight(t);
     const surface = (x: number, z: number) =>
-      Math.abs(x) < 1.85 && Math.abs(z - 1.35) < 1
-        ? 0.033
-        : x < 0 && z < -0.7
-          ? 0.009
-          : 0.002;
+      z > 4 && z < 19 && Math.abs(x - 1.97) < 0.91
+        ? 0.031
+        : z > 5.26 && z < 14 && x > 3.83 && x < 7.5
+          ? 0.024
+          : Math.abs(x) < 1.85 && Math.abs(z - 1.35) < 1
+            ? 0.033
+            : x < 0 && z < -0.7
+              ? 0.009
+              : 0.002;
     const base = floor(x, y, z);
     shadow.position.set(x, base ? base + pad + 0.002 : surface(x, z), z);
     shadow.rotation.z = angle;
@@ -482,6 +535,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
     sun.target.position.set(x, y, z);
     sun.target.updateMatrixWorld();
     sun.position.set(x + 4, y + 6, z + 2);
+    const overcast = T.MathUtils.smoothstep(t, 340, 365);
+    (scene.background as T.Color).copy(sky).lerp(storm, overcast);
+    sun.position.x -= overcast * 5;
     sun.intensity = 2.2 - 1.08 * T.MathUtils.smoothstep(t, 345, 365);
     sun.castShadow = profile.quality;
     const low = !free(x, y, z, 0.08, 0.65);
