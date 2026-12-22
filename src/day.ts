@@ -2,6 +2,14 @@ import { openDB } from "idb";
 import { create } from "zustand";
 export const fresh = (day = 1) => ({
   day,
+  free: false,
+  morning: false,
+  meowAt: -10,
+  minute: 0,
+  snuggle: 0,
+  phase: 0,
+  cuddled: false,
+  approach: [0, 0, 0, 0],
   t: 0,
   stats: [65, 60, 75, 70],
   x: -1.6,
@@ -52,6 +60,12 @@ export function exitOnline() {
 }
 export const profile = {
   schema: 1,
+  xp: 0,
+  closet: [] as string[],
+  wear: "",
+  badges: [] as string[],
+  lastGift: "",
+  bond: [50, 50, 75],
   coins: 0,
   paid: 0,
   owned: false,
@@ -63,6 +77,27 @@ export const profile = {
   steady: false,
   sens: 1,
 };
+export function badge(name: string) {
+  if (!profile.badges.includes(name)) {
+    profile.badges.push(name);
+    profile.xp += 25;
+    save();
+  }
+}
+export function relationship(i: number, n: number) {
+  profile.bond[i] = Math.max(0, Math.min(100, profile.bond[i] + n));
+  if (profile.bond[0] >= 90) badge("Kesayangan Melati");
+}
+import { dawn } from "./morning";
+export function roam() {
+  audio();
+  solo ??= d;
+  d = fresh();
+  d.free = true;
+  dawn();
+  mode("play");
+  notify("Jelajahi rumah sesukamu. Melati masih tidur.");
+}
 export const ui = create(() => ({
   mode: "menu",
   loaded: false,
@@ -143,20 +178,32 @@ export function mode(mode: string) {
   if (mode !== "menu" || d.t > 0) save();
 }
 export function start(reset = false) {
-  if (reset) d = fresh(d.day + Number(d.t >= 480));
+  if (reset) {
+    d = fresh(d.day + Number(d.t >= 480));
+    if (d.day !== 10) dawn();
+  }
   audio();
   mode("play");
   notify(
-    d.t
-      ? "Selamat datang kembali, Lopi!"
-      : "Sebelum pergi, Melati meninggalkan surat di karpet pink…",
+    d.morning
+      ? "Jam lima pagi. Naik ke kasur dan temani Melati tidur."
+      : d.t
+        ? "Selamat datang kembali, Lopi!"
+        : "Sebelum pergi, Melati meninggalkan surat di karpet pink…",
   );
 }
 export function sofa() {
+  if (d.morning) {
+    d.snuggle = 0;
+    d.sleep = 0;
+    dawn();
+    return;
+  }
   Object.assign(d, { x: -1.6, z: 2.66, y: 0.45, yaw: 0, sleep: 0, hidden: 0 });
   stick.pitch = 0.32;
 }
 export function earn(amount: number) {
+  profile.xp += amount;
   profile.coins += amount;
   save();
   tone(980, 0.24, 1520);
@@ -184,6 +231,11 @@ export function advance(
   robotX: number,
   robotZ: number,
 ) {
+  if (d.free) {
+    d.t += dt;
+    if (d.sleep && d.sleep <= d.t) d.sleep = 0;
+    return;
+  }
   const old = d.t;
   d.t = Math.min(480, d.t + dt);
   for (const [t, msg] of events)
@@ -242,6 +294,7 @@ export function advance(
   if (d.t === 480) {
     if (profile.paid < d.day) {
       d.reward = bonus();
+      profile.xp += d.reward;
       profile.coins += d.reward;
       profile.paid = d.day;
     }
@@ -256,6 +309,14 @@ export function gain(i: number, v: number) {
 }
 export function interact(id: string) {
   tone();
+  if (id === "Sambut") {
+    relationship(0, 8);
+    relationship(1, 4);
+  }
+  if (id === "Main bareng") {
+    badge("Sahabat sejati");
+    relationship(0, 2);
+  }
   switch (id) {
     case "Sambut":
       if (!d.greeted && d.t >= 465) {
@@ -322,6 +383,9 @@ export function interact(id: string) {
         d.fallen.push(id);
         const n = id === "pulpen" ? 5 : id === "tisu" ? 15 : 25;
         d.pranks += n;
+        relationship(2, -5);
+        relationship(1, -2);
+        if (d.pranks >= 30) badge("Raja kenakalan");
         notify("Kenakalan +" + n + (d.pranks >= 30 ? " • Si Usil!" : ""));
       }
   }

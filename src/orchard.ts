@@ -16,12 +16,17 @@ export const fruit = [
   [-1.23, 0.22, 16.39],
 ];
 export function treeClimb() {
+  let roof = false;
   let elapsed = 0,
     dir = 0,
     from = new T.Vector3(),
     yaw = 0;
   function prompt() {
     if (dir) return "";
+    if (d.y === 0 && Math.hypot(d.x - 7.39, d.z - 4.88) < 0.68)
+      return "Naik atap";
+    if (d.y === 6.28 && Math.hypot(d.x - 6.52, d.z - 4.98) < 0.65)
+      return "Turun atap";
     if (d.y === 0 && Math.hypot(d.x - 1.97, d.z - 19.55) < 0.87 && d.z < 20)
       return "Panjat pohon";
     if (d.y === 3.15 && Math.hypot(d.x - 1.22, d.z - 19.68) < 0.56)
@@ -30,6 +35,7 @@ export function treeClimb() {
   }
   function begin(id: string) {
     if (!id || id !== prompt()) return false;
+    roof = id.endsWith("atap");
     dir = d.y === 0 ? 1 : -1;
     elapsed = 0;
     from.set(d.x, d.y, d.z);
@@ -39,6 +45,27 @@ export function treeClimb() {
   }
   function step(dt: number) {
     if (!dir) return 0;
+    if (roof) {
+      if (d.x < 5 || d.z > 6 || d.z < 4) {
+        dir = 0;
+        return 0;
+      }
+      elapsed += dt;
+      const u = Math.min(1, elapsed / 5),
+        s = dir === 1 ? u : 1 - u;
+      const align = T.MathUtils.smootherstep(u, 0, 0.09),
+        land = T.MathUtils.smootherstep(s, 0.915, 1),
+        rise = T.MathUtils.smootherstep(s, 0.03, 0.92);
+      const tilt =
+        T.MathUtils.smoothstep(s, 0, 0.1) *
+        (1 - T.MathUtils.smoothstep(s, 0.88, 0.96));
+      d.x = T.MathUtils.lerp(from.x, 7.39 - 0.87 * land, align);
+      d.z = T.MathUtils.lerp(from.z, 4.98 - 0.36 * tilt, align);
+      d.y = 6.28 * rise + 0.29 * Math.sin(land * Math.PI);
+      d.yaw = yaw + Math.atan2(-Math.sin(yaw), Math.cos(yaw)) * align;
+      if (u === 1) dir = 0;
+      return tilt;
+    }
     if (Math.abs(d.x - 1.97) > 1.65 || Math.abs(d.z - 19.65) > 1.3) {
       dir = 0;
       return 0;
@@ -65,7 +92,7 @@ export function treeClimb() {
     if (u === 1) dir = 0;
     return tilt;
   }
-  return { prompt, begin, step, active: () => dir !== 0 };
+  return { prompt, begin, step, active: () => dir !== 0, roof: () => roof };
 }
 type Wall = {
   x: number;
@@ -111,11 +138,84 @@ export function orchard(g: T.Group, walls: Wall[]) {
     Math.PI;
   for (let j = 0; j < 8; j++)
     box(g, "#d4bda2", 1.97, 0.008, 13.45 + j * 0.72, 1.42, 0.029, 0.68, 0.014);
-  for (const x of [-6, 10]) solid(cream, x, 19.5, 0.14, 11.14, 0, 2);
+  solid(cream, 10, 19.5, 0.14, 11.14, 0, 2);
+  solid(cream, -6, 15.13, 0.14, 2.28, 0, 2);
+  solid(cream, -6, 21.67, 0.14, 6.67, 0, 2);
+  box(g, "#c8b9a7", -9, -0.06, 19.5, 6, 0.12, 11);
+  solid(cream, -12, 19.5, 0.14, 11.1, 0, 2);
+  for (const z of [14, 25]) solid(cream, -9, z, 6, 0.16, 0, 2);
+  solid(bark, -10.96, 16, 0.94, 3.4, 0, 0.77);
+  for (let j = 0; j < 8; j++)
+    egg(
+      g,
+      j % 2 ? "#86b3b8" : "#b8d0de",
+      -10.96,
+      0.81,
+      14.7 + 0.36 * j,
+      0.24,
+      0.062,
+      0.097,
+    );
+  for (let j = 0; j < 10; j++)
+    box(
+      g,
+      j % 2 ? red : cream,
+      -10.9,
+      2.28,
+      14.45 + j * 0.37,
+      2.2,
+      0.1,
+      0.37,
+    ).rotation.z = -0.137;
+  label(g, "IKAN SEGAR", -9.81, 2.04, 16, 1.24, green, cream).rotation.y =
+    Math.PI / 2;
+  for (const z of [14.52, 17.76]) solid(dark, -11.51, z, 0.12, 0.12, 0, 2.38);
+  for (let j = 0; j < 6; j++)
+    solid(
+      oak,
+      -11 + (j % 2) * 0.83,
+      21.1 + Math.floor(j / 2) * 0.92,
+      0.78,
+      0.87,
+      0,
+      0.49 + (j % 2) * 0.47,
+    );
+  solid(cream, -10.45, 22, 0.14, 4.7, 2.37, 2.54);
+  box(g, red, -10.43, 2.53, 22, 3.28, 0.17, 4.81);
+  for (const z of [19.71, 24.31])
+    for (const x of [-11.77, -8.96]) solid(bark, x, z, 0.14, 0.14, 0, 2.53);
+  // Raised pond and circling koi
+  solid("#599fa6", -3.48, 18.1, 2.79, 2.04, 0, 0.23);
+  for (const x of [-4.89, -2.07]) solid(dark, x, 18.1, 0.092, 2.19, 0, 0.34);
+  for (const z of [17.04, 19.16]) solid(dark, -3.48, z, 2.84, 0.091, 0, 0.34);
+  const koi = Array.from({ length: 5 }, (_, i) => {
+    const f = put(g, new T.Group());
+    f.userData.dynamic = true;
+    egg(f, cream, 0, 0, 0, 0.072, 0.029, 0.186);
+    egg(f, i % 2 ? red : "#f59b31", 0, 0.009, -0.055, 0.071, 0.026, 0.061);
+    egg(f, cream, 0, 0, 0.191, 0.089, 0.015, 0.059);
+    return f;
+  });
+  // Rooftop catwalk, ladder and railings
+  solid(oak, 1.43, 5.04, 10.97, 1.13, 6.14, 6.28);
+  for (const z of [4.51, 5.56])
+    solid(dark, 1.43, z, 10.94, 0.058, 6.28, 7.4).visible = false;
+  for (const z of [4.51, 5.56])
+    box(g, dark, 1.43, 6.65, z, 10.94, 0.062, 0.058);
+  for (let i = 0; i < 22; i++)
+    box(g, cream, -3.89 + i * 0.5, 6.46, 5.56, 0.033, 0.38, 0.033);
+  for (const x of [-4.03, 6.88])
+    solid(dark, x, 5, 0.066, 1.06, 6.28, 7.4).visible = false;
+  for (const x of [7.12, 7.66]) solid(green, x, 4.49, 0.06, 0.06, 0, 6.27);
+  for (let j = 0; j < 24; j++)
+    box(g, oak, 7.39, 0.24 + 0.254 * j, 4.57, 0.57, 0.056, 0.097);
+  label(g, "ATAP", 7.39, 1.51, 4.64, 0.53, green, cream);
+
   solid(cream, 2, 25, 16, 0.15, 0, 2);
   for (const x of [-5.89, 9.89]) box(g, dark, x, 2, 19.5, 0.26, 0.12, 11.14);
   box(g, dark, 2, 2, 25, 16, 0.12, 0.31);
   for (let i = 0; i < 20; i++) {
+    if (i === 2 || i === 3) continue;
     const x = i < 10 ? -5.48 : 9.48,
       z = 14.52 + (i % 10) * 1.07;
     egg(g, i % 2 ? "#579150" : "#85a849", x, 0.62, z, 0.69, 0.93, 0.84);
@@ -375,6 +475,15 @@ export function orchard(g: T.Group, walls: Wall[]) {
   box(g, "#7f3830", 2, 8.035, -0.49, 13.11, 0.21, 0.29, 0.099);
   for (const x of [-3.79, 7.79]) cyl(g, dark, x, 3.14, 4.33, 0.068, 6.2);
   return (t: number, dt: number, open: boolean) => {
+    koi.forEach((f, i) => {
+      const a = t * (0.53 + i * 0.103) + i * 1.68;
+      f.position.set(
+        -3.48 + Math.cos(a) * (1 - i * 0.115),
+        0.243,
+        18.1 + 0.73 * Math.sin(a),
+      );
+      f.rotation.y = -a + Math.PI + 0.14 * Math.sin(6 * t + i);
+    });
     swing = T.MathUtils.clamp(swing + (open ? 1 : -1) * dt * 3.25, 0, 1);
     door.rotation.y = T.MathUtils.smootherstep(swing, 0, 1) * 1.69;
     const lift = +(Math.hypot(d.x - 0.68, d.z - 20.61) < 1.77 && d.y > 1.71);

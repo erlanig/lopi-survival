@@ -11,7 +11,8 @@ import {
   duration,
 } from "./activities";
 import { atRoost, fruit } from "./orchard";
-import { earn } from "./day";
+import { adventure, catalog, playAdventure } from "./adventures";
+import { earn, badge, profile } from "./day";
 import { relay } from "./relay";
 import { create } from "zustand";
 import type { Peer, DataConnection } from "peerjs";
@@ -30,6 +31,7 @@ export const games = [
   "Lampu merah",
   "Kurir kardus",
   "Raja halaman",
+  ...catalog.map((x) => x[0]),
 ];
 export const rules = [
   "Sentuh teman untuk mencetak poin dan bertukar peran. Raih 5 poin atau unggul saat waktu habis.",
@@ -44,6 +46,7 @@ export const rules = [
   "Pungut koin saat hijau. Saat merah, berhenti! Bergerak mengurangi satu poin tiap detik setelah aba-aba.",
   "Ambil kardusmu dengan Q atau tombol Bawa kardus. Bawa melewati lima pos di taman. Yang pertama tiba menang.",
   "Iwing memegang mahkota pertama. Sentuh pemegang untuk merebutnya. Setiap detik memegang mahkota bernilai satu poin. Kebal dua detik setelah direbut.",
+  ...catalog.map((x) => x[2]),
 ];
 export const boxes = [
   [2.94, 1.05],
@@ -160,6 +163,7 @@ const pose = () => ({
   a: 0,
   v: 0,
   air: false,
+  disguise: 0,
   climb: 0,
   low: false,
   act: "",
@@ -187,6 +191,7 @@ export function visualPose() {
 function round() {
   return {
     time: 0,
+    extra: adventure(),
     doors: 0,
     points: [0, 0],
     found: [] as number[],
@@ -267,11 +272,22 @@ export function ready() {
   patch({ ready: true, status: "Menunggu pembuat room memulai…" });
   send("ready");
 }
+let campaignDay = 1;
+export function switchGame(id: number) {
+  if (!net.active || !Number.isInteger(id) || id < 0 || id >= games.length)
+    return;
+  if (net.host) send("switch", id);
+  net.active = false;
+  net.hit = null;
+  patch({ game: id, ready: true });
+  begin();
+}
 export function begin() {
   const s = room.getState();
   if (!s.linked || !s.ready || net.active) return;
   searched = false;
   poses.length = 0;
+  if (room.getState().page !== "playing") campaignDay = d.day;
   if (s.host) send("begin");
   Object.assign(net, {
     active: true,
@@ -295,7 +311,17 @@ export function begin() {
   });
   patch({ page: "playing", serial: s.serial + 1 });
   enterOnline(s.iwing);
-  if (s.game === 1) net.match.until = 15;
+  net.match.extra.episode = Math.min(10, Math.max(1, campaignDay));
+  if (s.game === 1 || s.game === 15) net.match.until = 15;
+  if (s.game === 19) {
+    d.x = s.host ? -2.91 : -2.15;
+    d.z = -1.96;
+    d.y = 3.62;
+  }
+  if (s.game === 20 || s.game === 21) {
+    d.x = s.host ? -0.31 : 2.48;
+    d.z = 8.5;
+  }
   if ([6, 7, 11].includes(s.game)) {
     if (s.game === 11) net.match.seeker = +!s.iwing;
     d.x = s.iwing ? 2.5 : -1.1;
@@ -365,7 +391,11 @@ export function action(id: string) {
 }
 export function blind() {
   const m = net.match;
-  return net.game === 1 && m.seeker === net.slot && m.time < m.until;
+  return (
+    (net.game === 1 || net.game === 15) &&
+    m.seeker === net.slot &&
+    m.time < m.until
+  );
 }
 export function remaining() {
   return Math.max(
@@ -404,6 +434,10 @@ function incoming(type: string, v: any) {
     }
     if (s.host && type === "ready") patch({ ready: true });
     if (!s.host && type === "begin") begin();
+    return;
+  }
+  if (type === "switch" && !net.host) {
+    switchGame(v);
     return;
   }
   if (type === "loaded") {
@@ -446,17 +480,17 @@ function incoming(type: string, v: any) {
     ["gelas", "pulpen", "tisu", "Main"].includes(v)
   )
     net.hit?.(v);
-  if (type !== "frame") return;
+  if (type !== "frame" || v?.game !== net.game) return;
   const p = v?.p;
   if (
     !p ||
     ![p.x, p.y, p.z, p.a, p.v].every(Number.isFinite) ||
-    p.x < -6.15 ||
+    p.x < -12.15 ||
     p.x > 10.15 ||
     p.z < -5.2 ||
     p.z > 25.2 ||
     p.y < 0 ||
-    p.y > 6.3 ||
+    p.y > 8.6 ||
     Math.abs(p.v) > 4
   )
     return;
@@ -638,7 +672,7 @@ export function openRoom(host: boolean, code = "") {
       if (!net.active) {
         if (host) choose(s.game, s.iwing);
       } else if (net.match.done) {
-        if (host) send("frame", { p: net.local, m: net.match });
+        if (host) send("frame", { game: net.game, p: net.local, m: net.match });
       } else {
         if (net.localReady) send("loaded");
         pauseRoom(true);
@@ -683,6 +717,10 @@ function finishMatch() {
         ? 10
         : 0);
     earn(net.paid);
+    if (net.game === 15 && net.match.extra.winner === net.slot)
+      badge("Ninja malam");
+    if (net.game === 24 && net.match.extra.winner === net.slot)
+      badge("Master parkour");
   }
   mode("finish");
 }
@@ -702,7 +740,9 @@ export function tickRoom(dt: number, clear: boolean) {
         Math.abs(d.y - net.remote.y) < 0.34 &&
         clear);
     searched = false;
-    if (net.game === 0) {
+    if (net.game >= 12)
+      playAdventure(net.game, m, [net.local, net.remote], close, alertBoth);
+    else if (net.game === 0) {
       if (!close) m.apart = true;
       if (m.time >= m.until && close && m.apart) {
         m.apart = false;
@@ -827,12 +867,17 @@ export function tickRoom(dt: number, clear: boolean) {
   net.sent += dt;
   if (net.sent >= 1 / 24 || m.done) {
     net.sent %= 1 / 24;
-    send("frame", { p: net.local, m: net.host ? m : undefined });
+    send("frame", {
+      game: net.game,
+      p: net.local,
+      m: net.host ? m : undefined,
+    });
   }
   if (m.done) finishMatch();
 }
 export function winTeam() {
   const m = net.match;
+  if (net.game >= 12) return m.extra.winner === 0;
   if (net.game === 8) return m.points[0] >= pairs.length;
   return m.fallen.length === 3 && m.meow && m.actors === 3;
 }

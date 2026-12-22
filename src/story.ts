@@ -1,9 +1,20 @@
+import { episode, route } from "./episodes";
+import { badge, profile, relationship } from "./day";
 import * as T from "three";
 import { d, notify, save, tone } from "./day";
 import { nearSpot, type Spot } from "./activities";
 import { put, egg, box } from "./model";
 
 export function journal() {
+  if (d.day <= 10) {
+    const ep = episode(d.day);
+    return {
+      title: ep.title,
+      action: ep.actions[d.chapter],
+      place: route(d.day, d.chapter),
+      line: ep.lines[d.chapter],
+    };
+  }
   const second = d.day % 2 === 0;
   const places: Spot[] = [
     [-0.83, 0, 0.56, "Karpet pink"],
@@ -49,12 +60,26 @@ export function storyPrompt() {
 }
 export function collectStory() {
   d.chapter++;
+  if (d.chapter === 4) {
+    relationship(1, 7);
+    relationship(0, 5);
+    badge("Episode " + d.day);
+  }
   tone(784, 0.24, 1050);
   notify(journal().line);
   save();
 }
 export function endingLine() {
   if (d.chapter === 4) {
+    if (d.day <= 10)
+      return (
+        episode(d.day).ending +
+        (profile.bond[2] < 30
+          ? " Besok jangan pecahkan apa-apa lagi, ya."
+          : d.greeted
+            ? " Senangnya disambut kalian!"
+            : "")
+      );
     const line =
       d.day % 2 === 0
         ? "Foto kita! Dulu kamu sekecil itu, Lopi."
@@ -156,7 +181,7 @@ export function keepsakes(scene: T.Scene) {
   return (t: number) => {
     const [x, y, z] = journal().place || [1.24, 0, 2.78];
     root.position.set(x, y + 0.055, z);
-    root.visible = Math.abs(d.y - y) < 1.4;
+    root.visible = !d.morning && !d.free && Math.abs(d.y - y) < 1.4;
     const selected = [
       paper,
       d.day % 2 ? bow : flower,

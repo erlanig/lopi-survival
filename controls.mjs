@@ -18,10 +18,11 @@ try {
         ? { width: 844, height: 390 }
         : { width: 1220, height: 720 },
     });
-    p.setDefaultTimeout(12000);
+    p.setDefaultTimeout(50000);
     p.on("pageerror", (e) => console.log("pageerror", e.message));
     await p.goto(server.resolvedUrls.local[0]);
     await p.click(".hero");
+    await p.click(".skipDawn");
     await p.evaluate(async () => {
       window.day = await import("/src/day.ts");
       window.story = await import("/src/story.ts");

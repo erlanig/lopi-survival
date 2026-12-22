@@ -1053,3 +1053,92 @@ h3 {
 .homecoming div {
   max-width: 85vw;
 }
+
+.skipDawn,
+.daily {
+  height: auto;
+  width: auto;
+  padding: 7px 15px;
+  font-size: 14px;
+}
+.skipDawn {
+  position: absolute;
+  right: 3%;
+  top: calc(4% + 68px);
+}
+.cover .menu {
+  gap: clamp(12px, 2.1vh, 20px);
+}
+.cover button.roam {
+  background: #e5fff0;
+  color: #286654;
+  font-size: clamp(14px, 2.5vh, 20px);
+}
+@media (max-height: 530px) {
+  .cover .menu {
+    top: 37%;
+    gap: 12px;
+  }
+  .cover .hero {
+    font-size: 22px;
+    padding: 6px 21px;
+  }
+  .cover button.online {
+    font-size: 14px;
+    padding: 5px 14px;
+  }
+  .cover .row button {
+    width: 32px;
+    height: 32px;
+  }
+  .cover .new {
+    font-size: 13px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .cover .menu {
+    top: auto;
+    bottom: 5%;
+  }
+}
+
+.room .modes {
+  max-height: min(255px, 36dvh);
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 4px 4px 10px;
+  align-content: start;
+  scrollbar-color: #e69168 #f7e4ce;
+}
+.room .modes button {
+  flex-shrink: 0;
+}
+.room details {
+  margin: 14px 0;
+  padding: 12px;
+  background: #fae4cd;
+  border-radius: 16px;
+}
+.room summary {
+  cursor: pointer;
+  font-size: 15px;
+}
+.room select {
+  max-width: 56%;
+  padding: 8px;
+  border: 1px solid #d89374;
+  border-radius: 10px;
+  font: inherit;
+  background: #fff;
+  color: #813e32;
+}
+@media (max-height: 530px) {
+  .room .modes {
+    max-height: 42dvh;
+  }
+  .skipDawn {
+    top: 21%;
+    right: 2%;
+    font-size: 11px;
+  }
+}

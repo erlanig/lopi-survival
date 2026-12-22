@@ -1,4 +1,5 @@
 import { atRoost, treeClimb } from "./orchard";
+import { objective } from "./adventures";
 import { storyPrompt, collectStory, keepsakes } from "./story";
 import * as T from "three";
 import { d, earn, keys, notify, tone, ui, set } from "./day";
@@ -41,7 +42,7 @@ export function secondary() {
   if (d.sleep || (blind() && net.active)) return "";
   if (
     (hidden() === 9 || (!hidden() && atRoost(d))) &&
-    (!net.active || net.game === 1)
+    (!net.active || net.game === 1 || net.game === 12)
   )
     return doors() & 32 ? "Tutup kandang" : "Buka kandang";
   if (hidden()) return "";
@@ -89,7 +90,10 @@ function coinField(scene: T.Scene) {
   return (t: number) => {
     const seen = net.active ? net.match.found : d.found;
     let count = 0;
-    if (!net.active || net.game === 3 || net.game === 9)
+    if (
+      (!net.active && !d.free && !d.morning) ||
+      (net.active && (net.game === 3 || net.game === 9))
+    )
       coins.forEach(([x, y, z], i) => {
         if (seen.includes(i)) return;
         dummy.position.set(x, y + 0.24 + 0.044 * Math.sin(2.7 * t + i), z);
@@ -163,7 +167,7 @@ export function playground(scene: T.Scene) {
     const h = hidden(),
       i = carSpot(d);
     if (h === 9) return "Keluar kandang";
-    if (!h && atRoost(d) && (!net.active || net.game === 1))
+    if (!h && atRoost(d) && (!net.active || net.game === 1 || net.game === 12))
       return isHunter() ? "Periksa kandang" : "Masuk kandang";
     if (!h && climb.prompt()) return climb.prompt();
     if (h === 8) return "Keluar dari kardus";
@@ -175,16 +179,21 @@ export function playground(scene: T.Scene) {
         0.9
     )
       return "Cek kardus";
-    if (!net.active && storyPrompt()) return storyPrompt();
+    if (!net.active && !d.free && !d.morning && storyPrompt())
+      return storyPrompt();
     if (i >= 0) {
       const name =
         i === 4 ? "bagasi" : i % 2 ? "pintu belakang" : "pintu depan";
       if (isHunter()) return "Periksa " + name;
       if (!(doors() & (1 << i))) return "Buka " + name;
-      if (!net.active || net.game === 1)
+      if (!net.active || net.game === 1 || net.game === 12)
         return i === 4 ? "Masuk bagasi" : "Masuk mobil";
     }
-    if (d.crate[3] === 1 && !isHunter() && (!net.active || net.game === 1))
+    if (
+      d.crate[3] === 1 &&
+      !isHunter() &&
+      (!net.active || net.game === 1 || net.game === 12)
+    )
       return "Berlindung";
     return "";
   }
@@ -259,7 +268,7 @@ export function playground(scene: T.Scene) {
         tone();
       }
     }
-    if (!net.active) {
+    if (!net.active && !d.morning && !d.free) {
       coins.forEach((s, i) => {
         if (!d.found.includes(i) && nearSpot(d, s)) {
           d.found.push(i);
@@ -301,7 +310,8 @@ export function playground(scene: T.Scene) {
     renderCoins(t);
     keepsake?.(t);
     const target = net.active
-      ? marker(net.game, t, net.match.points, net.slot)
+      ? (objective(net.game, net.match, net.slot) ??
+        marker(net.game, t, net.match.points, net.slot))
       : null;
     beacon.visible = ring.visible = !!(net.active && target);
     if (target) {

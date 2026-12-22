@@ -38,7 +38,12 @@ import {
   start,
   sofa,
   breakfast,
+  roam,
+  exitOnline,
 } from "./day";
+import { group, leaveGroup } from "./party";
+import { dailyActivity } from "./events";
+import { sunrise } from "./morning";
 import { journal, endingLine } from "./story";
 import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
@@ -69,6 +74,7 @@ function pause() {
   }
 }
 function App() {
+  const party = group();
   const session = room();
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const alternate = secondary();
@@ -78,7 +84,7 @@ function App() {
   const refresh = () => set({ tick: performance.now() });
   const play = m === "play",
     menu = m === "menu",
-    resume = d.t > 0 && d.t < 480;
+    resume = d.morning || (d.t > 0 && d.t < 480);
   useEffect(() => {
     const resetInput = () => {
       pointer.current = null;
@@ -218,58 +224,92 @@ function App() {
       </button>
     </>
   );
-  const story = journal();
-  const tasks = (
-    <section>
-      <div className="journal">
-        <b>
-          {story.title} · {d.chapter}/4 langkah
-        </b>
-        <p>{story.line}</p>
-        <small>{story.place?.[3] || "Hadiah selesai"} · +30 koin</small>
-      </div>
-      {[
-        [
-          "Teman satu rumah",
-          !!d.friend,
-          d.friend
-            ? d.friend === "Usil"
-              ? "Rawing berhasil diusili"
-              : "Bermain bersama Rawing"
-            : "Ajak Rawing bermain atau usili dia di karpet lantai satu",
-          15,
-        ],
-        [
-          "Penyambut setia",
-          d.greeted,
-          "Mulai 16.45, dekati pintu cokelat dan pilih Sambut",
-          15,
-        ],
-        ["Sarapan dulu", breakfast(), "Makan dan minum di dapur", 15],
-        [
-          "Asisten kantor",
-          d.keys === 3,
-          "Ketik di laptop (" + d.keys + "/3)",
-          10,
-        ],
-        [
-          "Pemburu kecil",
-          d.mouse === 2,
-          "Bawa tikus dari ruang kerja ke karpet setelah 13.00",
-          20,
-        ],
-      ].map(([name, done, detail, n]) => (
-        <div className="task" key={String(name)}>
-          {done ? <Check color="#449765" /> : <Star color="#f49e35" />}
-          <div>
-            <b>{name}</b>
-            <small>{detail}</small>
-          </div>
-          <b>+{n}</b>
+  const story = d.morning
+    ? {
+        title: "Pelukan jam lima",
+        line: "Panjat kasur sebelum pukul enam. Dekati Melati lalu pilih Tidur di dada Melati. Tunggu sampai ia tersenyum.",
+        place: [0, 0, 0, "Kamar Melati"],
+      }
+    : journal();
+  const minutes = d.morning
+    ? 300 + Math.floor(d.minute)
+    : d.free
+      ? (300 + Math.floor(d.t)) % 1440
+      : 540 + Math.floor(d.t);
+  const today = new Date().toDateString();
+  const tasks =
+    d.free && !d.morning ? (
+      <section>
+        <div className="journal">
+          <b>Hari Melati · {dailyActivity(d.t)}</b>
+          <p>
+            06.30 memberi makan, 07.00 memasak, 08.00 berangkat kerja. Melati
+            pulang pukul 17.00 dan tidur pukul 22.00.
+          </p>
+          <small>Coba mengeong di dekat Melati saat ia di rumah.</small>
         </div>
-      ))}
-    </section>
-  );
+      </section>
+    ) : (
+      <section>
+        <div className="journal">
+          <b>
+            {story.title}{" "}
+            {d.morning
+              ? d.cuddled
+                ? "♥"
+                : "· 05.00"
+              : "· " + d.chapter + "/4 langkah"}
+          </b>
+          <p>{story.line}</p>
+          <small>
+            {story.place?.[3] || "Selesai"}{" "}
+            {!d.free && (d.morning ? "· +20 koin" : "· +30 koin")}
+          </small>
+        </div>
+        {!d.free &&
+          !d.morning &&
+          [
+            [
+              "Teman satu rumah",
+              !!d.friend,
+              d.friend
+                ? d.friend === "Usil"
+                  ? "Rawing berhasil diusili"
+                  : "Bermain bersama Rawing"
+                : "Ajak Rawing bermain atau usili dia di karpet lantai satu",
+              15,
+            ],
+            [
+              "Penyambut setia",
+              d.greeted,
+              "Mulai 16.45, dekati pintu cokelat dan pilih Sambut",
+              15,
+            ],
+            ["Sarapan dulu", breakfast(), "Makan dan minum di dapur", 15],
+            [
+              "Asisten kantor",
+              d.keys === 3,
+              "Ketik di laptop (" + d.keys + "/3)",
+              10,
+            ],
+            [
+              "Pemburu kecil",
+              d.mouse === 2,
+              "Bawa tikus dari ruang kerja ke karpet setelah 13.00",
+              20,
+            ],
+          ].map(([name, done, detail, n]) => (
+            <div className="task" key={String(name)}>
+              {done ? <Check color="#449765" /> : <Star color="#f49e35" />}
+              <div>
+                <b>{name}</b>
+                <small>{detail}</small>
+              </div>
+              <b>+{n}</b>
+            </div>
+          ))}
+      </section>
+    );
   return (
     <main>
       {!menu && (
@@ -305,6 +345,7 @@ function App() {
           }}
         >
           <Canvas
+            key={session.serial + "-" + d.day}
             shadows="percentage"
             camera={{ fov: 54, near: 0.025, far: 32 }}
             dpr={p.quality ? [1, 1.5] : 0.8}
@@ -357,6 +398,10 @@ function App() {
             <button className="online" disabled={!loaded} onClick={lobby}>
               <Cat /> Main online
             </button>
+            <button className="online roam" disabled={!loaded} onClick={roam}>
+              <House />
+              Free Roam
+            </button>
             <div className="row">{tools}</div>
             {resume && (
               <button className="new" onClick={() => show("Hari baru")}>
@@ -389,8 +434,8 @@ function App() {
               </div>
               <div className="top">
                 <b className="time">
-                  <Clock /> {String(9 + Math.floor(d.t / 60)).padStart(2, "0")}.
-                  {String(Math.floor(d.t % 60)).padStart(2, "0")}
+                  <Clock /> {String(Math.floor(minutes / 60)).padStart(2, "0")}.
+                  {String(minutes % 60).padStart(2, "0")}
                 </b>
                 <button
                   aria-label="Misi"
@@ -407,11 +452,18 @@ function App() {
               </div>
             </>
           )}
+          {d.morning && !d.snuggle && (
+            <button className="skipDawn" onClick={sunrise}>
+              Lewati pagi
+            </button>
+          )}
           {(notice || d.sleep > 0 || Math.min(...d.stats) < 15) && (
             <div className="notice">
               {notice ||
                 (d.sleep
-                  ? "Zzz… " + Math.ceil(d.sleep - d.t)
+                  ? d.morning
+                    ? "Pelukan jam lima ♥"
+                    : "Zzz… " + Math.ceil(d.sleep - d.t)
                   : "⚠ " +
                     ["Lopi lapar", "Lopi haus", "Lopi lelah", "Ayo bermain"][
                       d.stats.indexOf(Math.min(...d.stats))
@@ -429,13 +481,24 @@ function App() {
             >
               <BookOpen size={17} />
               <span>
-                {story.title} · {d.chapter}/4
-                <small>{story.place?.[3] || "Hadiah siap"}</small>
+                {d.morning
+                  ? story.title
+                  : d.free
+                    ? "Free Roam"
+                    : story.title + " · " + d.chapter + "/4"}
+                <small>
+                  {d.free && !d.morning
+                    ? dailyActivity(d.t)
+                    : story.place?.[3] || "Selesai"}
+                </small>
               </span>
             </button>
           )}
           <div className="where">
-            <Coins size={16} /> {p.coins} · {zoneName(d.x, d.y, d.z)}
+            <Coins size={16} />{" "}
+            {party.slot >= 0
+              ? party.code + " · " + party.count + "/4"
+              : p.coins + " · " + zoneName(d.x, d.y, d.z)}
           </div>
           {alternate && (
             <button className="alternate" onPointerDown={() => press("KeyQ")}>
@@ -576,7 +639,7 @@ function App() {
                 </p>
                 {[
                   "Gerak|WASD / joystick",
-                  "Panjat pohon di kebun|E / Panjat pohon",
+                  "Panjat di kebun atau sisi kanan rumah|E / Panjat pohon / Naik atap",
                   "Belok|← → / geser layar",
                   "Kamera|Geser layar",
                   "Lari|Shift / tepi joystick",
@@ -600,7 +663,57 @@ function App() {
             )}
             {panel === "Pakaian" && (
               <>
-                <Shirt size={86} fill="#ff8eaf" />
+                <h3>
+                  Level {1 + Math.floor(p.xp / 100)} · {p.xp % 100}/100 XP
+                </h3>
+                <button
+                  className="daily"
+                  disabled={p.lastGift === today}
+                  onClick={() => {
+                    p.lastGift = today;
+                    p.coins += 25;
+                    save();
+                    refresh();
+                  }}
+                >
+                  {p.lastGift === today
+                    ? "Hadiah hari ini sudah diambil"
+                    : "Ambil 25 koin harian"}
+                </button>
+                {["Sayang", "Kepercayaan", "Kesabaran"].map((s, i) => (
+                  <label key={s}>
+                    {s}
+                    <progress max={100} value={p.bond[i]} />
+                    {p.bond[i]}
+                  </label>
+                ))}
+                <p>{p.badges.join(" • ") || "Belum ada lencana"}</p>
+                {["Baret madu", "Tas mint", "Pita merah"].map((name, i) => (
+                  <label key={name}>
+                    {name}
+                    <button
+                      className="daily"
+                      disabled={
+                        !p.closet.includes(name) && p.coins < 25 + i * 5
+                      }
+                      onClick={() => {
+                        if (!p.closet.includes(name)) {
+                          p.coins -= 25 + i * 5;
+                          p.closet.push(name);
+                        }
+                        p.wear = p.wear === name ? "" : name;
+                        save();
+                        refresh();
+                      }}
+                    >
+                      {p.wear === name
+                        ? "Lepas"
+                        : p.closet.includes(name)
+                          ? "Pakai"
+                          : 25 + i * 5 + " koin"}
+                    </button>
+                  </label>
+                ))}
                 <p>Baju pink • {p.coins} koin tersedia</p>
                 <button
                   className="primary"
@@ -666,7 +779,9 @@ function App() {
                   className="link"
                   onClick={() => {
                     set({ ready: false });
-                    mode("menu");
+                    if (party.slot >= 0) leaveGroup();
+                    else if (d.free) exitOnline();
+                    else mode("menu");
                   }}
                 >
                   <House /> Menu utama

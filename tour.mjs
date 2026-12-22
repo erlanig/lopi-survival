@@ -17,6 +17,7 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0]);
   await page.click(".hero");
+  await page.click(".skipDawn");
   await page.waitForSelector("canvas");
   await page.waitForFunction(
     async () => (await import("/src/day.ts")).d.t > 0.1,

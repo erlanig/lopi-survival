@@ -1,3 +1,6 @@
+import { groupCats, group } from "./party";
+import { eventModels, roaming } from "./events";
+import { tickMorning, morningPrompt, snuggle, morningCamera } from "./morning";
 import { playground } from "./playground";
 import { roostMotion } from "./orchard";
 import { handles, hidden, conceal, doors } from "./online";
@@ -31,6 +34,8 @@ import {
   sofa,
 } from "./day";
 export function game(scene: T.Scene, camera: T.Camera) {
+  const moonlight = new T.Color("#7997ff"),
+    midnight = new T.Color("#19315e");
   const sky = new T.Color("#addcf5"),
     storm = new T.Color("#8397b2");
   scene.background = sky.clone();
@@ -39,13 +44,23 @@ export function game(scene: T.Scene, camera: T.Camera) {
     daylight = finish(scene),
     updateEstate = estate(scene, world.walls),
     followCamera = follow(scene, camera),
-    cat = kitten(scene, net.active && net.iwing),
+    cat = kitten(
+      scene,
+      net.active
+        ? net.iwing
+        : group.getState().slot >= 0
+          ? group.getState().slot % 2 === 1
+          : !d.free && d.day === 10,
+    ),
     friends = family(scene, world.ball),
     physics = dynamics(world),
     extras = playground(scene);
   conceal(0);
   loadedScene();
   const climbFocus = new T.Vector3();
+  const groupUpdate = groupCats(scene);
+  const events = eventModels(scene);
+  let pushed = 0;
   const nest = roostMotion();
   let nesting = 0;
   const prev = new T.Vector3(d.x, d.y, d.z),
@@ -124,7 +139,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
           !free(x, y, z, 0.135) ||
           z > 24.8 ||
           z < -4.8 ||
-          x < -5.8 ||
+          x < -11.8 ||
           x > 9.8
         )
           continue;
@@ -140,7 +155,45 @@ export function game(scene: T.Scene, camera: T.Camera) {
     ground = true;
   }
   function step(dt: number) {
+    if (d.morning) {
+      tickMorning(dt);
+      if (!d.morning) {
+        prev.set(d.x, d.y, d.z);
+        angle = priorAngle = d.yaw;
+        hold = false;
+        ground = true;
+        moveX = moveZ = vy = flight = 0;
+        return;
+      }
+      if (d.snuggle) {
+        const prompt = morningPrompt();
+        if (ui.getState().prompt !== prompt) set({ prompt });
+        if (keys.delete("KeyE") && prompt) snuggle();
+        angle = d.yaw;
+        ground = true;
+        footSpeed = 0;
+        moveX = moveZ = vy = flight = 0;
+        hold = false;
+        return;
+      }
+    }
     const climbing = extras.climb.active();
+    if (net.active && net.game === 19) {
+      const e = net.match.extra;
+      if (d.y < 3.45 && ground) {
+        Object.assign(d, { x: net.host ? -2.91 : -2.15, y: 3.62, z: -1.96 });
+        moveX = moveZ = 0;
+      }
+      if (e.push[net.slot] > pushed) {
+        pushed = e.push[net.slot];
+        const a = e.direction[net.slot];
+        vx = 4.91 * Math.sin(a);
+        vz = 4.91 * Math.cos(a);
+        flight = 0.37;
+        ground = false;
+        vy = 2.4;
+      }
+    }
     if (ground && !climbing) recover();
     if (!Number.isFinite(d.yaw + stick.pitch)) {
       d.yaw = 0;
@@ -258,6 +311,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const friend = friends.position();
     const pass = (x: number, z: number) =>
       net.active ||
+      groupUpdate != null ||
       d.y > 0.3 ||
       d.t - d.reactionAt < 6 ||
       Math.hypot(x - friend.x, z - friend.z) >=
@@ -277,7 +331,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
       vy = flight = moveX = moveZ = 0;
       ground = !extras.climb.active();
       angle +=
-        Math.atan2(Math.sin(Math.PI - angle), Math.cos(Math.PI - angle)) * 0.28;
+        Math.atan2(
+          Math.sin((extras.climb.roof() ? 0 : Math.PI) - angle),
+          Math.cos((extras.climb.roof() ? 0 : Math.PI) - angle),
+        ) * 0.28;
     } else {
       tilt = 0;
       walk(mx, d.z);
@@ -346,6 +403,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const other = friends.position();
     if (
       !net.active &&
+      !groupUpdate &&
       d.y < 0.15 &&
       d.t - d.reactionAt >= 6 &&
       Math.hypot(other.x - d.x, other.z - d.z) < 0.83
@@ -353,6 +411,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
       near = "Rawing";
     if (
       d.y < 0.4 &&
+      !net.active &&
+      !d.free &&
       d.t >= 465 &&
       !d.greeted &&
       Math.hypot(d.x - 1.97, d.z - 3.63) < 1.16
@@ -365,7 +425,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
           Math.cos(Math.atan2(d.x - other.x, d.z - other.z) - angle),
         ) * 0.11;
     near = extras.prompt() || hidingPrompt() || near;
+    if (net.active && net.game === 15 && !net.host) near = "Ganti wujud";
+    if (net.active && net.game === 19) near = "Pukul bantal";
     if (d.sleep) near = "Bangun";
+    if (d.morning) near = morningPrompt();
     if (climbing || (nesting > 0 && nesting < 1)) near = "";
     const tease = keys.delete("KeyG");
     if (tease && near === "Rawing") {
@@ -374,15 +437,24 @@ export function game(scene: T.Scene, camera: T.Camera) {
       until = d.t + 0.5;
     }
     if (keys.delete("KeyE") && near) {
-      if (near === "Bangun") d.sleep = 0;
+      if (d.morning) snuggle();
+      else if (near === "Bangun") d.sleep = 0;
       else {
-        if (!extras.use(near) && !hideAction(near) && !physics.push(near))
+        if (near === "Ganti wujud") {
+          net.local.disguise = (net.local.disguise + 1) % 3;
+        } else if (
+          near !== "Pukul bantal" &&
+          !extras.use(near) &&
+          !hideAction(near) &&
+          !physics.push(near)
+        )
           interact(near === "Rawing" ? "Main bareng" : near);
         action = near;
         until = d.t + 0.64;
       }
     }
     if (keys.delete("KeyF")) {
+      d.meowAt = d.t;
       tone(425, 0.53, 810);
       tone(650, 0.7, 365, 0.034);
       if (net.active) onlineAction("Meong");
@@ -406,6 +478,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       );
       return;
     }
+    if (d.morning) return;
     if (d.t >= 120 && d.t - d.hit > 1.8) robotClock += dt;
     world.robot.position.set(
       Math.sin(robotClock * 0.72) * 2.6,
@@ -447,7 +520,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     const { x, y, z, yaw, t } = d;
     world.update();
-    updateEstate(t, dt, !!(doors() & 32) || (nesting > 0.01 && nesting < 0.88));
+    updateEstate(
+      t,
+      dt,
+      roaming(),
+      !!(doors() & 32) || (nesting > 0.01 && nesting < 0.88),
+    );
     extras.render(t, angle);
     const pad =
       y === 0 && Math.abs(x) < 1.83 && Math.abs(z - 1.35) < 1
@@ -518,17 +596,26 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     cat.root.scale.z = 1 - bump * 0.09;
     cat.animate(
-      t,
+      d.morning ? d.minute : t,
       nesting > 0 && nesting < 1 ? 1 : Math.min(footSpeed, 2.25),
       Math.min(0.1, dt),
-      (!ground && !extras.climb.active()) || progress > 0,
-      !nesting && !tilt && t < until ? action : "",
+      (!ground && !extras.climb.active()) ||
+        progress > 0 ||
+        (d.snuggle === 1 && d.phase < 0.73),
+      !d.morning && !nesting && !tilt && t < until ? action : "",
       nesting === 1 || (!tilt && (hold || !free(x, y, z, 0.12, 0.4))),
       spin / 12,
       tilt,
     );
+    if (d.snuggle) shadow.visible = false;
     physics.render(dt);
-    daylight(t);
+    const hour = ((300 + t) % 1440) / 60;
+    const night = roaming()
+      ? 1 -
+        T.MathUtils.smoothstep(hour, 5, 7) +
+        T.MathUtils.smoothstep(hour, 17, 19)
+      : 0;
+    daylight(d.morning ? 420 : roaming() ? 60 + 360 * night : t);
     const surface = (x: number, z: number) =>
       z > 4 && z < 19 && Math.abs(x - 1.97) < 0.91
         ? 0.031
@@ -558,10 +645,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
     sun.target.position.set(x, y, z);
     sun.target.updateMatrixWorld();
     sun.position.set(x + 4, y + 6, z + 2);
-    const overcast = T.MathUtils.smoothstep(t, 340, 365);
+    const overcast = roaming()
+      ? T.MathUtils.smoothstep(t % 720, 455, 480) *
+        (1 - T.MathUtils.smoothstep(t % 720, 695, 720))
+      : T.MathUtils.smoothstep(t, 340, 365);
     (scene.background as T.Color).copy(sky).lerp(storm, overcast);
     sun.position.x -= overcast * 5;
-    sun.intensity = 2.2 - 1.08 * T.MathUtils.smoothstep(t, 345, 365);
+    sun.intensity = 2.2 - 1.08 * overcast;
     sun.castShadow = profile.quality;
     const low = !free(x, y, z, 0.08, 0.65);
     followCamera(
@@ -569,14 +659,23 @@ export function game(scene: T.Scene, camera: T.Camera) {
       low,
       angle,
       net.active ? new T.Vector3(50, 50, 50) : friends.position(),
-      tilt ? climbFocus.copy(current).setZ(current.z - 0.21 * tilt) : current,
+      tilt
+        ? climbFocus
+            .copy(current)
+            .setZ(current.z + (extras.climb.roof() ? 0.21 : -0.21) * tilt)
+        : current,
     );
     if (tilt > 0 || nesting > 0) {
       carView.copy(camera.position);
       viewRotation.copy(camera.quaternion);
       if (tilt) {
-        camera.position.set(3.04, current.y + 0.24, 18.96);
-        camera.lookAt(1.97, current.y + 0.05, 19.97);
+        if (extras.climb.roof()) {
+          camera.position.set(6.47, current.y + 0.21, 5.86);
+          camera.lookAt(7.39, current.y + 0.06, 4.79);
+        } else {
+          camera.position.set(3.04, current.y + 0.24, 18.96);
+          camera.lookAt(1.97, current.y + 0.05, 19.97);
+        }
       } else {
         camera.position.set(0.7, 3.54, 19.39);
         camera.lookAt(0.68, 3.465, 20.83);
@@ -585,7 +684,25 @@ export function game(scene: T.Scene, camera: T.Camera) {
       camera.position.lerp(carView, 1 - weight);
       camera.quaternion.slerp(viewRotation, 1 - weight);
     }
+    events(t, cat.root);
+    if (
+      (net.active && net.game === 20) ||
+      (!net.active && !d.morning && d.day === 9 && d.chapter !== 4)
+    ) {
+      sun.intensity = 0.19;
+      sun.color.set("#7997ff");
+      (scene.background as T.Color).set("#19315e");
+    } else if (d.morning) {
+      sun.intensity = 0.65;
+      sun.color.set("#ffc0a0");
+      morningCamera(camera);
+    } else {
+      sun.color.set("#ffe2bd").lerp(moonlight, night);
+      sun.intensity = T.MathUtils.lerp(sun.intensity, 0.19, night);
+      (scene.background as T.Color).lerp(midnight, night);
+    }
     friends.update(dt, camera);
+    groupUpdate?.(dt, camera, angle, footSpeed, tilt);
     if (progress > 0) {
       const i = boarding;
       carView.copy(camera.position);

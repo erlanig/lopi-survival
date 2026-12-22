@@ -27,7 +27,7 @@ export function dynamics(room: ReturnType<typeof house>) {
       }),
     );
   }
-  obstacle(2, -0.1, 10, 16, 0.2, 30);
+  obstacle(-1, -0.1, 10, 22, 0.2, 30);
   sim.broadphase = new C.SAPBroadphase(sim);
   for (const { x, z, w, l, b, h } of room.walls)
     obstacle(x, (b + h) / 2, z, w, h - b, l);

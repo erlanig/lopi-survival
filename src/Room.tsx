@@ -1,4 +1,8 @@
+import { group, openGroup, leaveGroup } from "./party";
 import { cooperative, red, marker, coins, trail, zoneAt } from "./activities";
+import { hint } from "./adventures";
+import { episode } from "./episodes";
+import { switchGame } from "./online";
 import { d, sofa } from "./day";
 import { conceal } from "./online";
 import {
@@ -47,6 +51,7 @@ import {
   rules,
 } from "./online";
 export function Room() {
+  const party = group();
   const s = room(),
     m = ui((x) => x.mode);
   const [code, setCode] = useState(valid(invited) ? invited : ""),
@@ -85,22 +90,34 @@ export function Room() {
       team = cooperative(net.game),
       seek = net.game === 1;
     const title = games[net.game],
-      me = catName(net.slot);
+      me = net.game === 23 && net.host ? "Melati" : catName(net.slot);
     const count = Math.max(0, Math.ceil(a.until - a.time)),
       left = remaining();
     const score =
-      net.game === 8
-        ? "Tahap " + a.points[0] + " / 4"
-        : team
-          ? "Benda " +
-            a.fallen.length +
-            "/3  •  " +
-            (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
-          : "Lopi " +
-            a.points[net.iwing ? 1 - net.slot : net.slot] +
-            "　:　" +
-            a.points[net.iwing ? net.slot : 1 - net.slot] +
-            " Iwing";
+      net.game === 12
+        ? "Tanpa batas waktu"
+        : net.game === 13
+          ? episode(a.extra.episode).title + " • " + a.extra.stage + "/4"
+          : net.game === 14
+            ? "Jejak " + a.extra.stage + "/3"
+            : net.game === 17
+              ? "Kunci " + Math.min(3, a.extra.stage) + "/3"
+              : net.game === 21
+                ? "Kucing diusir " + a.extra.stage + "/6"
+                : net.game === 23
+                  ? "Melati " + a.points[0] + "/3"
+                  : net.game === 8
+                    ? "Tahap " + a.points[0] + " / 4"
+                    : team
+                      ? "Benda " +
+                        a.fallen.length +
+                        "/3  •  " +
+                        (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
+                      : "Lopi " +
+                        a.points[net.iwing ? 1 - net.slot : net.slot] +
+                        "　:　" +
+                        a.points[net.iwing ? net.slot : 1 - net.slot] +
+                        " Iwing";
     const goal = marker(net.game, a.time, a.points, net.slot);
     const objective =
       net.game === 7
@@ -131,6 +148,7 @@ export function Room() {
                         ? `Bidik gawang ${net.iwing ? "pink" : "hijau"}`
                         : "";
     const line =
+      hint(net.game, a, net.slot) ||
       objective ||
       (a.seeker !== net.slot && net.local.hide
         ? net.local.hide === 9
@@ -180,7 +198,11 @@ export function Room() {
           </div>
           <div className="top">
             <b className="time">
-              {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+              {net.game === 12
+                ? "∞"
+                : Math.floor(left / 60) +
+                  ":" +
+                  String(left % 60).padStart(2, "0")}
             </b>
             <button aria-label="Jeda" onClick={() => pauseRoom(true)}>
               <Pause />
@@ -210,15 +232,35 @@ export function Room() {
                 ? winTeam()
                   ? "Misi berhasil!"
                   : "Waktu habis"
-                : a.points[0] === a.points[1]
-                  ? "Seri!"
-                  : catName(a.points[0] > a.points[1] ? 0 : 1) + " menang!"}
+                : net.game === 23
+                  ? a.extra.winner === 0
+                    ? "Melati menang!"
+                    : "Kucing lolos!"
+                  : a.points[0] === a.points[1]
+                    ? "Seri!"
+                    : catName(a.points[0] > a.points[1] ? 0 : 1) + " menang!"}
           </h2>
           <p>
             {title} • {me}
           </p>
           <b>{score}</b>
           {net.paid > 0 && <p>+{net.paid} koin</p>}
+          {net.host && (
+            <label>
+              Ganti permainan
+              <select
+                aria-label="Ganti permainan"
+                value={net.game}
+                onChange={(e) => switchGame(+e.target.value)}
+              >
+                {games.map((name, i) => (
+                  <option key={name} value={i}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {m === "pause" ? (
             <>
               <p>{rules[net.game]}</p>
@@ -299,7 +341,33 @@ export function Room() {
                 Gabung
               </button>
             </form>
-            <p className="error">{s.error}</p>
+            <details>
+              <summary>Jelajah grup · 2–4 pemain</summary>
+              <p>
+                Gunakan kolom kode di atas untuk grup. Setiap pemain punya benda
+                sendiri. Posisi dan pintu dibagikan.
+              </p>
+              <button
+                className="daily"
+                disabled={party.connecting}
+                onClick={() => openGroup("", () => leave())}
+              >
+                Buat grup
+              </button>
+              <button
+                className="daily"
+                disabled={party.connecting || !valid(code)}
+                onClick={() => openGroup(code, () => leave())}
+              >
+                Gabung grup
+              </button>
+              {party.connecting && (
+                <button className="daily" onClick={leaveGroup}>
+                  Batalkan
+                </button>
+              )}
+            </details>
+            <p className="error">{s.error || party.error}</p>
             <small>
               Koneksi lewat server atau langsung antarperangkat. Bagikan kode
               hanya kepada teman tepercaya.
@@ -345,7 +413,7 @@ export function Room() {
             </div>
             <div className="modes">
               {games.map((game, i) => {
-                const Icon = icons[i];
+                const Icon = icons[i % icons.length];
                 return (
                   <button
                     key={game}

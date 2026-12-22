@@ -1,12 +1,18 @@
 # Lopi Survival — Until You're Home
 
-Temani Lopi di rumah dari pukul 09.00 sampai 17.00. Satu hari berlangsung delapan menit aktif. Cari mangkuk di dapur, ketik tiga kali di laptop, lalu bawa boneka tikus dari bawah kursi ke karpet setelah pukul 13.00.
+Hari Lopi dimulai pukul 05.00 di kamar Melati, kecuali episode kesepuluh saat kamu menjadi Iwing. Dalam satu menit pertama, tekan **E** atau sentuh **Naik kasur**, lalu **Tidur di dada Melati**. Tunggu empat detik untuk mendapat 20 koin dalam mode cerita. Pilih **Bangun bersama** atau tunggu hingga pagi berakhir. **Lewati pagi** langsung memulai sesi 09.00–17.00 selama delapan menit aktif. Cari mangkuk di dapur, ketik tiga kali di laptop, lalu bawa boneka tikus dari bawah kursi ke karpet setelah pukul 13.00.
 
 ## Surat Melati
 
-Buka surat di karpet pink. Ikuti petunjuk lewat ikon buku dan gunakan E atau tombol aksi di dekat benda yang bercahaya. Kisah **Lonceng yang hilang** dan **Foto pertama** bergantian setiap hari. Bungkus hadiah untuk memperoleh tambahan 30 koin di akhir hari. Tindakan Lopi memengaruhi ucapan Melati saat pulang.
+Buka ikon buku untuk mengikuti empat langkah di setiap episode. Sepuluh hari pertama memiliki cerita masing-masing. Setelah itu, **Lonceng yang hilang** dan **Foto pertama** bergantian. Selesaikan cerita untuk tambahan 30 koin di akhir hari. Tindakan Lopi memengaruhi ucapan Melati saat pulang.
 
 Ikuti jalan setapak dari pintu taman melewati gerbang KEBUN. Di depan batang besar, pilih **Panjat pohon**. Di atas, dekati kandang bertanda PIPIT untuk masuk saat bermain sendiri atau bersembunyi. Pintu terbuka saat kucing masuk. Tekan Q atau tombol Tutup kandang untuk bersembunyi. Gunakan Q lagi untuk membukanya, atau E untuk langsung keluar. Pencari juga harus memanjat untuk memeriksa kandang. Kembali ke titik panjat untuk turun. Apel di meja kios bisa tersenggol dan jatuh.
+
+## Jelajah bebas
+
+**Free Roam** di menu utama memulai pagi terpisah dari simpanan cerita. Pelukan di sini tidak menghasilkan koin. Ikuti jadwal Melati lewat jurnal, cari jalur ke atap di samping rumah, atau keluar ke gang lewat sisi barat kebun.
+
+**Main online → Jelajah grup** mendukung sampai empat kucing. Bagikan kode grup. Posisi dan pintu disinkronkan, benda yang tersenggol disimulasikan di masing-masing perangkat. Mode ini memerlukan WebSocket dan semua anggota harus berada di proses server yang sama.
 
 ## Main berdua lewat internet
 
@@ -26,6 +32,8 @@ Pilih **Main online** lalu **Buat room**. Bagikan tautan atau kode tujuh karakte
 - **Lampu merah** memberi poin untuk koin saat hijau. Berhentilah saat merah agar tidak kehilangan poin.
 - **Kurir kardus** adalah lomba membawa kardus melewati lima pos.
 - **Raja halaman** memberi satu poin tiap detik memegang mahkota. Sentuh lawan untuk merebutnya.
+
+Pembuat room bisa mengganti permainan lewat menu jeda. Pilihan tambahan mencakup Free Roam, Cerita bersama, Jangan ketahuan, Prop Hunt, Lantai lava, Escape Room, Pencuri ikan, Perang bantal, Tikus malam, Lindungi rumah, Bencana rumah, Kucing vs Melati dan Parkour.
 
 Tangga ada di sisi kanan ruang keluarga. Lewati pintu otomatis bertanda TAMAN untuk keluar ke halaman berpagar. Di dekat Raize putih, tekan **E** untuk membuka salah satu dari empat pintu atau bagasi. Tekan **E** lagi untuk masuk saat bermain solo atau menjadi pemain yang bersembunyi. Panel menutup otomatis. Tekan **E** untuk keluar atau untuk memeriksa tempat persembunyian saat menjadi pencari. **Q** menutup panel yang terbuka.
 
@@ -61,3 +69,5 @@ Tahan lompat untuk membidik pijakan, lalu lepaskan. Di menu jeda tersedia opsi k
 React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengendali kinematik serta kotak tabrakan pada 60 langkah per detik. Lopi, Rawing, pemilik dan perabot menggunakan geometri prosedural bergaya ilustrasi 3D. Tekstur bulu mengikuti permukaan tubuh. Kamera menyesuaikan posisi dan menyembunyikan bagian perabot yang menghalangi pandangan. Ilustrasi pembuka dari pemilik proyek tampil sebagai menu statis dengan partikel. Gerakan kucing, efek dan musik dibuat lewat kode. Cannon-es menghitung gerak benda, gravitasi, gesekan dan pantulan pada 120 langkah per detik. Adegan kepulangan menampilkan kedua kucing dan pemilik sebelum rekap.
 
 `npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. `npm run test:online` membuka dua sesi Chrome terpisah, memerlukan koneksi internet dan menguji dua belas mode dengan beberapa posisi dan waktu yang dipercepat. `node pair.mjs --live` memeriksa sambungan dua sesi di Vercel. `node controls.mjs` menguji berhenti, berbelok, pembatalan sentuhan dan dua alur cerita. `node tour.mjs` menguji tangga, gerbang, pohon, kandang dan apel. `node car-test.mjs` menguji kardus, pintu mobil dan bagasi. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.
+
+Uji tambahan dengan Playwright mencakup misi pagi dan hadiah (`node morning.mjs`), atap, gang dan simpanan (`node roam.mjs`), serta perpindahan mode baru berdua (`node adventures.mjs`). Gunakan `node group.mjs` untuk memeriksa kapasitas grup dan pertukaran data antarempat koneksi.

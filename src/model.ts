@@ -113,6 +113,27 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
   const hair = [coat(body, "body", cow), coat(head, "head", cow)],
     wag = tail(body, cow);
   egg(body, white, 0, 0.043, -0.15, 0.082, 0.101, 0.085);
+  const hats = [
+    put(head, new T.Group()),
+    put(body, new T.Group()),
+    put(head, new T.Group()),
+  ];
+  egg(hats[0], "#e49829", 0, 0.102, -0.012, 0.108, 0.046, 0.093);
+  egg(hats[0], "#814624", 0, 0.149, 0, 0.015);
+  box(hats[1], "#4dba9d", 0, 0.116, 0.041, 0.143, 0.085, 0.146, 0.023);
+  box(hats[1], "#f6d878", 0, 0.163, 0.041, 0.025, 0.01, 0.059);
+  for (const side of [-1, 1])
+    egg(
+      hats[2],
+      "#ed2c58",
+      0.057 + side * 0.028,
+      0.085,
+      -0.063,
+      0.033,
+      0.029,
+      0.013,
+    );
+  egg(hats[2], "#ffb759", 0.057, 0.085, -0.073, 0.016);
   const shirt = egg(body, "#f23f84", 0, 0, -0.023, 0.103, 0.121, 0.183);
   const eyes: T.Group[] = [],
     ears: T.Group[] = [],
@@ -307,6 +328,12 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
       phase += Math.min(22, pace * 17.5) * dt * (1 - aloft * 0.82) * (1 - rest);
       const gait = T.MathUtils.smoothstep(pace, 0.88, 2);
       const motion = Math.min(1, pace) * (1 - aloft) * (1 - rest);
+      hats.forEach(
+        (h, i) =>
+          (h.visible =
+            !other &&
+            profile.wear === ["Baret madu", "Tas mint", "Pita merah"][i]),
+      );
       shirt.visible = !other && !cow && profile.pink;
       toy.visible = !other && d.mouse === 1;
       hair.forEach((o) => (o.visible = profile.quality));

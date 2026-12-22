@@ -448,6 +448,7 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     const batches = new Map<string, T.Mesh[]>();
     for (const o of g.children) {
       if (
+        !o.visible ||
         !(o instanceof T.Mesh) ||
         o.material.transparent ||
         !(o.material instanceof T.MeshStandardMaterial) ||
@@ -484,11 +485,12 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   }
   for (const group of [upper, yard, east]) group.updateMatrixWorld(true);
   const position = new T.Vector3();
-  return (t: number, dt: number, open: boolean) => {
+  return (t: number, dt: number, roaming: boolean, open: boolean) => {
     garden(t, dt, open);
     updateCar(dt);
     grass.visible = profile.quality;
-    rain.visible = t >= 360 && d.z > 2;
+    rain.visible =
+      (roaming ? t % 720 > 480 : d.day === 4 || t >= 360) && d.z > 2;
     if (rain.visible) {
       rainGeo.setDrawRange(0, profile.quality ? 2400 : 800);
       for (let i = 0; i < drops.length; i += 6) {

@@ -13,6 +13,7 @@ try {
   p.on("pageerror", (e) => console.log(e.message));
   await p.goto(s.resolvedUrls.local[0]);
   await p.click(".hero");
+  await p.click(".skipDawn");
   await p.waitForSelector("canvas");
   await p.waitForFunction(async () => (await import("/src/day.ts")).d.t > 0.1);
   const check = async (label, key = "e") => {

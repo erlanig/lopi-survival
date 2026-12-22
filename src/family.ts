@@ -1,12 +1,20 @@
+import { group } from "./party";
+import { dailyRoute, roaming } from "./events";
+import { patrol } from "./adventures";
+import { breath } from "./morning";
 import { roostMotion } from "./orchard";
 import * as T from "three";
-import { egg, kitten, mesh, put, label } from "./model";
+import { box, egg, kitten, mesh, put, label } from "./model";
 import { net, catName, visualPose } from "./online";
 import { d } from "./day";
 import { contact } from "./surfaces";
 
 export function family(scene: T.Scene, ball: T.Mesh) {
-  const raw = kitten(scene, !net.active || !net.iwing, true),
+  const raw = kitten(
+      scene,
+      net.active ? !net.iwing : d.free || d.day !== 10,
+      true,
+    ),
     shadow = contact(scene, 0, 0.035, 0, 0.47, 0.83, 0.58);
   raw.root.scale.setScalar(net.active ? 1 : 1.13);
   const tag = label(
@@ -57,6 +65,36 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       T.MathUtils.lerp(route[i][1], route[i + 1][1], k),
     );
   }
+  const routine = dailyRoute();
+  function renderOwner(dt: number) {
+    const role = net.active ? net.game : -1;
+    if (roaming()) {
+      const a = routine(dt);
+      owner.root.visible = a.act !== "Bekerja";
+      shade.visible = owner.root.visible && a.act !== "Tidur";
+      if (a.act === "Tidur") {
+        owner.sleep(d.t);
+        return;
+      }
+      owner.stand();
+      owner.root.position.set(a.x, 0, a.z);
+      owner.root.rotation.y = a.heading;
+      owner.wave(a.pet ? d.t : 0, a.phase * 0.53);
+    } else if (role === 14 || role === 18 || role === 23) {
+      const p = net.host ? net.local : net.remote;
+      const [x, y, z] = role === 23 ? [p.x, p.y, p.z] : patrol(d.t);
+      owner.root.visible = shade.visible = true;
+      owner.stand();
+      owner.root.position.set(x, y, z);
+      owner.root.rotation.y =
+        role === 23
+          ? p.a
+          : Math.atan2(-Math.cos(d.t * 0.74), -Math.cos(d.t * 0.37));
+      owner.wave(0, d.t * 0.55);
+    }
+    shade.position.copy(owner.root.position);
+    shade.position.y += 0.008;
+  }
   const nest = roostMotion();
   const goal = new T.Vector3(),
     anchor = new T.Vector3();
@@ -84,7 +122,9 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       );
       raw.root.rotation.x = (Math.PI / 2) * (p.climb || 0);
       raw.root.visible =
-        (!p.hide || p.hide === 9) && pos.distanceTo(camera.position) > 0.32;
+        !((net.game === 15 && net.host) || (net.game === 23 && !net.host)) &&
+        (!p.hide || p.hide === 9) &&
+        pos.distanceTo(camera.position) > 0.32;
       shadow.visible = raw.root.visible && !p.air && !p.climb;
       shadow.position.set(pos.x, pos.y + 0.003, pos.z);
       shadow.rotation.z = heading;
@@ -93,6 +133,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       tag.position.y += 0.61;
       tag.quaternion.copy(camera.quaternion);
       owner.root.visible = shade.visible = net.game === 2;
+      renderOwner(dt);
       if (net.game === 2) {
         owner.root.position.set(1.97, 0, 3.18);
         owner.root.rotation.y = Math.sin(d.t * 0.8) * 0.28;
@@ -101,6 +142,13 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       return;
     }
     owner.root.visible = shade.visible = false;
+    if (d.morning) {
+      owner.root.visible = true;
+      owner.sleep(d.minute);
+    } else {
+      owner.stand();
+      renderOwner(dt);
+    }
     const pos = position(),
       age = d.t - d.reactionAt,
       playing = age < 5.8 && d.reaction === "Main bareng";
@@ -145,6 +193,8 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       !d.sleep;
     tag.position.set(pos.x, 0.686, pos.z);
     tag.quaternion.copy(camera.quaternion);
+    if (group.getState().slot >= 0)
+      raw.root.visible = tag.visible = shadow.visible = false;
   }
   function home(t: number, cat: ReturnType<typeof kitten>, camera: T.Camera) {
     owner.root.visible =
@@ -217,6 +267,18 @@ function woman(s: T.Scene) {
       0,
     );
   }
+  const blanket = box(
+    root,
+    "#d88796",
+    0,
+    0.513,
+    -0.023,
+    0.948,
+    1.17,
+    0.396,
+    0.154,
+  );
+  blanket.visible = false;
   const torso = put(root, new T.Group(), 0, 0.927, 0);
   loft(torso, skin, [
     [0.448, 0.059, 1],
@@ -376,6 +438,28 @@ function woman(s: T.Scene) {
   }
   return {
     root,
+    sleep(t: number) {
+      blanket.visible = true;
+      root.rotation.set(Math.PI / 2, Math.PI, 0, "YXZ");
+      root.position.set(-2.15, 3.817, -1.59);
+      torso.rotation.x = 0;
+      torso.position.z = -breath(t);
+      legs.forEach((l) => (l.rotation.x = 0));
+      head.position.z = -0.11;
+      head.rotation.set(0.06, -0.09, 0);
+      eyes.forEach((o) => (o.scale.y = 0.035));
+      arms.forEach((a, i) => {
+        a.rotation.z = (i ? 1 : -1) * 0.21;
+        a.children[1].rotation.set(0.13, 0, 0);
+      });
+    },
+    stand() {
+      blanket.visible = false;
+      root.rotation.x = 0;
+      head.position.z = -0.023;
+      torso.position.z = 0;
+      arms[0].children[1].rotation.set(0, 0, 0);
+    },
     wave(t: number, progress: number) {
       const f = T.MathUtils.smootherstep(t, 0.6, 1.8);
       torso.rotation.x = -0.06 * f;
