@@ -38,7 +38,13 @@ function makeCrate(scene: T.Scene) {
   return g;
 }
 export function secondary() {
-  if (d.sleep || (blind() && net.active) || hidden()) return "";
+  if (d.sleep || (blind() && net.active)) return "";
+  if (
+    (hidden() === 9 || (!hidden() && atRoost(d))) &&
+    (!net.active || net.game === 1)
+  )
+    return doors() & 32 ? "Tutup kandang" : "Buka kandang";
+  if (hidden()) return "";
   const idx = carSpot(d);
   if (idx >= 0 && doors() & (1 << idx))
     return idx === 4 ? "Tutup bagasi" : "Tutup pintu";
@@ -186,10 +192,12 @@ export function playground(scene: T.Scene) {
     if (!id || id !== prompt()) return false;
     if (climb.begin(id)) return true;
     if (id === "Periksa kandang") {
+      moveDoor(5, true);
       searchVehicle(9);
       return true;
     }
     if (id === "Masuk kandang" || id === "Keluar kandang") {
+      moveDoor(5, true);
       conceal(hidden() ? 0 : 9);
       return true;
     }
@@ -236,7 +244,8 @@ export function playground(scene: T.Scene) {
   ) {
     if (keys.delete("KeyQ") && secondary()) {
       const i = carSpot(d);
-      if (i >= 0 && doors() & (1 << i)) moveDoor(i, false);
+      if (secondary().endsWith("kandang")) moveDoor(5, !(doors() & 32));
+      else if (i >= 0 && doors() & (1 << i)) moveDoor(i, false);
       else if (d.crate[3] === 1) {
         const x = d.x - 0.54 * Math.sin(angle),
           z = d.z - 0.54 * Math.cos(angle),

@@ -105,6 +105,8 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
   const root = put(scene, new T.Group()),
     body = put(root, new T.Group(), 0, 0.204),
     head = put(body, new T.Group(), 0, 0.095, -0.178);
+  // Yaw in world space, then pitch about the cat's own shoulders.
+  root.rotation.order = "YXZ";
   const white = "#fff6eb",
     pink = "#ef9693",
     dark = "#381f23";
@@ -292,6 +294,7 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
       action: string,
       aim: boolean,
       turn = 0,
+      climb = 0,
     ) {
       const smooth = 1 - Math.exp(-dt * 11);
       nap += (+(!other && !!d.sleep) - nap) * smooth;
@@ -356,6 +359,14 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
             0.018 +
             0.982 * (1 - nap) * Math.min(1, Math.abs((t % 4) - 1.9) * 9)),
       );
+      if (climb) {
+        body.rotation.x *= 1 - climb;
+        body.rotation.y *= 1 - climb;
+        body.rotation.z *= 1 - climb;
+        body.scale.z = T.MathUtils.lerp(body.scale.z, 1, climb);
+        body.position.y = T.MathUtils.lerp(body.position.y, 0.207, climb);
+        head.rotation.x = T.MathUtils.lerp(head.rotation.x, -0.42, climb);
+      }
       legs.forEach((l, i) => {
         const stride =
             phase +
@@ -396,6 +407,29 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
           lift * 0.031 * motion -
           0.107 * (1 - Math.cos(l.rotation.x)) * motion +
           rest * (back ? 0.026 : 0);
+        if (climb) {
+          // Alternate diagonal pairs. During stance the toes stay on a fixed rung.
+          const travel = (root.position.y - 0.394) / 0.254;
+          const step = Math.floor(travel),
+            u = travel - step;
+          const first = i === 0 || i === 3;
+          const swing = T.MathUtils.smoothstep(
+            u,
+            first ? 0.02 : 0.36,
+            first ? 0.64 : 0.98,
+          );
+          const lift = Math.sin(Math.PI * swing);
+          const reach =
+            0.254 * (step + swing - travel) + (back ? -0.006 : 0.004);
+          const bend = Math.asin(T.MathUtils.clamp(reach / 0.176, -0.92, 0.92));
+          l.rotation.x = T.MathUtils.lerp(l.rotation.x, bend, climb);
+          paws[i].rotation.x *= 1 - climb;
+          l.position.y = T.MathUtils.lerp(
+            l.position.y,
+            -0.012 + 0.056 * lift - 0.166 * (1 - Math.cos(bend)),
+            climb,
+          );
+        }
       });
       wag(t, rest, pace, turn);
     },

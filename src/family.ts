@@ -1,3 +1,4 @@
+import { roostMotion } from "./orchard";
 import * as T from "three";
 import { egg, kitten, mesh, put, label } from "./model";
 import { net, catName, visualPose } from "./online";
@@ -56,28 +57,35 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       T.MathUtils.lerp(route[i][1], route[i + 1][1], k),
     );
   }
-  const goal = new T.Vector3();
+  const nest = roostMotion();
+  const goal = new T.Vector3(),
+    anchor = new T.Vector3();
   function update(dt: number, camera: T.Camera) {
     if (net.active) {
       const p = visualPose(),
         k = 1 - Math.exp(-dt * 42);
       const pos = raw.root.position;
       goal.set(p.x, p.y, p.z);
-      pos.lerp(goal, pos.distanceToSquared(goal) > 3 ? 1 : k);
+      anchor.lerp(goal, anchor.distanceToSquared(goal) > 3 ? 1 : k);
+      pos.copy(anchor);
       heading +=
         Math.atan2(Math.sin(p.a - heading), Math.cos(p.a - heading)) * k;
       raw.root.rotation.y = heading;
+      const nesting = nest(raw.root, p.hide === 9, dt);
       raw.animate(
         d.t,
-        p.climb ? 1.27 : p.v,
+        nesting > 0 && nesting < 1 ? 1 : p.climb ? 1.27 : p.v,
         Math.min(0.09, dt),
         p.air,
-        p.act,
-        p.low,
+        nesting || p.climb ? "" : p.act,
+        nesting === 1 || (!p.climb && p.low),
+        0,
+        p.climb || 0,
       );
-      raw.root.rotation.x = 1.27 * (p.climb || 0);
-      raw.root.visible = !p.hide && pos.distanceTo(camera.position) > 0.32;
-      shadow.visible = raw.root.visible && !p.air;
+      raw.root.rotation.x = (Math.PI / 2) * (p.climb || 0);
+      raw.root.visible =
+        (!p.hide || p.hide === 9) && pos.distanceTo(camera.position) > 0.32;
+      shadow.visible = raw.root.visible && !p.air && !p.climb;
       shadow.position.set(pos.x, pos.y + 0.003, pos.z);
       shadow.rotation.z = heading;
       tag.visible = raw.root.visible && net.game !== 1;

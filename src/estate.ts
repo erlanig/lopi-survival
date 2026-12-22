@@ -484,8 +484,8 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   }
   for (const group of [upper, yard, east]) group.updateMatrixWorld(true);
   const position = new T.Vector3();
-  return (t: number, dt: number) => {
-    garden(t, dt);
+  return (t: number, dt: number, open: boolean) => {
+    garden(t, dt, open);
     updateCar(dt);
     grass.visible = profile.quality;
     rain.visible = t >= 360 && d.z > 2;

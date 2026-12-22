@@ -1,5 +1,6 @@
 import { playground } from "./playground";
-import { handles, hidden, conceal } from "./online";
+import { roostMotion } from "./orchard";
+import { handles, hidden, conceal, doors } from "./online";
 import { estate } from "./estate";
 import { dynamics } from "./physics";
 import {
@@ -44,6 +45,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
     extras = playground(scene);
   conceal(0);
   loadedScene();
+  const climbFocus = new T.Vector3();
+  const nest = roostMotion();
+  let nesting = 0;
   const prev = new T.Vector3(d.x, d.y, d.z),
     current = new T.Vector3();
   let wasBlocked = false;
@@ -155,7 +159,11 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const keyboard = horizontal !== 0 || forward !== 0;
     const a = keyboard ? horizontal : stick.x,
       b = keyboard ? forward : -stick.z;
-    const locked = climbing || (net.active && blind()) || !!hidden();
+    const locked =
+      (nesting > 0 && nesting < 1) ||
+      climbing ||
+      (net.active && blind()) ||
+      !!hidden();
     const mag = locked ? 0 : Math.hypot(a, b),
       run =
         (keys.has("ShiftLeft") ||
@@ -358,7 +366,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         ) * 0.11;
     near = extras.prompt() || hidingPrompt() || near;
     if (d.sleep) near = "Bangun";
-    if (climbing) near = "";
+    if (climbing || (nesting > 0 && nesting < 1)) near = "";
     const tease = keys.delete("KeyG");
     if (tease && near === "Rawing") {
       interact("Usil");
@@ -439,7 +447,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     const { x, y, z, yaw, t } = d;
     world.update();
-    updateEstate(t, dt);
+    updateEstate(t, dt, !!(doors() & 32) || (nesting > 0.01 && nesting < 0.88));
     extras.render(t, angle);
     const pad =
       y === 0 && Math.abs(x) < 1.83 && Math.abs(z - 1.35) < 1
@@ -480,7 +488,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     );
     const jump = T.MathUtils.smoothstep(progress, 0, 1);
     shadow.visible = !spot && progress === 0;
-    cat.root.visible = (!spot || insideCar) && progress < 1;
+    cat.root.visible = (!spot || spot === 9 || insideCar) && progress < 1;
     cat.root.position.copy(current);
     if (net.active) net.local.y = current.y;
     cat.root.rotation.y = T.MathUtils.lerp(priorAngle, angle, buffer * 60);
@@ -500,16 +508,24 @@ export function game(scene: T.Scene, camera: T.Camera) {
         Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, jump * 4);
     }
     bump *= Math.exp(-dt * 10);
-    cat.root.rotation.x = tilt * 1.27 + bump * 0.09;
+    if (nesting === 1 && spot !== 9) {
+      angle = priorAngle = cat.root.rotation.y = 0;
+    }
+    nesting = nest(cat.root, spot === 9, dt);
+    cat.root.rotation.x = (tilt * Math.PI) / 2 + bump * 0.09;
+    if (nesting) {
+      shadow.visible = true;
+    }
     cat.root.scale.z = 1 - bump * 0.09;
     cat.animate(
       t,
-      Math.min(footSpeed, 2.25),
+      nesting > 0 && nesting < 1 ? 1 : Math.min(footSpeed, 2.25),
       Math.min(0.1, dt),
       (!ground && !extras.climb.active()) || progress > 0,
-      t < until ? action : "",
-      hold || !free(x, y, z, 0.12, 0.4),
+      !nesting && !tilt && t < until ? action : "",
+      nesting === 1 || (!tilt && (hold || !free(x, y, z, 0.12, 0.4))),
       spin / 12,
+      tilt,
     );
     physics.render(dt);
     daylight(t);
@@ -525,6 +541,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
               : 0.002;
     const base = floor(x, y, z);
     shadow.position.set(x, base ? base + pad + 0.002 : surface(x, z), z);
+    if (nesting)
+      shadow.position.set(
+        cat.root.position.x,
+        cat.root.position.y + 0.003,
+        cat.root.position.z,
+      );
+    if (tilt) shadow.visible = false;
     shadow.rotation.z = angle;
     shadow.material.opacity = 0.69 / (1 + (y - base) * 5);
     const robot = world.robot.position;
@@ -546,8 +569,22 @@ export function game(scene: T.Scene, camera: T.Camera) {
       low,
       angle,
       net.active ? new T.Vector3(50, 50, 50) : friends.position(),
-      current,
+      tilt ? climbFocus.copy(current).setZ(current.z - 0.21 * tilt) : current,
     );
+    if (tilt > 0 || nesting > 0) {
+      carView.copy(camera.position);
+      viewRotation.copy(camera.quaternion);
+      if (tilt) {
+        camera.position.set(3.04, current.y + 0.24, 18.96);
+        camera.lookAt(1.97, current.y + 0.05, 19.97);
+      } else {
+        camera.position.set(0.7, 3.54, 19.39);
+        camera.lookAt(0.68, 3.465, 20.83);
+      }
+      const weight = tilt || T.MathUtils.smoothstep(nesting, 0, 0.56);
+      camera.position.lerp(carView, 1 - weight);
+      camera.quaternion.slerp(viewRotation, 1 - weight);
+    }
     friends.update(dt, camera);
     if (progress > 0) {
       const i = boarding;

@@ -198,6 +198,10 @@ try {
     await place(c, 0.77, 3.15, 20.05);
     await c.locator(".action").filter({ hasText: "Masuk kandang" }).click();
     await a.waitForFunction(() => window.online.net.remote.hide === 9);
+    await a.waitForFunction(() => window.online.net.match.doors & 32);
+    await c.waitForTimeout(1500);
+    await c.locator(".alternate").filter({ hasText: "Tutup kandang" }).click();
+    await a.waitForFunction(() => !(window.online.net.match.doors & 32));
     await skip(15.2);
     await place(a, 0.72, 3.15, 20.01);
     await a.locator(".action").filter({ hasText: "Periksa kandang" }).click();

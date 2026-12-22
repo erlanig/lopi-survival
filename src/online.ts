@@ -78,7 +78,7 @@ export function doors() {
   return net.active ? net.match.doors : d.doors;
 }
 export function moveDoor(index: number, open: boolean) {
-  if (index < 0 || index > 4) return;
+  if (index < 0 || index > 5) return;
   const obj = net.active ? net.match : d;
   if (net.active && !net.host) send("door", { index, open });
   obj.doors = open ? obj.doors | (1 << index) : obj.doors & ~(1 << index);
@@ -179,6 +179,7 @@ export function visualPose() {
     ...b.p,
     x: blend(a.p.x, b.p.x),
     y: blend(a.p.y, b.p.y),
+    climb: blend(a.p.climb || 0, b.p.climb || 0),
     z: blend(a.p.z, b.p.z),
     a: a.p.a + f * Math.atan2(Math.sin(delta), Math.cos(delta)),
   };
@@ -429,7 +430,7 @@ function incoming(type: string, v: any) {
     type === "door" &&
     net.host &&
     Number.isInteger(v?.index) &&
-    carSpot(net.remote) === v.index &&
+    (v.index === 5 ? atRoost(net.remote) : carSpot(net.remote) === v.index) &&
     typeof v.open === "boolean"
   )
     moveDoor(v.index, v.open);

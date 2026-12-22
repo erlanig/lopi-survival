@@ -6,7 +6,7 @@ Temani Lopi di rumah dari pukul 09.00 sampai 17.00. Satu hari berlangsung delapa
 
 Buka surat di karpet pink. Ikuti petunjuk lewat ikon buku dan gunakan E atau tombol aksi di dekat benda yang bercahaya. Kisah **Lonceng yang hilang** dan **Foto pertama** bergantian setiap hari. Bungkus hadiah untuk memperoleh tambahan 30 koin di akhir hari. Tindakan Lopi memengaruhi ucapan Melati saat pulang.
 
-Ikuti jalan setapak dari pintu taman melewati gerbang KEBUN. Di depan batang besar, pilih **Panjat pohon**. Di atas, dekati kandang bertanda PIPIT untuk masuk saat bermain sendiri atau bersembunyi. Pencari juga harus memanjat untuk memeriksa kandang. Kembali ke titik panjat untuk turun. Apel di meja kios bisa tersenggol dan jatuh.
+Ikuti jalan setapak dari pintu taman melewati gerbang KEBUN. Di depan batang besar, pilih **Panjat pohon**. Di atas, dekati kandang bertanda PIPIT untuk masuk saat bermain sendiri atau bersembunyi. Pintu terbuka saat kucing masuk. Tekan Q atau tombol Tutup kandang untuk bersembunyi. Gunakan Q lagi untuk membukanya, atau E untuk langsung keluar. Pencari juga harus memanjat untuk memeriksa kandang. Kembali ke titik panjat untuk turun. Apel di meja kios bisa tersenggol dan jatuh.
 
 ## Main berdua lewat internet
 

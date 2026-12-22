@@ -44,25 +44,26 @@ export function treeClimb() {
       return 0;
     }
     elapsed += dt;
-    const u = Math.min(1, elapsed / 2.35),
+    // Both directions follow the same path. Clear the lip before moving sideways.
+    const u = Math.min(1, elapsed / 3.35),
       s = dir > 0 ? u : 1 - u;
-    const start = T.MathUtils.smoothstep(u, 0, 0.16),
-      land = T.MathUtils.smoothstep(s, 0.79, 1);
-    const h = T.MathUtils.smoothstep(s, 0.11, 0.92);
-    d.x = T.MathUtils.lerp(from.x, 1.97 - 0.75 * land, start);
-    d.z = T.MathUtils.lerp(
-      from.z,
-      19.59 + 0.39 * T.MathUtils.smoothstep(s, 0, 0.16) - 0.3 * land,
-      start,
-    );
-    d.y = 3.15 * h + 0.16 * Math.sin(land * Math.PI);
+    const ease = (a: number, b: number) => T.MathUtils.smootherstep(s, a, b);
+    const mount = ease(0.035, 0.17),
+      land = ease(0.81, 0.97);
+    const tilt = mount * (1 - land);
+    const align = T.MathUtils.smootherstep(u, 0, 0.115);
+    const rise = T.MathUtils.clamp((s - 0.17) / 0.62, 0, 1);
+    const over = ease(0.77, 0.88);
+    d.x = T.MathUtils.lerp(from.x, 1.97 - 0.75 * ease(0.855, 0.977), align);
+    d.z = T.MathUtils.lerp(from.z, 19.59 + 0.535 * mount - 0.445 * land, align);
+    d.y = 0.394 * mount + 9 * 0.254 * rise + 0.69 * over - 0.22 * ease(0.94, 1);
+    if (s === 1) d.y = 3.15;
     d.yaw =
       yaw +
       Math.atan2(Math.sin(Math.PI - yaw), Math.cos(Math.PI - yaw)) *
-        T.MathUtils.smoothstep(u, 0, 0.4);
-    const tilt = Math.sin(Math.PI * T.MathUtils.smoothstep(s, 0.06, 0.96));
+        T.MathUtils.smoothstep(u, 0, 0.26);
     if (u === 1) dir = 0;
-    return Math.min(1, tilt * 2.6);
+    return tilt;
   }
   return { prompt, begin, step, active: () => dir !== 0 };
 }
@@ -211,7 +212,41 @@ export function orchard(g: T.Group, walls: Wall[]) {
         0.026,
       );
   }
+  // The threshold is crossed only by the enter/exit action.
+  walls.push({ x: 0.68, z: 20.59, w: 0.91, l: 0.075, b: 3.15, h: 3.8 });
   solid(bark, 0.68, 20.56, 0.94, 0.119, 3.15, 3.24);
+  const door = put(g, new T.Group(), 0.339, 3.24, 20.515);
+  door.userData.dynamic = true;
+  for (let i = 0; i < 6; i++)
+    box(
+      door,
+      i % 2 ? "#458578" : "#387568",
+      0.056 + i * 0.113,
+      0.276,
+      0,
+      0.112,
+      0.55,
+      0.034,
+      0.005,
+    );
+  for (const y of [0.057, 0.494])
+    box(door, cream, 0.337, y, -0.024, 0.682, 0.056, 0.035, 0.005);
+  box(
+    door,
+    cream,
+    0.338,
+    0.273,
+    -0.025,
+    0.715,
+    0.039,
+    0.024,
+    0.004,
+  ).rotation.z = 0.548;
+  for (const y of [0.08, 0.474]) cyl(door, dark, 0, y, 0, 0.024, 0.094);
+  egg(door, "#f3b74f", 0.61, 0.261, -0.048, 0.036);
+  box(g, "#a97148", 0.68, 3.163, 21.13, 0.84, 0.024, 1.06);
+  box(g, "#eb9487", 0.68, 3.192, 21.14, 0.77, 0.047, 0.87, 0.022);
+  let swing = 0;
   label(g, "PIPIT", 0.68, 3.942, 20.55, 0.56, green, cream).rotation.y =
     Math.PI;
   const bird = put(g, new T.Group(), 0.68, 4.5, 20.6);
@@ -339,7 +374,9 @@ export function orchard(g: T.Group, walls: Wall[]) {
   }
   box(g, "#7f3830", 2, 8.035, -0.49, 13.11, 0.21, 0.29, 0.099);
   for (const x of [-3.79, 7.79]) cyl(g, dark, x, 3.14, 4.33, 0.068, 6.2);
-  return (t: number, dt: number) => {
+  return (t: number, dt: number, open: boolean) => {
+    swing = T.MathUtils.clamp(swing + (open ? 1 : -1) * dt * 3.25, 0, 1);
+    door.rotation.y = T.MathUtils.smootherstep(swing, 0, 1) * 1.69;
     const lift = +(Math.hypot(d.x - 0.68, d.z - 20.61) < 1.77 && d.y > 1.71);
     fly += (lift - fly) * (1 - Math.exp(-dt * 2));
     bird.position.set(
@@ -356,5 +393,33 @@ export function orchard(g: T.Group, walls: Wall[]) {
           (i ? 1 : -1) *
           (-0.66 + Math.sin(t * 36) * Math.min(1, fly * (1 - fly) * 14))),
     );
+  };
+}
+
+// Keep the entry position as the network anchor so a seeker can inspect the door.
+export function roostMotion() {
+  let progress = 0;
+  return (root: T.Group, inside: boolean, dt: number) => {
+    if (root.position.z < 18 || root.position.y < 2.6) progress = 0;
+    progress = T.MathUtils.clamp(
+      progress + ((inside ? 1 : -1) * Math.min(0.1, dt)) / 1.12,
+      0,
+      1,
+    );
+    if (!progress) return 0;
+    const travel = T.MathUtils.smoothstep(progress, 0.23, 0.83);
+    const align = T.MathUtils.smoothstep(progress, 0, 0.38);
+    const turn = Math.atan2(
+      Math.sin(Math.PI - root.rotation.y),
+      Math.cos(Math.PI - root.rotation.y),
+    );
+    if (inside)
+      root.rotation.y +=
+        turn * align - Math.PI * T.MathUtils.smootherstep(progress, 0.72, 1);
+    else root.rotation.y *= 1 - align;
+    root.position.x = T.MathUtils.lerp(root.position.x, 0.68, align);
+    root.position.y += 0.067 * travel + 0.128 * Math.sin(travel * Math.PI);
+    root.position.z = T.MathUtils.lerp(root.position.z, 21.1, travel);
+    return progress;
   };
 }
