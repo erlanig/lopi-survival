@@ -2,6 +2,12 @@
 
 Hari Lopi dimulai pukul 05.00 di kamar Melati, kecuali episode kesepuluh saat kamu menjadi Iwing. Dalam satu menit pertama, tekan **E** atau sentuh **Naik kasur**, lalu **Tidur di dada Melati**. Tunggu empat detik untuk mendapat 20 koin dalam mode cerita. Pilih **Bangun bersama** atau tunggu hingga pagi berakhir. **Lewati pagi** langsung memulai sesi 09.00–17.00 selama delapan menit aktif. Cari mangkuk di dapur, ketik tiga kali di laptop, lalu bawa boneka tikus dari bawah kursi ke karpet setelah pukul 13.00.
 
+## Lan dan Melati
+
+Di mode cerita, Lan datang pada 16.30. Dalam Free Roam solo ia berkunjung pukul 17.00–21.00. Selepas misi pagi, buka jurnal dan pilih **Undang Lan sekarang** untuk kunjungan lebih awal. Dekati Lan di dekat sofa, lalu pilih **Minta digendong**. Tekan E atau tombol aksi untuk turun. Minta tiga kali untuk mendapatkan lencana **Manja sama Lan**.
+
+Dekati kaki Melati di ujung selimut atau saat ia berdiri. **Gigit pelan kaki Melati** menghasilkan 5 poin usil dan bisa diulang setelah delapan detik. Di kamar, lompati rak bertingkat dari sisi terendah. Senggol salah satu dari enam vas dengan berjalan atau berlari, atau tekan tombol aksi di dekat vas. Benturan menentukan apakah vas utuh (5 poin) atau pecah (15 poin total). Setiap poin usil dari dua aksi ini juga menambah XP. Dalam mode berdua, kedua pemain melihat hasil jatuhnya vas tanpa mengubah skor pertandingan.
+
 ## Surat Melati
 
 Buka ikon buku untuk mengikuti empat langkah di setiap episode. Sepuluh hari pertama memiliki cerita masing-masing. Setelah itu, **Lonceng yang hilang** dan **Foto pertama** bergantian. Selesaikan cerita untuk tambahan 30 koin di akhir hari. Tindakan Lopi memengaruhi ucapan Melati saat pulang.
@@ -71,3 +77,5 @@ React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengenda
 `npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. `npm run test:online` membuka dua sesi Chrome terpisah, memerlukan koneksi internet dan menguji dua belas mode dengan beberapa posisi dan waktu yang dipercepat. `node pair.mjs --live` memeriksa sambungan dua sesi di Vercel. `node controls.mjs` menguji berhenti, berbelok, pembatalan sentuhan dan dua alur cerita. `node tour.mjs` menguji tangga, gerbang, pohon, kandang dan apel. `node car-test.mjs` menguji kardus, pintu mobil dan bagasi. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.
 
 Uji tambahan dengan Playwright mencakup misi pagi dan hadiah (`node morning.mjs`), atap, gang dan simpanan (`node roam.mjs`), serta perpindahan mode baru berdua (`node adventures.mjs`). Gunakan `node group.mjs` untuk memeriksa kapasitas grup dan pertukaran data antarempat koneksi.
+
+`node family.mjs` menguji gigitan, lompatan ke rak, dua hasil benturan vas dan gendongan berulang di dua ukuran layar. Tes mengatur sebagian posisi dan waktu secara langsung.

@@ -111,6 +111,18 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     obj.material.bumpMap = map;
     obj.material.bumpScale = strength;
   }
+  const ceiling = put(
+    scene,
+    new T.Mesh(
+      new T.PlaneGeometry(10.1, 9),
+      new T.MeshStandardMaterial({ color: "#fff1dc" }),
+    ),
+    1.05,
+    2.868,
+    -0.5,
+  );
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.userData.dynamic = true;
   surface(block(upper, oak, 1.05, -0.5, 10.1, 9, 3, 2.87), "wood", 3, 7, 0.012);
   block(upper, oak, 7.05, -3.89, 1.9, 2.22, 3, 2.87);
   block(upper, oak, 7.05, 3.25, 1.9, 1.5, 3, 2.87);

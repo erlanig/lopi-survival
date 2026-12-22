@@ -45,6 +45,7 @@ import { group, leaveGroup } from "./party";
 import { dailyActivity } from "./events";
 import { sunrise } from "./morning";
 import { journal, endingLine } from "./story";
+import { invite, visit } from "./lan";
 import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
 import { secondary } from "./playground";
@@ -227,7 +228,7 @@ function App() {
   const story = d.morning
     ? {
         title: "Pelukan jam lima",
-        line: "Panjat kasur sebelum pukul enam. Dekati Melati lalu pilih Tidur di dada Melati. Tunggu sampai ia tersenyum.",
+        line: "Panjat kasur sebelum pukul enam. Dekati Melati lalu pilih Tidur di dada Melati. Tunggu sampai ia tersenyum. Atau dekati ujung selimut di kaki Melati untuk mengusilinya.",
         place: [0, 0, 0, "Kamar Melati"],
       }
     : journal();
@@ -237,6 +238,34 @@ function App() {
       ? (300 + Math.floor(d.t)) % 1440
       : 540 + Math.floor(d.t);
   const today = new Date().toDateString();
+  const familyTasks = !net.active &&
+    party.slot < 0 &&
+    !d.morning &&
+    (d.free || d.t !== 480) && (
+      <div className="journal">
+        <b>Lan dan Melati · {d.pranks} poin usil</b>
+        <p>
+          Lan, kekasih Melati, datang pukul {d.free ? "17.00" : "16.30"}. Dekati
+          Lan di dekat sofa untuk minta digendong.
+        </p>
+        <small>
+          Gigit pelan kaki Melati (+5) atau jatuhkan vas di rak kamar (+5 utuh,
+          +15 pecah).
+        </small>
+        {!visit() && (
+          <button
+            className="daily"
+            onClick={() => {
+              invite();
+              show("");
+              mode("play");
+            }}
+          >
+            Undang Lan sekarang
+          </button>
+        )}
+      </div>
+    );
   const tasks =
     d.free && !d.morning ? (
       <section>
@@ -248,6 +277,7 @@ function App() {
           </p>
           <small>Coba mengeong di dekat Melati saat ia di rumah.</small>
         </div>
+        {familyTasks}
       </section>
     ) : (
       <section>
@@ -266,6 +296,7 @@ function App() {
             {!d.free && (d.morning ? "· +20 koin" : "· +30 koin")}
           </small>
         </div>
+        {familyTasks}
         {!d.free &&
           !d.morning &&
           [
@@ -458,7 +489,7 @@ function App() {
             </button>
           )}
           {(notice || d.sleep > 0 || Math.min(...d.stats) < 15) && (
-            <div className="notice">
+            <div className={d.carried ? "notice holding" : "notice"}>
               {notice ||
                 (d.sleep
                   ? d.morning

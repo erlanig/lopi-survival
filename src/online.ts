@@ -10,6 +10,7 @@ import {
   zoneAt,
   duration,
 } from "./activities";
+import { vases, vaseKey } from "./flowers";
 import { atRoost, fruit } from "./orchard";
 import { adventure, catalog, playAdventure } from "./adventures";
 import { earn, badge, profile } from "./day";
@@ -477,7 +478,13 @@ function incoming(type: string, v: any) {
   if (
     type === "push" &&
     net.host &&
-    ["gelas", "pulpen", "tisu", "Main"].includes(v)
+    [
+      "gelas",
+      "pulpen",
+      "tisu",
+      "Main",
+      ...vases.map((_, i) => vaseKey(i)),
+    ].includes(v)
   )
     net.hit?.(v);
   if (type !== "frame" || v?.game !== net.game) return;
@@ -511,10 +518,12 @@ function incoming(type: string, v: any) {
     const m = v.m;
     if (
       !Array.isArray(m.objects) ||
-      m.objects.length > 4 + fruit.length ||
+      m.objects.length > 4 + fruit.length + vases.length ||
       !m.objects.every(
-        (a: unknown) =>
-          Array.isArray(a) && a.length === 7 && a.every(Number.isFinite),
+        (a: unknown, i: number) =>
+          Array.isArray(a) &&
+          a.length === (i >= 4 + fruit.length ? 8 : 7) &&
+          a.every(Number.isFinite),
       ) ||
       !Array.isArray(m.fallen) ||
       !Array.isArray(m.points) ||

@@ -5,6 +5,7 @@ export function dawn() {
   Object.assign(d, {
     morning: true,
     minute: 0,
+    biteAt: -99,
     x: -1.04,
     y: 3,
     z: -2.7,
@@ -97,10 +98,20 @@ export function morningCamera(camera: T.Camera) {
     3.36 + 0.44 * T.MathUtils.smoothstep(d.y, 3, 3.62),
     -2.58,
   ).lerp(new T.Vector3(-2.15, 4.02, -2.945), f);
+  const foot =
+    T.MathUtils.smoothstep(d.z, -2.44, -1.48) *
+    T.MathUtils.smoothstep(d.y, 3.38, 3.6) *
+    (1 - f);
+  eye.lerp(new T.Vector3(-0.65, 4.73, -0.37), foot);
+  focus.lerp(new T.Vector3(-2.12, 3.86, -1.76), foot);
   const k = d.snuggle
     ? 1
     : (1 -
-        T.MathUtils.smoothstep(Math.hypot(d.x + 2.15, d.z + 2.81), 1.25, 2.1)) *
+        T.MathUtils.smoothstep(
+          Math.hypot(d.x + 2.15, d.z + 2.81 - foot),
+          1.25,
+          2.1,
+        )) *
       T.MathUtils.smoothstep(d.y, 2.5, 3);
   if (!k) return;
   const q = camera.quaternion.clone();

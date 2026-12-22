@@ -68,7 +68,12 @@ export function family(scene: T.Scene, ball: T.Mesh) {
   const routine = dailyRoute();
   function renderOwner(dt: number) {
     const role = net.active ? net.game : -1;
-    if (roaming()) {
+    if (!net.active && !d.free && d.t >= 450) {
+      owner.root.visible = shade.visible = true;
+      owner.root.position.set(2.55, 0, 3.17);
+      owner.root.rotation.y = 0.78;
+      owner.wave(d.t, 0);
+    } else if (roaming()) {
       const a = routine(dt);
       owner.root.visible = a.act !== "Bekerja";
       shade.visible = owner.root.visible && a.act !== "Tidur";
@@ -149,6 +154,9 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       owner.stand();
       renderOwner(dt);
     }
+    const tick = (d.morning ? d.minute : 60 + d.t) - d.biteAt;
+    if (tick >= 0 && tick < 0.66)
+      owner.tickle(Math.sin((tick / 0.66) * Math.PI));
     const pos = position(),
       age = d.t - d.reactionAt,
       playing = age < 5.8 && d.reaction === "Main bareng";
@@ -187,6 +195,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
     raw.root.visible = pos.distanceTo(camera.position) > 0.45;
     shadow.visible = raw.root.visible;
     tag.visible =
+      !d.carried &&
       raw.root.visible &&
       age > 6 &&
       Math.hypot(d.x - pos.x, d.z - pos.z) < 3.2 &&
@@ -223,7 +232,19 @@ export function family(scene: T.Scene, ball: T.Mesh) {
     camera.position.set(1.68, 1.01, 0.1 + progress * 0.21);
     camera.lookAt(1.96, 0.73, 3.12);
   }
-  return { position, update, home };
+  function feet() {
+    if (!owner.root.visible || net.active) return;
+    if (d.morning || (d.free && owner.root.rotation.x > 1)) {
+      if (d.y >= 3.55 && Math.hypot(d.x + 2.15, d.z + 1.72) < 0.51)
+        return [-2.15, -1.72];
+    } else if (
+      d.y < 0.2 &&
+      Math.hypot(d.x - owner.root.position.x, d.z - owner.root.position.z) <
+        0.67
+    )
+      return [owner.root.position.x, owner.root.position.z];
+  }
+  return { position, update, home, feet };
 }
 
 function woman(s: T.Scene) {
@@ -271,10 +292,10 @@ function woman(s: T.Scene) {
     root,
     "#d88796",
     0,
-    0.513,
+    0.643,
     -0.023,
     0.948,
-    1.17,
+    0.91,
     0.396,
     0.154,
   );
@@ -438,13 +459,20 @@ function woman(s: T.Scene) {
   }
   return {
     root,
+    tickle(strength: number) {
+      legs[0].rotation.x += 0.14 * strength;
+      head.rotation.y += 0.17 * strength;
+    },
     sleep(t: number) {
       blanket.visible = true;
       root.rotation.set(Math.PI / 2, Math.PI, 0, "YXZ");
       root.position.set(-2.15, 3.817, -1.59);
       torso.rotation.x = 0;
       torso.position.z = -breath(t);
-      legs.forEach((l) => (l.rotation.x = 0));
+      legs.forEach((l) => {
+        l.rotation.x = -0.051;
+        l.children[2].visible = false;
+      });
       head.position.z = -0.11;
       head.rotation.set(0.06, -0.09, 0);
       eyes.forEach((o) => (o.scale.y = 0.035));
@@ -455,6 +483,7 @@ function woman(s: T.Scene) {
     },
     stand() {
       blanket.visible = false;
+      legs.forEach((l) => (l.children[2].visible = true));
       root.rotation.x = 0;
       head.position.z = -0.023;
       torso.position.z = 0;

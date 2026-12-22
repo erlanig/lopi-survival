@@ -1,3 +1,4 @@
+import { lan, askLan, down, visit } from "./lan";
 import { groupCats, group } from "./party";
 import { eventModels, roaming } from "./events";
 import { tickMorning, morningPrompt, snuggle, morningCamera } from "./morning";
@@ -30,6 +31,7 @@ import {
   stick,
   profile,
   interact,
+  mischief,
   tone,
   sofa,
 } from "./day";
@@ -59,6 +61,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
   loadedScene();
   const climbFocus = new T.Vector3();
   const groupUpdate = groupCats(scene);
+  const visitor = net.active || groupUpdate ? null : lan(scene);
+  const bite = "Gigit pelan kaki Melati";
+  const biting = () => (d.morning ? d.minute : 60 + d.t) - d.biteAt < 0.66;
   const events = eventModels(scene);
   let pushed = 0;
   const nest = roostMotion();
@@ -177,6 +182,11 @@ export function game(scene: T.Scene, camera: T.Camera) {
         return;
       }
     }
+    if (
+      d.carried &&
+      (!visit() || d.y > 0.2 || Math.hypot(d.x - 0.69, d.z - 2.53) > 1.1)
+    )
+      d.carried = false;
     const climbing = extras.climb.active();
     if (net.active && net.game === 19) {
       const e = net.match.extra;
@@ -212,7 +222,14 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const keyboard = horizontal !== 0 || forward !== 0;
     const a = keyboard ? horizontal : stick.x,
       b = keyboard ? forward : -stick.z;
+    if (d.carried) {
+      hold = false;
+      keys.delete("JumpTap");
+      keys.delete("KeyQ");
+    }
     const locked =
+      d.carried ||
+      biting() ||
       (nesting > 0 && nesting < 1) ||
       climbing ||
       (net.active && blind()) ||
@@ -427,8 +444,18 @@ export function game(scene: T.Scene, camera: T.Camera) {
     near = extras.prompt() || hidingPrompt() || near;
     if (net.active && net.game === 15 && !net.host) near = "Ganti wujud";
     if (net.active && net.game === 19) near = "Pukul bantal";
+    const vase = !hidden() && (!net.active || !blind()) ? physics.prompt() : "";
+    if (vase) near = vase;
     if (d.sleep) near = "Bangun";
-    if (d.morning) near = morningPrompt();
+    if (d.morning) near = vase || morningPrompt();
+    const feet = friends.feet();
+    if (!hidden() && !d.sleep && ground) {
+      if (feet && (d.morning ? d.minute : 60 + d.t) - d.biteAt >= 8)
+        near = bite;
+      if (visitor && (d.carried || !extras.prompt()) && near !== "Sambut")
+        near = visitor.prompt() || near;
+    }
+    if (biting()) near = "";
     if (climbing || (nesting > 0 && nesting < 1)) near = "";
     const tease = keys.delete("KeyG");
     if (tease && near === "Rawing") {
@@ -437,7 +464,14 @@ export function game(scene: T.Scene, camera: T.Camera) {
       until = d.t + 0.5;
     }
     if (keys.delete("KeyE") && near) {
-      if (d.morning) snuggle();
+      if (near === bite && feet) {
+        angle = Math.atan2(d.x - feet[0], d.z - feet[1]);
+        d.biteAt = d.morning ? d.minute : 60 + d.t;
+        mischief(5, "Melati • Ih, geli!");
+        tone(390, 0.17, 590);
+      } else if (near === askLan || near === down) visitor?.use();
+      else if (vase && near === vase) physics.push(vase);
+      else if (d.morning) snuggle();
       else if (near === "Bangun") d.sleep = 0;
       else {
         if (near === "Ganti wujud") {
@@ -602,8 +636,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
       (!ground && !extras.climb.active()) ||
         progress > 0 ||
         (d.snuggle === 1 && d.phase < 0.73),
-      !d.morning && !nesting && !tilt && t < until ? action : "",
-      nesting === 1 || (!tilt && (hold || !free(x, y, z, 0.12, 0.4))),
+      biting()
+        ? "Gigit"
+        : !d.morning && !nesting && !tilt && t < until
+          ? action
+          : "",
+      d.carried ||
+        biting() ||
+        nesting === 1 ||
+        (!tilt && (hold || !free(x, y, z, 0.12, 0.4))),
       spin / 12,
       tilt,
     );
@@ -702,6 +743,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       (scene.background as T.Color).lerp(midnight, night);
     }
     friends.update(dt, camera);
+    visitor?.render(dt, cat.root, camera, shadow, footSpeed);
     groupUpdate?.(dt, camera, angle, footSpeed, tilt);
     if (progress > 0) {
       const i = boarding;

@@ -1142,3 +1142,12 @@ h3 {
     font-size: 11px;
   }
 }
+
+.notice.holding {
+  left: auto;
+  right: 3%;
+  translate: none;
+  max-width: 25%;
+  top: 34%;
+  font-size: clamp(11px, 1.4vw, 15px);
+}

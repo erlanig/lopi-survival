@@ -19,7 +19,7 @@ const [a, c] = await Promise.all(
   ),
 );
 for (const p of [a, c]) {
-  p.setDefaultTimeout(26000);
+  p.setDefaultTimeout(55000);
   await p.addInitScript((direct) => {
     const Original = window.WebSocket;
     if (!direct)
@@ -74,6 +74,21 @@ try {
       );
     console.log("Playing", i);
     if (i === 12) {
+      await c.evaluate(() =>
+        Object.assign(window.day.d, {
+          x: 0.68,
+          y: 4.48,
+          z: -4.52,
+          yaw: Math.PI / 2,
+        }),
+      );
+      await a.waitForFunction(() => window.online.net.remote.y > 4.4);
+      await c.locator(".action").filter({ hasText: "Senggol vas 6" }).click();
+      for (const p of [a, c])
+        await p.waitForFunction(
+          () => window.online.net.match.objects.at(-1)?.[7] === 2,
+        );
+      console.log("Vase sync OK");
       await a.evaluate(() => (window.online.net.match.time = 900));
       await c.waitForFunction(() => window.online.net.match.time > 900);
     }

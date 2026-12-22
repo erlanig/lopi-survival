@@ -356,11 +356,13 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
       head.rotation.x +=
         ((nap > 0.01
           ? -0.22 * nap
-          : action === "Makan" || action === "Minum"
-            ? -0.75 + 0.15 * Math.sin(t * 17)
-            : action === "Meong"
-              ? 0.28
-              : 0.04 * Math.sin(t * 2)) -
+          : action === "Gigit"
+            ? -0.62 + 0.28 * Math.sin((d.morning ? d.minute : t) * 24)
+            : action === "Makan" || action === "Minum"
+              ? -0.75 + 0.15 * Math.sin(t * 17)
+              : action === "Meong"
+                ? 0.28
+                : 0.04 * Math.sin(t * 2)) -
           head.rotation.x) *
         smooth;
       head.rotation.y +=

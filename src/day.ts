@@ -21,6 +21,13 @@ export const fresh = (day = 1) => ({
   keys: 0,
   mouse: 0,
   pranks: 0,
+  biteAt: -99,
+  carried: false,
+  cuddles: 0,
+  lanCalled: -999,
+  lanLast: -999,
+  carryAt: -999,
+  lanSeen: false,
   fallen: [] as string[],
   objects: [] as number[][],
   help: false,
@@ -193,6 +200,7 @@ export function start(reset = false) {
   );
 }
 export function sofa() {
+  d.carried = false;
   if (d.morning) {
     d.snuggle = 0;
     d.sleep = 0;
@@ -267,6 +275,7 @@ export function advance(
   if (d.empty >= 15) {
     d.help = true;
     d.empty = 0;
+    d.carried = false;
     d.x = -2.4;
     d.z = -3.5;
     d.y = 0;
@@ -292,6 +301,7 @@ export function advance(
     tone();
   }
   if (d.t === 480) {
+    d.carried = false;
     if (profile.paid < d.day) {
       d.reward = bonus();
       profile.xp += d.reward;
@@ -303,6 +313,13 @@ export function advance(
     tone(784, 1.5);
     mode("home");
   } else if (Math.floor(old / 30) !== Math.floor(d.t / 30)) save();
+}
+export function mischief(n: number, msg: string) {
+  d.pranks += n;
+  profile.xp += n;
+  if (d.pranks >= 30) badge("Raja kenakalan");
+  notify(msg + " • +" + n + " poin usil");
+  save();
 }
 export function gain(i: number, v: number) {
   d.stats[i] = Math.max(0, Math.min(100, d.stats[i] + v));
