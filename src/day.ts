@@ -2,6 +2,9 @@ import { openDB } from "idb";
 import { create } from "zustand";
 export const fresh = (day = 1) => ({
   day,
+  vet: 0,
+  vetTime: 0,
+  vetBeats: 0,
   free: false,
   morning: false,
   meowAt: -10,
@@ -82,6 +85,8 @@ export const profile = {
   sound: true,
   quality: true,
   invert: false,
+  follow: true,
+  vetDay: 0,
   steady: false,
   sens: 1,
 };
@@ -117,7 +122,7 @@ export const ui = create(() => ({
 }));
 export const set = ui.setState;
 export const keys = new Set<string>();
-export const stick = { x: 0, z: 0, pitch: 0.32 };
+export const stick = { x: 0, z: 0, manualUntil: 0, pitch: 0.32 };
 let db: Awaited<ReturnType<typeof openDB>>;
 export async function load() {
   try {
@@ -246,7 +251,7 @@ export function advance(
     return;
   }
   const old = d.t;
-  d.t = Math.min(480, d.t + dt);
+  d.t = Math.min(d.vet ? 479.99 : 480, d.t + dt);
   for (const [t, msg] of events)
     if (old < t && d.t >= t) {
       if (t === 8 && [8, 10].includes(d.day)) continue;

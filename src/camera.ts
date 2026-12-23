@@ -74,7 +74,8 @@ export function follow(scene: T.Scene, camera: T.Camera) {
         "ArrowDown",
         "ArrowUp",
       ].some((k) => keys.has(k));
-    const socialGoal = asleep || profile.steady || steering ? 0 : near;
+    const socialGoal =
+      asleep || profile.steady || steering || manualView() ? 0 : near;
     if (social < 0.01)
       side =
         (friend.x - player.x) * Math.cos(yaw) -
@@ -156,5 +157,42 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     }
     camera.position.copy(focus).addScaledVector(dir, dist);
     camera.lookAt(focus);
+  };
+}
+
+export const manualView = () => performance.now() < stick.manualUntil;
+// A held direction stays in world space while the lens catches up.
+export function steeringFrame() {
+  let anchor = 0,
+    active = false,
+    input = 0,
+    duration = 0;
+  return (a: number, b: number, dt: number, locked: boolean) => {
+    const direction = Math.atan2(-a, b);
+    if (
+      locked ||
+      !profile.follow ||
+      profile.steady ||
+      manualView() ||
+      b < -0.05 ||
+      Math.hypot(a, b) < 0.12
+    ) {
+      active = false;
+      return d.yaw;
+    }
+    if (!active || Math.abs(direction - input) > 0.55) {
+      anchor = d.yaw;
+      duration = 0;
+      active = true;
+      input = direction;
+    }
+    duration += dt;
+    if (duration > 0.22) {
+      const target = anchor + direction;
+      d.yaw +=
+        Math.atan2(Math.sin(target - d.yaw), Math.cos(target - d.yaw)) *
+        (1 - Math.exp(-dt * 2.4));
+    }
+    return anchor;
   };
 }

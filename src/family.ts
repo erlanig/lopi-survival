@@ -292,11 +292,11 @@ export function family(scene: T.Scene, ball: T.Mesh) {
   };
 }
 
-function woman(s: T.Scene) {
+export function woman(s: T.Object3D, doctor = false) {
   const root = put(s, new T.Group()),
     skin = "#ffcdad",
-    hair = "#362126",
-    blouse = "#fff6e9",
+    hair = doctor ? "#633b2a" : "#362126",
+    blouse = doctor ? "#198984" : "#fff6e9",
     denim = "#415475";
   root.visible = false;
   function loft(p: T.Group, c: string, rows: number[][], x = 0, y = 0, z = 0) {
@@ -346,6 +346,20 @@ function woman(s: T.Scene) {
   );
   blanket.visible = false;
   const torso = put(root, new T.Group(), 0, 0.927, 0);
+  if (doctor) {
+    const tube = put(
+      torso,
+      new T.Mesh(
+        new T.TorusGeometry(0.081, 0.008, 6, 28, Math.PI * 1.45),
+        new T.MeshStandardMaterial({ color: "#20334a" }),
+      ),
+      0,
+      0.397,
+      -0.125,
+    );
+    tube.rotation.z = Math.PI * 0.78;
+    egg(torso, "#dfe8f0", 0.077, 0.31, -0.13, 0.033, 0.033, 0.013);
+  }
   loft(torso, skin, [
     [0.448, 0.059, 1],
     [0.54, 0.052, 1],

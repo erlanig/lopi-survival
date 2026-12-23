@@ -2,6 +2,18 @@
 
 Hari Lopi dimulai pukul 05.00 di kamar Melati, kecuali episode kesepuluh saat kamu menjadi Iwing. Dalam satu menit pertama, tekan **E** atau sentuh **Naik kasur**, lalu **Tidur di dada Melati**. Tunggu empat detik untuk mendapat 20 koin dalam mode cerita. Pilih **Bangun bersama** atau tunggu hingga pagi berakhir. **Lewati pagi** langsung memulai sesi 09.00–17.00 selama delapan menit aktif. Cari mangkuk di dapur, ketik tiga kali di laptop, lalu bawa boneka tikus dari bawah kursi ke karpet setelah pukul 13.00.
 
+## Selimut pemberani
+
+Ketuk petunjuk jarak di atas layar untuk mengarahkan kamera ke tujuan selama misi. Setelah pagi, buka **Jurnal Melati → Ke dokter hewan** saat bermain solo sebagai Lopi. Pada hari kedelapan, selesaikan dulu cerita Raize. Ambil selimut di karpet pink, keluar melalui pintu depan dan cari lingkaran emas di pintu kiri belakang Raize. Tekan E atau sentuh tombol aksi untuk membuka pintu, lalu naik. Melati menyetir secara otomatis. Geser layar untuk melihat sekitar atau pilih **Lewati perjalanan**.
+
+Di klinik, daftar di meja kiri. Berdiri diam selama dua detik di tengah timbangan, lalu dekati dokter di selimut pink. Tekan F, E, atau tombol Meong saat hati membesar. Setelah tiga kali berhasil, kembali ke pintu keluar dan naik Raize untuk pulang. Waktu cerita berhenti selama perjalanan dan pemeriksaan. Progres tersimpan setiap berganti tahap di mode cerita. Kunjungan pertama per hari cerita memberi 40 koin dan membuka lencana **Pasien pemberani**. Kunjungan ulang dan Free Roam solo adalah latihan tanpa hadiah.
+
+## Kamera
+
+Tahan arah gerak untuk membuat kamera mengikuti Lopi. Geser layar atau gunakan panah kiri dan kanan untuk mengatur sendiri arah pandang. Saat mundur kamera tetap menghadap ke depan. Matikan **Ikuti arah gerak** di Pengaturan bila ingin selalu mengatur kamera sendiri. **Kurangi gerak kamera** juga menonaktifkan putaran otomatis.
+
+Uji alur klinik dengan `node vet.mjs` dan kontrol dengan `node controls.mjs` di Chrome.
+
 ## Lan dan Melati
 
 Di mode cerita, Lan datang pada 16.30 atau setelah hadiah ulang tahun selesai pada episode ketujuh. Dalam Free Roam solo ia berkunjung pukul 17.00–21.00. Selepas misi pagi, buka jurnal dan pilih **Undang Lan sekarang** untuk kunjungan lebih awal. Dekati Lan di dekat sofa, lalu pilih **Minta digendong**. Tekan E atau tombol aksi untuk turun. Minta tiga kali untuk mendapatkan lencana **Manja sama Lan**.

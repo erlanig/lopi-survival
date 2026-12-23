@@ -284,7 +284,7 @@ export function keepsakes(scene: T.Scene) {
     const [x, y, z] = journal().place || [1.24, 0, 2.78];
     if (d.day === 7 && d.chapter === 4) root.position.set(-1.55, 0.087, 0.43);
     else root.position.set(x, y + 0.055, z);
-    root.visible = !d.morning && !d.free && Math.abs(d.y - y) < 1.4;
+    root.visible = !d.vet && !d.morning && !d.free && Math.abs(d.y - y) < 1.4;
     const selected =
       d.day <= 10
         ? clues[d.day - 1][d.chapter]

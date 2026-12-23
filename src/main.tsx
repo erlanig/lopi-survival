@@ -50,6 +50,7 @@ import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
 import { secondary } from "./playground";
 import { zoneName } from "./activities";
+import { faceGoal, stage, away, driving, tripHint } from "./vet";
 import { game } from "./game";
 import "@fontsource-variable/nunito";
 import "./style.css";
@@ -85,7 +86,7 @@ function App() {
   const refresh = () => set({ tick: performance.now() });
   const play = m === "play",
     menu = m === "menu",
-    resume = d.morning || (d.t > 0 && d.t < 480);
+    resume = !!d.vet || d.morning || (d.t > 0 && d.t < 480);
   useEffect(() => {
     const resetInput = () => {
       pointer.current = null;
@@ -185,7 +186,9 @@ function App() {
       }
     };
   }, [panel, m, session.page]);
-  function toggle(k: "music" | "sound" | "quality" | "invert" | "steady") {
+  function toggle(
+    k: "music" | "sound" | "quality" | "invert" | "steady" | "follow",
+  ) {
     p[k] = !p[k];
     save();
     refresh();
@@ -370,6 +373,7 @@ function App() {
                 dy = e.clientY - drag.y;
               drag.x = e.clientX;
               drag.y = e.clientY;
+              stick.manualUntil = performance.now() + 1200;
               d.yaw += dx * 0.006 * p.sens;
               stick.pitch = Math.max(
                 -0.2,
@@ -453,7 +457,7 @@ function App() {
           {!ready && <div className="veil">Menyiapkan rumah…</div>}
           {!net.active && (
             <>
-              <div className="stats">
+              <div hidden={away()} className="stats">
                 {[Drumstick, Droplet, Zap, Heart].map((Icon, i) => (
                   <div
                     key={i}
@@ -470,7 +474,7 @@ function App() {
                 ))}
               </div>
               <div className="top">
-                <b className="time">
+                <b hidden={away()} className="time">
                   <Clock /> {String(Math.floor(minutes / 60)).padStart(2, "0")}.
                   {String(minutes % 60).padStart(2, "0")}
                 </b>
@@ -518,34 +522,54 @@ function App() {
             >
               <BookOpen size={17} />
               <span>
-                {d.morning
-                  ? story.title
-                  : d.free
-                    ? "Free Roam"
-                    : story.title + " · " + d.chapter + "/4"}
+                {d.vet
+                  ? "Kunjungan klinik"
+                  : d.morning
+                    ? story.title
+                    : d.free
+                      ? "Free Roam"
+                      : story.title + " · " + d.chapter + "/4"}
                 <small>
-                  {d.free && !d.morning
-                    ? dailyActivity(d.t)
-                    : story.place?.[3] || "Selesai"}
+                  {d.vet
+                    ? "Tahap " + d.vet + " dari 9"
+                    : d.free && !d.morning
+                      ? dailyActivity(d.t)
+                      : story.place?.[3] || "Selesai"}
                 </small>
               </span>
             </button>
           )}
-          <div className="where">
-            <Coins size={16} />{" "}
-            {party.slot >= 0
-              ? party.code + " · " + party.count + "/4"
-              : p.coins + " · " + zoneName(d.x, d.y, d.z)}
-          </div>
-          {alternate && (
+          {d.vet ? (
+            <button
+              type="button"
+              className="where vetHint"
+              disabled={driving()}
+              onClick={faceGoal}
+              title="Arahkan kamera ke tujuan"
+            >
+              {!driving() && "◎ "}
+              {tripHint()}
+            </button>
+          ) : (
+            <div className="where">
+              <Coins size={16} />{" "}
+              {party.slot >= 0
+                ? party.code + " · " + party.count + "/4"
+                : p.coins + " · " + zoneName(d.x, d.y, d.z)}
+            </div>
+          )}{" "}
+          {!away() && alternate && (
             <button className="alternate" onPointerDown={() => press("KeyQ")}>
               <kbd>Q</kbd>
               {alternate}
             </button>
           )}
           <div className="desktop">
-            WASD • Gerak　 ← → • Belok　 Spasi • Lompat　 Shift • Lari　 F •
-            Meong
+            {driving()
+              ? "Geser untuk melihat sekitar"
+              : away()
+                ? "WASD • Gerak　 Geser • Kamera　 F • Meong"
+                : "WASD • Gerak　 ← → • Belok　 Spasi • Lompat　 Shift • Lari　 F • Meong"}
           </div>
           {prompt === "Rawing" && (
             <div className="choices">
@@ -568,7 +592,7 @@ function App() {
                 : prompt}
             </button>
           )}
-          <div className="touch">
+          <div className="touch" hidden={driving()}>
             <div
               className="stick"
               onPointerDown={(e) => {
@@ -588,6 +612,7 @@ function App() {
               <Cat />
             </button>
             <button
+              hidden={away()}
               aria-label="Lompat"
               onPointerDown={(e) => {
                 press("Space");
@@ -632,7 +657,14 @@ function App() {
             {panel === "Pengaturan" && (
               <>
                 {(
-                  ["music", "sound", "quality", "steady", "invert"] as const
+                  [
+                    "music",
+                    "sound",
+                    "quality",
+                    "steady",
+                    "invert",
+                    "follow",
+                  ] as const
                 ).map((k, i) => (
                   <label key={k}>
                     {
@@ -642,6 +674,7 @@ function App() {
                         "Grafis tinggi",
                         "Kurangi gerak kamera",
                         "Balik sumbu Y",
+                        "Ikuti arah gerak",
                       ][i]
                     }
                     <input
@@ -771,7 +804,74 @@ function App() {
             )}
             {panel === "Misi" && (
               <>
-                {tasks}
+                {!net.active &&
+                  party.slot < 0 &&
+                  m === "pause" &&
+                  (d.free || d.day !== 10) && (
+                    <section className="visit">
+                      <strong>Selimut pemberani</strong>
+                      {d.vet ? (
+                        <>
+                          <p>{tripHint()}</p>
+                          <button
+                            className="primary"
+                            onClick={() => {
+                              show("");
+                              mode("play");
+                            }}
+                          >
+                            Lanjutkan kunjungan
+                          </button>
+                          <button
+                            className="link"
+                            onClick={() => {
+                              stage(0);
+                              show("");
+                              mode("play");
+                            }}
+                          >
+                            Batalkan dan kembali ke sofa
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <p>
+                            Melati mengajak Lopi periksa ke dokter hewan. Bawa
+                            selimut dari karpet pink ke Raize agar Lopi tenang
+                            di jalan.
+                          </p>
+                          {d.morning ? (
+                            <p>Tersedia setelah pagi.</p>
+                          ) : d.day === 8 && d.chapter < 4 ? (
+                            <p>Selesaikan cerita hari ini dulu.</p>
+                          ) : d.carried ||
+                            d.hidden ||
+                            d.sleep ||
+                            d.crate[3] === 1 ? (
+                            <p>
+                              Bangun, keluar dari persembunyian dan letakkan
+                              barang dulu.
+                            </p>
+                          ) : (
+                            <button
+                              className="primary"
+                              onClick={() => {
+                                stage(1);
+                                show("");
+                                mode("play");
+                              }}
+                            >
+                              Ke dokter hewan{" "}
+                              {d.free || p.vetDay >= d.day
+                                ? "· Latihan"
+                                : "· +40 koin"}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </section>
+                  )}
+                {!d.vet && tasks}
                 <p>
                   Kenakalan {d.pranks} •{" "}
                   {d.pranks >= 30
@@ -806,11 +906,12 @@ function App() {
                 <button
                   className="link"
                   onClick={() => {
-                    sofa();
+                    if (away()) stage(0);
+                    else sofa();
                     mode("play");
                   }}
                 >
-                  Kembali ke sofa
+                  {away() ? "Batalkan kunjungan dan pulang" : "Kembali ke sofa"}
                 </button>
                 <button
                   className="link"

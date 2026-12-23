@@ -5,6 +5,7 @@ import { contact } from "./surfaces";
 
 // Body stations run from the grille to the rear hatch, in metres.
 export function raize(scene: T.Group) {
+  const wheels: T.Group[] = [];
   const car = put(scene, new T.Group(), 5.65, 0, 8.6);
   const ivory = "#f8f9fa",
     glass = "#233745",
@@ -183,13 +184,15 @@ export function raize(scene: T.Group) {
         z,
       );
       arch.rotation.y = Math.PI / 2;
+      const hub = put(car, new T.Group(), 0, 0.333, z);
+      wheels.push(hub);
       const disc = (
         radius: number,
         width: number,
         offset: number,
         c: string,
       ) => {
-        const m = cyl(car, c, x(offset), 0.333, z, radius, width);
+        const m = cyl(hub, c, x(offset), 0, 0, radius, width);
         m.rotation.z = Math.PI / 2;
       };
       disc(0.329, 0.226, 0.806, "#181920");
@@ -199,11 +202,11 @@ export function raize(scene: T.Group) {
       for (let j = 0; j < 10; j++) {
         const a = (j * Math.PI) / 5;
         box(
-          car,
+          hub,
           "#43464b",
           x(0.952),
-          0.333 + 0.13 * Math.cos(a),
-          z + 0.13 * Math.sin(a),
+          0.13 * Math.cos(a),
+          0.13 * Math.sin(a),
           0.02,
           0.177,
           0.041,
@@ -290,26 +293,29 @@ export function raize(scene: T.Group) {
   for (const wing of wings) wing.userData.dynamic = true;
   let last = 0,
     delay = 0;
-  return (dt: number) => {
-    const spot = hidden();
-    if (spot !== last) {
-      last = spot;
-      delay = 0.32;
-    }
-    delay -= dt;
-    const open = doors(),
-      k = 1 - Math.exp(-dt * 6.75);
-    wings.forEach((wing, i) => {
-      const axis = i === 4 ? "x" : "y";
-      const target =
-        open & (1 << i) || (delay > 0 && spot === i + 3)
-          ? i === 4
-            ? -1.86
-            : i < 2
-              ? -1.21
-              : 1.21
-          : 0;
-      wing.rotation[axis] += (target - wing.rotation[axis]) * k;
-    });
-  };
+  return Object.assign(
+    (dt: number, override?: number) => {
+      const spot = hidden();
+      if (spot !== last) {
+        last = spot;
+        delay = 0.32;
+      }
+      delay -= dt;
+      const open = override ?? doors(),
+        k = 1 - Math.exp(-dt * 6.75);
+      wings.forEach((wing, i) => {
+        const axis = i === 4 ? "x" : "y";
+        const target =
+          open & (1 << i) || (delay > 0 && spot === i + 3)
+            ? i === 4
+              ? -1.86
+              : i < 2
+                ? -1.21
+                : 1.21
+            : 0;
+        wing.rotation[axis] += (target - wing.rotation[axis]) * k;
+      });
+    },
+    { car, wheels },
+  );
 }

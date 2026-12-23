@@ -179,7 +179,7 @@ export function playground(scene: T.Scene) {
         0.9
     )
       return "Cek kardus";
-    if (!net.active && !d.free && !d.morning && storyPrompt())
+    if (!net.active && !d.free && !d.vet && !d.morning && storyPrompt())
       return storyPrompt();
     if (!net.active && !d.free && d.day === 8 && d.chapter < 4 && i >= 0)
       return "";

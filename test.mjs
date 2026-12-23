@@ -119,11 +119,10 @@ try {
       const { d } = await import("/src/day.ts");
       Object.assign(d, { t: 466, x: 1.95, z: 3.19 });
     });
-    await page.waitForSelector(".action");
+    await page.locator(".action").filter({ hasText: "Sambut" }).waitFor();
     await page.keyboard.press("e");
-    await page.waitForFunction(
-      async () => (await import("/src/day.ts")).d.greeted,
-    );
+    await page.locator(".action").filter({ hasText: "Gigit pelan" }).waitFor();
+    assert.equal((await state()).greeted, true);
     const reward = await page.evaluate(async () => {
       const s = await import("/src/day.ts");
       Object.assign(s.d, { x: 0, z: 1.3 });

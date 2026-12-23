@@ -1151,3 +1151,45 @@ h3 {
   top: 34%;
   font-size: clamp(11px, 1.4vw, 15px);
 }
+
+[hidden] {
+  display: none !important;
+}
+.visit {
+  padding: 14px;
+  border-radius: 18px;
+  background: #dff3e9;
+  color: #245f54;
+  margin: 10px 0;
+}
+.visit p {
+  font-size: 15px;
+  line-height: 1.4;
+  margin: 8px;
+}
+.where.vetHint {
+  pointer-events: auto;
+  min-height: 0;
+  height: auto;
+  width: max-content;
+  box-shadow: none;
+  border: none;
+  background: #154f4bee;
+  color: #fff8de;
+  text-align: center;
+  max-width: 45vw;
+  white-space: normal;
+}
+@media (max-width: 850px) {
+  .where.vetHint {
+    top: 4%;
+    max-width: 38vw;
+    font-size: 11px;
+  }
+}
+@media (max-width: 620px) {
+  .where.vetHint {
+    top: 21%;
+    max-width: 75vw;
+  }
+}

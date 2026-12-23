@@ -18,7 +18,8 @@ import {
 } from "./online";
 import { family } from "./family";
 import { finish, contact } from "./surfaces";
-import { follow } from "./camera";
+import { stage, departure, travel, away, atHome, board } from "./vet";
+import { follow, manualView, steeringFrame } from "./camera";
 import * as T from "three";
 import { house } from "./house";
 import { kitten, put, cyl } from "./model";
@@ -72,6 +73,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
     (net.active && ![12, 25].includes(net.game)) || groupUpdate
       ? null
       : lan(scene);
+  const guide = departure(scene),
+    steer = steeringFrame();
+  let trip: ReturnType<typeof travel> | undefined,
+    traveling = false;
   const bite = "Gigit pelan kaki Melati";
   const biting = () => (d.morning ? d.minute : 60 + d.t) - d.biteAt < 0.66;
   const events = eventModels(scene);
@@ -181,6 +186,11 @@ export function game(scene: T.Scene, camera: T.Camera) {
     ground = true;
   }
   function step(dt: number) {
+    if (d.vet === 3 && d.vetTime > 0) {
+      d.vetTime += dt;
+      if (d.vetTime > 0.93) stage(4);
+      return;
+    }
     if (d.morning) {
       tickMorning(dt);
       if (!d.morning) {
@@ -235,8 +245,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (keys.delete("CancelJump")) hold = false;
     const steering = +keys.has("ArrowLeft") - +keys.has("ArrowRight");
     if (!d.sleep && !hidden()) d.yaw += steering * dt * 2.64;
-    const sin = Math.sin(d.yaw),
-      cos = Math.cos(d.yaw);
+    if (steering) stick.manualUntil = performance.now() + 1100;
     const horizontal = +keys.has("KeyD") - +keys.has("KeyA");
     const forward =
       +(keys.has("KeyW") || keys.has("ArrowUp")) -
@@ -265,6 +274,14 @@ export function game(scene: T.Scene, camera: T.Camera) {
         d.stats[2] >= 15 &&
         mag > 0 &&
         !d.sleep;
+    const frameYaw = steer(
+        a,
+        b,
+        dt,
+        locked || !!d.sleep || d.morning || (d.y > 3 && d.z > 15),
+      ),
+      sin = Math.sin(frameYaw),
+      cos = Math.cos(frameYaw);
     const dx = (a * cos - b * sin) / Math.max(1, mag),
       dz = (-a * sin - b * cos) / Math.max(1, mag);
     speed = d.sleep ? 0 : Math.min(1, mag) * (run ? 2.25 : 1.15);
@@ -274,7 +291,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       Math.cos(Math.atan2(-dx, -dz) - angle),
     );
     const turnRate =
-      !flight && !locked && !d.sleep && (speed || steering)
+      !flight && !locked && !d.sleep && (speed || steering || manualView())
         ? T.MathUtils.clamp(
             (speed
               ? delta
@@ -475,11 +492,17 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (d.morning) near = vase || morningPrompt();
     const feet = friends.feet();
     if (!hidden() && !d.sleep && ground) {
-      if (feet && (d.morning ? d.minute : 60 + d.t) - d.biteAt >= 8)
+      if (
+        near !== "Sambut" &&
+        feet &&
+        (d.morning ? d.minute : 60 + d.t) - d.biteAt >= 8
+      )
         near = bite;
       if (visitor && (d.carried || (!extras.prompt() && near !== "Sambut")))
         near = visitor.prompt() || near;
     }
+    const tripPrompt = atHome();
+    if (tripPrompt) near = tripPrompt;
     if (biting()) near = "";
     if (climbing || (nesting > 0 && nesting < 1)) near = "";
     const tease = keys.delete("KeyG");
@@ -489,7 +512,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
       until = d.t + 0.5;
     }
     if (keys.delete("KeyE") && near) {
-      if (near === bite && feet) {
+      if (tripPrompt && tripPrompt === near) {
+        board();
+        return;
+      } else if (near === bite && feet) {
         angle = Math.atan2(d.x - feet[0], d.z - feet[1]);
         d.biteAt = d.morning ? d.minute : 60 + d.t;
         mischief(5, "Melati • Ih, geli!");
@@ -571,13 +597,31 @@ export function game(scene: T.Scene, camera: T.Camera) {
       return;
     }
     if (net.active && !net.started) return;
+    if (away()) {
+      trip ??= travel(scene, camera);
+      traveling = true;
+      trip.frame(dt);
+      return;
+    }
+    if (traveling) {
+      trip?.restore();
+      traveling = false;
+      progress = 0;
+      moveX = moveZ = vy = flight = buffer = 0;
+      ground = true;
+      hold = false;
+      angle = priorAngle = d.yaw;
+      prev.set(d.x, d.y, d.z);
+    }
+    guide();
     buffer += dt;
-    while (buffer >= 1 / 60 && ui.getState().mode === "play") {
+    while (!away() && buffer >= 1 / 60 && ui.getState().mode === "play") {
       prev.set(d.x, d.y, d.z);
       priorAngle = angle;
       step(1 / 60);
       buffer -= 1 / 60;
     }
+    if (away()) return;
     const { x, y, z, yaw, t } = d;
     world.update(
       dt,
@@ -631,17 +675,19 @@ export function game(scene: T.Scene, camera: T.Camera) {
           -dt * 1.55,
           dt * 1.55,
         );
-    const spot = hidden();
+    const entering = d.vet === 3 && d.vetTime > 0;
+    const spot = entering ? 4 : hidden();
     const insideCar = spot >= 3 && spot <= 7;
     if (insideCar) boarding = spot - 3;
     progress = T.MathUtils.clamp(
-      progress + (insideCar ? 1 : -1) * dt * 2.4,
+      progress + (insideCar ? 1 : -1) * dt * (entering ? 1.4 : 2.4),
       0,
       1,
     );
     const jump = T.MathUtils.smoothstep(progress, 0, 1);
     shadow.visible = !spot && progress === 0;
-    cat.root.visible = (!spot || spot === 9 || insideCar) && progress < 1;
+    cat.root.visible =
+      (!spot || spot === 9 || insideCar) && (entering || progress < 1);
     cat.root.position.copy(current);
     if (net.active) net.local.y = current.y;
     cat.root.rotation.y =
@@ -803,7 +849,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     } else if (d.morning) {
       sun.intensity = 0.65;
       sun.color.set("#ffc0a0");
-      morningCamera(camera);
+      if (d.snuggle || !manualView()) morningCamera(camera);
     } else {
       sun.color.set("#ffe2bd").lerp(moonlight, night);
       sun.intensity = T.MathUtils.lerp(sun.intensity, 0.19, night);
