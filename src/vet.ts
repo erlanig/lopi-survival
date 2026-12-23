@@ -268,7 +268,16 @@ function clinic(g: T.Group) {
   owner.root.position.set(0.8, 0, -2.64);
   doc.root.rotation.y = Math.PI;
   owner.root.rotation.y = -2.8;
-  const heart = label(g, "♥", 2.41, 1.25, -2.12, 1.06, "#ef5674", "white");
+  const heart = label(
+    g,
+    "♥",
+    2.49,
+    1.35,
+    -2.05,
+    1.38,
+    "transparent",
+    "#ee3465",
+  );
   return { doc, owner, heart, ring: halo(g), cat: kitten(g) };
 }
 
