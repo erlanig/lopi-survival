@@ -3,7 +3,7 @@ import { badge, profile, relationship } from "./day";
 import * as T from "three";
 import { d, notify, save, tone } from "./day";
 import { nearSpot, type Spot } from "./activities";
-import { put, egg, box } from "./model";
+import { put, egg, box, cyl } from "./model";
 
 export function journal() {
   if (d.day <= 10) {
@@ -60,6 +60,12 @@ export function storyPrompt() {
 }
 export function collectStory() {
   d.chapter++;
+  d.storyAt = d.t;
+  if (d.day === 8 && d.chapter === 4) d.doors |= 1 << 3;
+  if (d.day === 1 && d.chapter === 2)
+    d.stats[0] = Math.min(100, d.stats[0] + 25);
+  if (d.day === 2 && d.chapter === 3)
+    d.stats[1] = Math.min(100, d.stats[1] + 20);
   if (d.chapter === 4) {
     relationship(1, 7);
     relationship(0, 5);
@@ -99,7 +105,7 @@ export function endingLine() {
     ? "Terima kasih sudah menyambutku, Lopi!"
     : "Aku pulang, Lopi dan Rawing!";
 }
-export function keepsakes(scene: T.Scene) {
+export function tokens(scene: T.Scene) {
   const root = put(scene, new T.Group());
   const paper = put(root, new T.Group()),
     bow = put(root, new T.Group()),
@@ -170,6 +176,102 @@ export function keepsakes(scene: T.Scene) {
         0.014,
       ).rotation.z = 0.78;
   }
+  const blanket = put(root, new T.Group()),
+    bowl = put(root, new T.Group()),
+    ball = put(root, new T.Group()),
+    paw = put(root, new T.Group()),
+    torch = put(root, new T.Group()),
+    key = put(root, new T.Group()),
+    battery = put(root, new T.Group());
+  for (let i = 0; i < 3; i++)
+    box(
+      blanket,
+      i === 1 ? "#ffeecc" : "#e1929b",
+      0,
+      i * 0.034,
+      0,
+      0.32,
+      0.046,
+      0.22,
+      0.02,
+    );
+  cyl(bowl, "#77bbaa", 0, 0, 0, 0.126, 0.069);
+  cyl(bowl, "#cbeffb", 0, 0.035, 0, 0.111, 0.006);
+  egg(ball, "#e35a65", 0, 0, 0, 0.093);
+  cyl(ball, "#fff3b8", 0, 0, 0, 0.094, 0.026);
+  egg(paw, "#c87756", 0, -0.025, 0, 0.077, 0.064, 0.036);
+  for (let j = 0; j < 4; j++)
+    egg(
+      paw,
+      "#d89470",
+      (j - 1.5) * 0.052,
+      0.088 - 0.021 * Math.abs(j - 1.5),
+      0,
+      0.022,
+      0.032,
+      0.018,
+    );
+  cyl(torch, "#204951", 0, 0, 0, 0.045, 0.21);
+  cyl(torch, "#edab4e", 0, 0.113, 0, 0.065, 0.064);
+  cyl(torch, "#fffbd2", 0, 0.15, 0, 0.055, 0.01);
+  torch.rotation.z = 0.72;
+  cyl(battery, "#477e66", 0, 0, 0, 0.043, 0.18);
+  cyl(battery, "#ffe296", 0, 0.088, 0, 0.044, 0.035);
+  cyl(battery, "#ddddee", 0, 0.112, 0, 0.023, 0.018);
+  box(key, "#394053", 0, 0.041, 0, 0.094, 0.136, 0.045, 0.016);
+  box(key, "#e3b551", 0, -0.083, 0, 0.024, 0.124, 0.021);
+  box(key, "#e3b551", 0.02, -0.13, 0, 0.058, 0.023, 0.021);
+  return {
+    root,
+    paper,
+    bow,
+    bell,
+    gift,
+    flower,
+    photo,
+    blanket,
+    bowl,
+    ball,
+    paw,
+    torch,
+    key,
+    battery,
+  };
+}
+export function keepsakes(scene: T.Scene) {
+  const {
+    root,
+    paper,
+    bow,
+    bell,
+    gift,
+    flower,
+    photo,
+    blanket,
+    bowl,
+    ball,
+    paw,
+    torch,
+    key,
+    battery,
+  } = tokens(scene);
+  const feather = put(root, new T.Group());
+  egg(feather, "#d6995c", 0, 0.022, 0, 0.05, 0.109, 0.018);
+  cyl(feather, "#fff1cd", 0, 0, 0.018, 0.005, 0.265);
+  feather.rotation.z = -0.48;
+  const items = [...root.children];
+  const clues = [
+    [blanket, bowl, ball, paw],
+    [paper, paper, bowl, paw],
+    [bell, bell, gift, ball],
+    [paw, paw, blanket, blanket],
+    [paw, feather, bowl, bowl],
+    [paw, paw, bowl, bowl],
+    [paper, flower, bow, gift, gift],
+    [paw, paw, key, key],
+    [torch, torch, battery, torch],
+    [photo, paw, bow, paw],
+  ];
   const halo = put(
     root,
     new T.Mesh(
@@ -180,17 +282,24 @@ export function keepsakes(scene: T.Scene) {
   halo.rotation.x = Math.PI / 2;
   return (t: number) => {
     const [x, y, z] = journal().place || [1.24, 0, 2.78];
-    root.position.set(x, y + 0.055, z);
+    if (d.day === 7 && d.chapter === 4) root.position.set(-1.55, 0.087, 0.43);
+    else root.position.set(x, y + 0.055, z);
     root.visible = !d.morning && !d.free && Math.abs(d.y - y) < 1.4;
-    const selected = [
-      paper,
-      d.day % 2 ? bow : flower,
-      d.day % 2 ? bell : photo,
-      gift,
-      gift,
-    ][d.chapter];
-    for (const obj of [paper, bow, bell, gift, flower, photo])
-      obj.visible = obj === selected;
+    const selected =
+      d.day <= 10
+        ? clues[d.day - 1][d.chapter]
+        : [
+            paper,
+            d.day % 2 ? bow : flower,
+            d.day % 2 ? bell : photo,
+            gift,
+            gift,
+          ][d.chapter];
+    if (!selected) {
+      root.visible = false;
+      return;
+    }
+    for (const obj of items) obj.visible = obj === selected;
     selected.rotation.y =
       d.chapter === 4 ? 0.35 : d.yaw + 0.23 * Math.sin(t * 2);
     selected.position.y =

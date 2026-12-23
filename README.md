@@ -4,9 +4,11 @@ Hari Lopi dimulai pukul 05.00 di kamar Melati, kecuali episode kesepuluh saat ka
 
 ## Lan dan Melati
 
-Di mode cerita, Lan datang pada 16.30. Dalam Free Roam solo ia berkunjung pukul 17.00–21.00. Selepas misi pagi, buka jurnal dan pilih **Undang Lan sekarang** untuk kunjungan lebih awal. Dekati Lan di dekat sofa, lalu pilih **Minta digendong**. Tekan E atau tombol aksi untuk turun. Minta tiga kali untuk mendapatkan lencana **Manja sama Lan**.
+Di mode cerita, Lan datang pada 16.30 atau setelah hadiah ulang tahun selesai pada episode ketujuh. Dalam Free Roam solo ia berkunjung pukul 17.00–21.00. Selepas misi pagi, buka jurnal dan pilih **Undang Lan sekarang** untuk kunjungan lebih awal. Dekati Lan di dekat sofa, lalu pilih **Minta digendong**. Tekan E atau tombol aksi untuk turun. Minta tiga kali untuk mendapatkan lencana **Manja sama Lan**.
 
 Dekati kaki Melati di ujung selimut atau saat ia berdiri. **Gigit pelan kaki Melati** menghasilkan 5 poin usil dan bisa diulang setelah delapan detik. Di kamar, lompati rak bertingkat dari sisi terendah. Senggol salah satu dari enam vas dengan berjalan atau berlari, atau tekan tombol aksi di dekat vas. Benturan menentukan apakah vas utuh (5 poin) atau pecah (15 poin total). Setiap poin usil dari dua aksi ini juga menambah XP. Dalam mode berdua, kedua pemain melihat hasil jatuhnya vas tanpa mengubah skor pertandingan.
+
+**Free Roam berdua** juga menghadirkan Lan di dekat sofa. Lopi dan Iwing bisa minta digendong bergantian. Saat satu kucing digendong, pemain lain tetap bisa bergerak dan menunggu giliran.
 
 ## Surat Melati
 
@@ -24,6 +26,7 @@ Ikuti jalan setapak dari pintu taman melewati gerbang KEBUN. Di depan batang bes
 
 Pilih **Main online** lalu **Buat room**. Bagikan tautan atau kode tujuh karakter kepada satu teman tepercaya. Pembuat room memilih Lopi atau Iwing dan mode permainan. Teman memilih **Gabung** lalu **Saya siap**. Pembuat room menekan **Mulai berdua**.
 
+- **Kejutan untuk Melati** memberi waktu empat menit. Pembuat room memetik bunga di kebun dan teman mengambil pita di kamar lantai dua. Masing-masing membawa temuannya ke Lan di samping sofa. Saat hadiah siap, berkumpul di pintu taman dan tekan F atau tombol meong dengan selisih maksimal tiga detik. Jika waktunya terlewat, ulangi meong bersama. Kemenangan memberi 30 koin dan lencana Perencana kejutan.
 - **Kejar-kejaran** berlangsung dua menit atau sampai satu pemain mencapai lima poin. Setelah bersentuhan, berpisahlah dan bertukar peran.
 - **Petak umpet** berlangsung dua ronde. Pencari menutup mata selama 15 detik, lalu punya satu menit untuk mencari. Tekan E di dekat kardus ruang keluarga atau ruang kerja untuk bersembunyi, keluar atau memeriksa isinya.
 - **Usil bareng** memberi waktu tiga menit. Jatuhkan gelas di dapur, pulpen di meja kerja dan kotak tisu di rak dekat sofa. Tekan F di dekat pemilik di pintu. Kedua pemain harus berkontribusi.
@@ -79,3 +82,5 @@ React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengenda
 Uji tambahan dengan Playwright mencakup misi pagi dan hadiah (`node morning.mjs`), atap, gang dan simpanan (`node roam.mjs`), serta perpindahan mode baru berdua (`node adventures.mjs`). Gunakan `node group.mjs` untuk memeriksa kapasitas grup dan pertukaran data antarempat koneksi.
 
 `node family.mjs` menguji gigitan, lompatan ke rak, dua hasil benturan vas dan gendongan berulang di dua ukuran layar. Tes mengatur sebagian posisi dan waktu secara langsung.
+
+`node campaign.mjs` memeriksa 40 aksi cerita dengan memindahkan pemain ke lokasi tujuan. `node adventures.mjs --family` menguji giliran digendong dan penyelesaian Kejutan untuk Melati di dua sesi browser. `node stability.mjs` mengukur ukuran Lopi, Iwing, dan Milo serta menguji pemulihan visibilitas perabot di batas pandangan.

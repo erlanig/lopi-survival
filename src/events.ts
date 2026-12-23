@@ -1,7 +1,8 @@
 import * as T from "three";
 import { d, profile, relationship, notify, badge } from "./day";
 import { net, visualPose } from "./online";
-import { objective, patrol, lava } from "./adventures";
+import { tokens } from "./story";
+import { objective, patrol, lava, supplies } from "./adventures";
 import { egg, box, cyl, put, kitten } from "./model";
 
 export const roaming = () => d.free || (net.active && net.game === 12);
@@ -100,6 +101,9 @@ export function eventModels(scene: T.Scene) {
     egg(mouse, "#ef778a", 0, 0.073, -0.151, 0.021);
   }
   if (g === 21) outsider = kitten(scene, true, true);
+  const stray =
+    g < 0 && !d.free && d.day === 6 ? kitten(scene, true, true) : null;
+  if (stray) stray.root.scale.setScalar(0.79);
   if (g === 15) {
     box(props[0], "#b57b40", 0, 0.206, 0, 0.54, 0.42, 0.54, 0.022);
     box(props[0], "#f4cf98", 0, 0.418, 0, 0.12, 0.01, 0.54);
@@ -162,9 +166,62 @@ export function eventModels(scene: T.Scene) {
           ),
         )
       : [];
-  return (t: number, cat: T.Group) => {
+  const props25 = g === 25 ? tokens(scene) : null;
+  if (props25) props25.root.children.forEach((o) => (o.visible = false));
+  return (t: number, cat: T.Group, dt: number) => {
+    if (stray) {
+      const elapsed = t - d.storyAt;
+      const k =
+        d.chapter < 3
+          ? 0
+          : d.chapter === 4
+            ? 1
+            : T.MathUtils.smootherstep(elapsed, 0, 5);
+      stray.root.visible = !d.morning && d.z > 3;
+      stray.root.position.set(-0.65 + 2.02 * k, 0.031, 11.64 + 3.22 * k);
+      stray.root.rotation.y = k === 1 ? -2.31 : k === 0 ? -0.23 : -2.58;
+      stray.animate(
+        t,
+        k > 0 && k < 1 ? 1 : 0,
+        dt,
+        false,
+        d.chapter === 4 ? "Makan" : "",
+        false,
+      );
+    }
     const other = visualPose(),
       actors = [net.local, other];
+    if (props25) {
+      const e = net.match.extra;
+      [props25.flower, props25.bow].forEach((o, i) => {
+        const p = actors[i],
+          [x, y, z] = supplies[i];
+        o.visible = !e.delivered[i];
+        o.scale.setScalar(e.carrying[i] ? 0.58 : 1);
+        if (e.carrying[i])
+          o.position.set(
+            p.x - 0.31 * Math.sin(p.a),
+            p.y + 0.218,
+            p.z - 0.31 * Math.cos(p.a),
+          );
+        else o.position.set(x, y + 0.25 + 0.023 * Math.sin(t * 3), z);
+        o.rotation.y = d.yaw;
+      });
+      props25.gift.visible = e.stage === 2;
+      const u =
+        e.celebration < 0
+          ? 0
+          : T.MathUtils.smootherstep(t - e.celebration, 0.34, 2.65);
+      props25.gift.scale.setScalar(
+        T.MathUtils.smootherstep(t - e.wrapped, 0, 0.56),
+      );
+      props25.gift.position.set(
+        0.99 + u * 0.84,
+        0.118 + 0.29 * Math.sin(Math.PI * u),
+        2.19 + 0.44 * u,
+      );
+      props25.gift.rotation.y = 0.28 + u * 1.23;
+    }
     lavaPlane.visible = g === 16 && lava(t);
     danger.visible = g === 14 || g === 18;
     if (danger.visible) {
@@ -193,7 +250,7 @@ export function eventModels(scene: T.Scene) {
       if (outsider) {
         outsider.root.position.set(x, 0, z);
         outsider.root.rotation.y = t;
-        outsider.animate(t, 1, 0.016, false, "", false);
+        outsider.animate(t, 1, dt, false, "", false);
       }
       if (g === 18) {
         const held = net.match.extra.carrying[net.slot];

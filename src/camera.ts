@@ -31,7 +31,8 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     dist = 1.27,
     init = false,
     yaw = 0;
-  const cut = new Set<T.Mesh>();
+  const cut = new Map<T.Mesh, number>();
+  const releaseBox = new T.Box3();
   return (
     dt: number,
     low: boolean,
@@ -40,9 +41,11 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     player: T.Vector3,
     home = false,
   ) => {
-    for (const mesh of cut) mesh.visible = true;
-    cut.clear();
-    if (home) return;
+    if (home) {
+      for (const mesh of cut.keys()) mesh.visible = true;
+      cut.clear();
+      return;
+    }
     const asleep = !!d.sleep;
     if (asleep && !lastSleep) {
       const delta = (d.y === 0.75 ? 0.49 : angle + 2.38) - d.yaw;
@@ -51,7 +54,11 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     lastSleep = asleep;
     const k = 1 - Math.exp(-dt * 10);
     sleep += (+asleep - sleep) * (profile.steady ? 1 : 1 - Math.exp(-dt * 5));
-    yaw = init ? yaw + (d.yaw - yaw) * (1 - Math.exp(-dt * 24)) : d.yaw;
+    yaw = init
+      ? yaw +
+        Math.atan2(Math.sin(d.yaw - yaw), Math.cos(d.yaw - yaw)) *
+          (1 - Math.exp(-dt * 24))
+      : d.yaw;
     const near =
       1 - T.MathUtils.smoothstep(player.distanceTo(friend), 0.72, 1.2);
     const steering =
@@ -97,7 +104,8 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     const reach = (low ? 0.86 : 1.32) - 0.38 * sleep + 0.12 * social;
     // Raise the boom over low furniture. A wall near the player calls for an overhead view.
     dir.set(sx, 0, sz);
-    for (const { box } of blockers) {
+    for (const { box, obj } of blockers) {
+      if (!obj.parent?.visible) continue;
       if (
         low ||
         box.max.y < focus.y ||
@@ -123,15 +131,28 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     dist += (reach - dist) * k;
     dir.set(sx * Math.cos(pitch), Math.sin(pitch), sz * Math.cos(pitch));
     // Keep a safe framing distance. Cut away only the actual pieces crossing the sight line.
+    // Hide immediately on contact, but require clearance and a short stable interval to restore.
     for (const { obj, box } of blockers) {
-      if (box.max.y < focus.y - 0.06 || !ray.intersectBox(box, hit)) continue;
+      const pending = cut.get(obj);
+      const bounds =
+        pending === undefined
+          ? box
+          : releaseBox.copy(box).expandByScalar(0.045);
       if (
-        !box.containsPoint(focus) &&
-        hit.distanceToSquared(focus) > dist * dist
-      )
-        continue;
-      cut.add(obj);
-      obj.visible = false;
+        obj.parent?.visible &&
+        bounds.max.y >= focus.y - 0.06 &&
+        (bounds.containsPoint(focus) ||
+          (ray.intersectBox(bounds, hit) &&
+            hit.distanceToSquared(focus) <= dist * dist))
+      ) {
+        cut.set(obj, 0);
+        obj.visible = false;
+      } else if (pending !== undefined) {
+        if (pending + dt >= 0.14) {
+          cut.delete(obj);
+          obj.visible = true;
+        } else cut.set(obj, pending + dt);
+      }
     }
     camera.position.copy(focus).addScaledVector(dir, dist);
     camera.lookAt(focus);

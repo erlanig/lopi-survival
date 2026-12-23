@@ -66,8 +66,21 @@ export const catalog: [string, number, string][] = [
     180,
     "Lompati sofa, meja dan bangku. Naik pohon lalu finis di atap rumah lewat jalur panjat.",
   ],
+  [
+    "Kejutan untuk Melati",
+    240,
+    "Pembuat room mencari bunga di kebun, teman mengambil pita di kamar lantai dua. Bawa keduanya ke Lan di dekat sofa. Berkumpul di pintu taman dan mengeong berdua dalam tiga detik.",
+  ],
 ];
-type Player = { x: number; y: number; z: number; act: string; air: boolean };
+type Player = {
+  x: number;
+  y: number;
+  z: number;
+  act: string;
+  air: boolean;
+  hide: number;
+  wantsLift: boolean;
+};
 export const adventure = () => ({
   stage: 0,
   episode: 1,
@@ -78,6 +91,11 @@ export const adventure = () => ({
   push: [0, 0],
   direction: [0, 0],
   winner: -1,
+  held: -1,
+  celebration: -1,
+  wrapped: -1,
+  delivered: [false, false],
+  calls: [-10, -10],
 });
 type Match = {
   time: number;
@@ -88,7 +106,7 @@ type Match = {
   objects: number[][];
   found: number[];
 };
-export const teamGame = (g: number) => [13, 14, 17, 21].includes(g);
+export const teamGame = (g: number) => [13, 14, 17, 21, 25].includes(g);
 export const lava = (t: number) => t % 12 >= 5;
 export const propNames = ["Kardus", "Bantal", "Pot"];
 export const roof: Spot = [6.52, 6.28, 4.98, "Atap"];
@@ -99,6 +117,8 @@ const course: Spot[] = [
   coins[28],
   roof,
 ];
+export const supplies: Spot[] = [coins[30], coins[6]];
+export const handoff: Spot = [0.69, 0, 2.18, "Lan di dekat sofa"];
 const sneak = [coins[12], coins[10], coins[8]];
 const escape = [coins[8], coins[10], coins[15], coins[0]];
 export function patrol(t: number): Spot {
@@ -135,6 +155,9 @@ export function objective(g: number, m: Match, i: number): Spot | undefined {
         8.41 + 2.74 * Math.cos(t * 0.44 + e.stage),
         "Taman",
       ];
+    case 25:
+      if (e.celebration >= 0) return;
+      return e.delivered[i] ? coins[0] : e.carrying[i] ? handoff : supplies[i];
     case 24:
       return course[m.points[i]];
   }
@@ -145,7 +168,24 @@ export function hint(g: number, m: Match, i: number) {
     name = objective(g, m, i)?.[3] || "Selesai";
   switch (g) {
     case 12:
-      return "Bebas menjelajah • Jeda untuk permainan";
+      return e.held === i
+        ? "Dalam gendongan Lan"
+        : e.held >= 0
+          ? "Temanmu sedang digendong Lan"
+          : "Temui Lan di dekat sofa • Jeda untuk berganti mode";
+    case 25:
+      if (e.celebration >= 0) return "Selamat ulang tahun, Melati!";
+      if (e.stage === 2)
+        return t - e.calls[i] < 3
+          ? "Tunggu meong temanmu"
+          : "Meong berdua di pintu taman • F";
+      return e.delivered[i]
+        ? "Tunggu teman di pintu taman"
+        : e.carrying[i]
+          ? "Antar ke " + name
+          : i
+            ? "Ambil pita • Kamar lantai dua"
+            : "Petik bunga • Kebun lewat gerbang";
     case 13:
       return (e.stage % 2 === i ? "Giliranmu" : "Tunggu teman") + " • " + name;
     case 14:
@@ -187,7 +227,17 @@ export function playAdventure(
   const e = m.extra,
     t = m.time,
     limit = catalog[g - 12][1];
-  if (g === 12) return;
+  if (g === 12) {
+    const wants = (p: Player) =>
+      p.wantsLift === true &&
+      !p.hide &&
+      !p.air &&
+      p.y < 0.18 &&
+      Math.hypot(p.x - 0.69, p.z - 2.53) < 0.95;
+    if (e.held >= 0 && !wants(players[e.held])) e.held = -1;
+    if (e.held < 0 && t > 2) e.held = players.findIndex(wants);
+    return;
+  }
   const goal = objective(g, m, 0);
   const reached = players.map((p) => !!goal && nearSpot(p, goal, 0.63));
   const detected = players.map((p) => nearSpot(p, patrol(t), 0.89));
@@ -201,6 +251,40 @@ export function playAdventure(
       g === 13 ? episode(e.episode).lines[e.stage] : "Berhasil • " + e.stage,
     );
   };
+  if (g === 25) {
+    if (e.celebration >= 0) {
+      if (t - e.celebration >= 4.5) win(0);
+      return;
+    }
+    players.forEach((p, i) => {
+      if (p.hide || p.air || !nearSpot(p, objective(g, m, i)!, 0.74)) return;
+      if (e.delivered[i]) {
+        if (e.stage === 2 && p.act === "Meong") e.calls[i] = t;
+      } else if (e.carrying[i]) {
+        e.delivered[i] = true;
+        e.carrying[i] = false;
+        e.stage++;
+        if (e.stage === 2) e.wrapped = t;
+        announce(
+          e.stage === 2
+            ? "Lan • Sudah kubungkus! Panggil Melati di pintu taman."
+            : "Lan • Satu lagi, ya!",
+        );
+      } else {
+        e.carrying[i] = true;
+        announce(i ? "Pita ditemukan!" : "Bunga dipetik!");
+      }
+    });
+    if (
+      e.stage === 2 &&
+      e.calls.every((c) => t - c < 3) &&
+      players.every((p) => !p.hide && nearSpot(p, coins[0], 0.78))
+    ) {
+      e.celebration = t;
+      announce("Melati • Untukku?");
+      return;
+    }
+  }
   if (g === 13 && reached[e.stage % 2]) {
     advance();
     if (e.stage === 4) win(0);

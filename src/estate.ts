@@ -46,16 +46,7 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   }
   box(east, wood, 4, 2.22, 2.65, 0.19, 0.1, 1.66);
   box(east, wood, 1.97, 2.22, 4, 1.68, 0.1, 0.23);
-  label(
-    east,
-    "TAMAN",
-    1.97,
-    1.66,
-    3.91,
-    0.87,
-    "#416e5d",
-    "#fff6dd",
-  ).rotation.y = Math.PI;
+
   label(
     east,
     "LANTAI 2 →",
@@ -512,9 +503,17 @@ export function estate(scene: T.Scene, walls: Wall[]) {
       }
       rainGeo.attributes.position.needsUpdate = true;
     }
-    yard.visible = d.z > 2.05 || d.y > 2.5;
-    upper.visible = d.y > 1.25 || d.z > 3.65 || d.x > 5.5;
-    east.visible = d.x > -0.7 || d.z > 3.7 || d.y > 1.25;
+    // Overlap visibility ranges at the thresholds to avoid rapid toggling.
+    yard.visible =
+      d.z > (yard.visible ? 0.9 : 1.8) || d.y > (yard.visible ? 2 : 2.5);
+    upper.visible =
+      d.y > (upper.visible ? 0.85 : 1.18) ||
+      d.z > (upper.visible ? 2.75 : 3.55) ||
+      d.x > (upper.visible ? 4.5 : 5.4);
+    east.visible =
+      d.x > (east.visible ? -1.65 : -0.92) ||
+      d.z > (east.visible ? 2.7 : 3.58) ||
+      d.y > (east.visible ? 0.8 : 1.2);
     for (const m of curtains) {
       m.getWorldPosition(position);
       const distance = position.distanceTo(new T.Vector3(d.x, d.y + 1, d.z));

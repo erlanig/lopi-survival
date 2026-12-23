@@ -486,6 +486,8 @@ export function orchard(g: T.Group, walls: Wall[]) {
     });
     swing = T.MathUtils.clamp(swing + (open ? 1 : -1) * dt * 3.25, 0, 1);
     door.rotation.y = T.MathUtils.smootherstep(swing, 0, 1) * 1.69;
+    const rescue = !d.free && d.day === 5;
+    bird.visible = !rescue || d.chapter === 4;
     const lift = +(Math.hypot(d.x - 0.68, d.z - 20.61) < 1.77 && d.y > 1.71);
     fly += (lift - fly) * (1 - Math.exp(-dt * 2));
     bird.position.set(
@@ -496,6 +498,16 @@ export function orchard(g: T.Group, walls: Wall[]) {
         0.012 * Math.sin(4 * t),
       20.6 + 1.24 * fly,
     );
+    if (rescue && bird.visible) {
+      const home = T.MathUtils.smootherstep(t - d.storyAt, 0, 2.75);
+      bird.position.set(
+        5.98 - 2.85 * home,
+        1.24 + 2.14 * home + 1.28 * Math.sin(home * Math.PI),
+        17.24 + 3.47 * home,
+      );
+      bird.rotation.y = -0.4 + home * 1.83;
+      fly = home;
+    }
     wings.forEach(
       (wing, i) =>
         (wing.rotation.z =

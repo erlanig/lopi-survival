@@ -59,7 +59,11 @@ try {
       window.online = await import("/src/online.ts");
       window.day = await import("/src/day.ts");
     });
-  for (let i = 12; i < 25; i++) {
+  const place = (p, x, y, z) =>
+    p.evaluate((o) => Object.assign(window.day.d, o), { x, y, z });
+  for (const i of process.argv.includes("--family")
+    ? [12, 25]
+    : Array.from({ length: 14 }, (_, i) => i + 12)) {
     if (i !== 12) {
       await button(a, "Jeda");
       await a.selectOption("select", String(i));
@@ -89,6 +93,29 @@ try {
           () => window.online.net.match.objects.at(-1)?.[7] === 2,
         );
       console.log("Vase sync OK");
+      await place(c, 0.69, 0, 1.94);
+      await place(a, 1.22, 0, 2.32);
+      for (const p of [c, a]) {
+        await p
+          .locator(".action")
+          .filter({ hasText: "Minta digendong" })
+          .click();
+        await p.waitForFunction(() => window.day.d.carried);
+        const q = p === c ? a : c;
+        await q.waitForFunction(
+          () =>
+            window.online.net.match.extra.held === 1 - window.online.net.slot &&
+            !window.day.d.carried,
+        );
+        await p.waitForTimeout(950);
+        if (process.env.CAPTURE)
+          await p.screenshot({
+            path: p === c ? "online-lopi.jpg" : "online-iwing.jpg",
+          });
+        await p.locator(".action").filter({ hasText: "Turun dari" }).click();
+        await p.waitForFunction(() => !window.day.d.carried);
+      }
+      console.log("Lan takes turns OK");
       await a.evaluate(() => (window.online.net.match.time = 900));
       await c.waitForFunction(() => window.online.net.match.time > 900);
     }
@@ -110,6 +137,35 @@ try {
       await c.waitForFunction(
         () => window.online.net.game === 12 && window.online.net.started,
       );
+    }
+    if (i === 25) {
+      await place(a, -3.12, 0, 22.51);
+      await place(c, -0.38, 3, -2.15);
+      await c.waitForFunction(() =>
+        window.online.net.match.extra.carrying.every(Boolean),
+      );
+      await place(a, 0.32, 0, 2.18);
+      await place(c, 1.1, 0, 2.18);
+      await c.waitForFunction(() => window.online.net.match.extra.stage === 2);
+      await place(a, 1.68, 0, 3.18);
+      await place(c, 2.19, 0, 3.18);
+      await a.waitForFunction(() => window.online.net.remote.z > 3);
+      await Promise.all([
+        a.keyboard.press("f"),
+        c.locator('[aria-label="Meong"]').click(),
+      ]);
+      if (process.env.CAPTURE) {
+        await a.waitForFunction(
+          () =>
+            window.online.net.match.extra.celebration > 0 &&
+            window.online.net.match.time -
+              window.online.net.match.extra.celebration >
+              2.1,
+        );
+        await a.screenshot({ path: "surprise.jpg" });
+      }
+      for (const p of [a, c]) await p.getByText("Misi berhasil!").waitFor();
+      console.log("Surprise win OK");
     }
     if (i === 15) {
       await c.locator(".action").filter({ hasText: "Ganti wujud" }).click();

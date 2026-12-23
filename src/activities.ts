@@ -45,7 +45,7 @@ export const zones: Spot[] = [
 ];
 export const duration = [
   120, 150, 180, 120, 150, 150, 120, 90, 180, 100, 150, 90, 0, 270, 150, 100,
-  90, 150, 100, 90, 100, 110, 100, 100, 180,
+  90, 150, 100, 90, 100, 110, 100, 100, 180, 240,
 ];
 export const nearSpot = (
   p: { x: number; y: number; z: number },
@@ -89,7 +89,7 @@ export const deliveries: Spot[] = [
 ];
 export const red = (time: number) => time % 10 >= 7;
 export const cooperative = (game: number) =>
-  [2, 8, 13, 14, 17, 21].includes(game);
+  [2, 8, 13, 14, 17, 21, 25].includes(game);
 export function marker(
   game: number,
   t: number,

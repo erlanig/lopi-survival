@@ -78,7 +78,7 @@ function App() {
   const party = group();
   const session = room();
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
-  const alternate = secondary();
+  const alternate = d.carried ? "" : secondary();
   const { mode: m, notice, prompt, error, ready, loaded } = ui();
   const [panel, show] = useState(""),
     [full, fullscreen] = useState(false);
@@ -301,13 +301,19 @@ function App() {
           !d.morning &&
           [
             [
-              "Teman satu rumah",
-              !!d.friend,
-              d.friend
-                ? d.friend === "Usil"
-                  ? "Rawing berhasil diusili"
-                  : "Bermain bersama Rawing"
-                : "Ajak Rawing bermain atau usili dia di karpet lantai satu",
+              d.day === 10
+                ? "Temukan Lopi"
+                : d.day === 8
+                  ? "Bebaskan Iwing"
+                  : "Teman satu rumah",
+              [8, 10].includes(d.day) ? d.chapter === 4 : !!d.friend,
+              [8, 10].includes(d.day)
+                ? "Ikuti petunjuk di jurnal untuk menyelesaikan episode."
+                : d.friend
+                  ? d.friend === "Usil"
+                    ? "Rawing berhasil diusili"
+                    : "Bermain bersama Rawing"
+                  : "Ajak Rawing bermain atau usili dia di karpet lantai satu",
               15,
             ],
             [
@@ -378,7 +384,7 @@ function App() {
           <Canvas
             key={session.serial + "-" + d.day}
             shadows="percentage"
-            camera={{ fov: 54, near: 0.025, far: 32 }}
+            camera={{ fov: 54, near: 0.04, far: 32 }}
             dpr={p.quality ? [1, 1.5] : 0.8}
             frameloop={play || m === "home" ? "always" : "never"}
             fallback={<h2>Aktifkan WebGL untuk bermain.</h2>}

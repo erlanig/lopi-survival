@@ -39,7 +39,7 @@ function makeCrate(scene: T.Scene) {
   return g;
 }
 export function secondary() {
-  if (d.sleep || (blind() && net.active)) return "";
+  if (d.carried || d.sleep || (blind() && net.active)) return "";
   if (
     (hidden() === 9 || (!hidden() && atRoost(d))) &&
     (!net.active || net.game === 1 || net.game === 12)
@@ -181,6 +181,8 @@ export function playground(scene: T.Scene) {
       return "Cek kardus";
     if (!net.active && !d.free && !d.morning && storyPrompt())
       return storyPrompt();
+    if (!net.active && !d.free && d.day === 8 && d.chapter < 4 && i >= 0)
+      return "";
     if (i >= 0) {
       const name =
         i === 4 ? "bagasi" : i % 2 ? "pintu belakang" : "pintu depan";

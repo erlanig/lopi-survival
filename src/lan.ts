@@ -1,18 +1,21 @@
 import * as T from "three";
 import { d, notify, tone, gain, badge, save } from "./day";
 import { put, mesh, box, egg, label } from "./model";
+import { net } from "./online";
 import { contact } from "./surfaces";
 export const askLan = "Minta digendong",
   down = "Turun dari gendongan";
 export const visit = () =>
-  (!d.morning &&
-    (d.free
-      ? d.t % 1440 >= 720 && d.t % 1440 < 960
-      : d.t >= 450 && d.t < 480)) ||
-  (!d.morning &&
-    d.t >= d.lanCalled &&
-    d.t - d.lanCalled < 120 &&
-    (d.free || d.t < 480));
+  net.active
+    ? net.game === 12 || net.game === 25
+    : (!d.morning &&
+        (d.free
+          ? d.t % 1440 >= 720 && d.t % 1440 < 960
+          : (d.t >= 450 || (d.day === 7 && d.chapter === 4)) && d.t < 480)) ||
+      (!d.morning &&
+        d.t >= d.lanCalled &&
+        d.t - d.lanCalled < 120 &&
+        (d.free || d.t < 480));
 export function invite() {
   d.lanCalled = d.t;
   d.lanSeen = false;
@@ -211,12 +214,19 @@ export function lan(scene: T.Scene) {
       [-0.078 - u, 0.049 + u, -0.102],
     );
   }
-  let lift = 0,
+  let remoteLift = 0,
+    lift = 0,
     framing = 0;
   const target = new T.Vector3(),
     cam = new T.Vector3(),
     q = new T.Quaternion();
   function prompt() {
+    if (
+      net.active &&
+      (net.game !== 12 ||
+        (net.match.extra.held >= 0 && net.match.extra.held !== net.slot))
+    )
+      return "";
     if (d.carried) return down;
     return visit() &&
       root.visible &&
@@ -228,7 +238,14 @@ export function lan(scene: T.Scene) {
       : "";
   }
   function use() {
-    d.carried = !d.carried;
+    if (net.active) {
+      net.local.wantsLift = !d.carried;
+      return;
+    }
+    setLift(!d.carried);
+  }
+  function setLift(held: boolean) {
+    d.carried = held;
     d.lanLast = d.t;
     if (d.carried) {
       d.carryAt = d.t;
@@ -244,15 +261,28 @@ export function lan(scene: T.Scene) {
     }
     save();
   }
+  function sync() {
+    if (!net.active || net.game !== 12) return;
+    const held = net.match.extra.held;
+    if (held !== -1 && held !== net.slot) net.local.wantsLift = false;
+    if (Math.hypot(d.x - 0.69, d.z - 2.53) > 0.95 || d.y > 0.18 || d.hidden)
+      net.local.wantsLift = false;
+    if (d.carried !== (held === net.slot)) setLift(held === net.slot);
+  }
   function render(
     dt: number,
     cat: T.Group,
     camera: T.Camera,
     shadow: T.Mesh,
     speed: number,
+    remote: { cat: T.Group; shadow: T.Mesh; tag: T.Mesh },
   ) {
     const here = visit();
+    const partner =
+      net.active && net.game === 12 && net.match.extra.held === 1 - net.slot;
     lift = T.MathUtils.damp(lift, +d.carried, 6, dt);
+    remoteLift = T.MathUtils.damp(remoteLift, +partner, 6, dt);
+    const armsUp = Math.max(lift, remoteLift);
     root.visible = here || lift > 0.01;
     if (!root.visible) {
       framing = 0;
@@ -261,25 +291,40 @@ export function lan(scene: T.Scene) {
     }
     if (!d.lanSeen && here) {
       d.lanSeen = true;
-      notify("Lan datang! Temui dia di dekat sofa untuk digendong.");
+      if (!net.active)
+        notify("Lan datang! Temui dia di dekat sofa untuk digendong.");
       tone(659, 0.43, 880);
     }
-    const elapsed = Math.min(
-      d.t - d.lanCalled,
-      d.free
-        ? d.t % 1440 >= 720
-          ? (d.t % 1440) - 720
-          : 999
-        : d.t >= 450
-          ? d.t - 450
-          : 999,
-    );
+    const elapsed =
+      !net.active &&
+      !d.free &&
+      d.day === 7 &&
+      d.chapter === 4 &&
+      d.lanCalled < 0 &&
+      d.storyAt < 450
+        ? d.t - d.storyAt
+        : net.active
+          ? d.t
+          : Math.min(
+              d.t - d.lanCalled,
+              d.free
+                ? d.t % 1440 >= 720
+                  ? (d.t % 1440) - 720
+                  : 999
+                : d.t >= 450
+                  ? d.t - 450
+                  : 999,
+            );
     const f = T.MathUtils.smootherstep(elapsed, 0, 2.3);
-    root.position.set(1.97 - 1.28 * f, 0, 3.72 - 1.19 * f);
-    root.rotation.y = 0.78 * (1 - f);
-    const sway = 0.012 * Math.sin(2.6 * d.t) * lift;
+    const birthday =
+      net.active && net.game === 25 && net.match.extra.celebration >= 0
+        ? T.MathUtils.smootherstep(d.t - net.match.extra.celebration, 0, 1.95)
+        : 0;
+    root.position.set(1.97 - 1.28 * f, 0, 3.72 - 1.19 * f + 0.6 * birthday);
+    root.rotation.y = 0.78 * (1 - f) - 0.68 * birthday;
+    const sway = 0.012 * Math.sin(2.6 * d.t) * armsUp;
     body.position.y = 1 + sway;
-    head.rotation.x = -0.08 - 0.28 * lift;
+    head.rotation.x = -0.08 - 0.28 * armsUp;
     head.rotation.y = 0.12 * Math.sin(d.t * 1.58);
     eyes.forEach(
       (e) => (e.scale.y = 0.015 * Math.min(1, Math.abs((d.t % 3.7) - 2) * 12)),
@@ -289,16 +334,16 @@ export function lan(scene: T.Scene) {
         (l.rotation.x = (i ? 1 : -1) * Math.sin(elapsed * 7) * 0.39 * (1 - f)),
     );
     arms.forEach((o, i) => {
-      o.rotation.x = 0.09 + 0.43 * lift - legs[i].rotation.x;
+      o.rotation.x = 0.09 + 0.43 * armsUp - legs[i].rotation.x;
       o.rotation.z = (i ? 1 : -1) * 0.096;
       o.children[1].rotation.set(
-        0.08 + lift * 1.02,
+        0.08 + armsUp * 1.02,
         0,
-        (i ? -1 : 1) * lift * 0.89,
+        (i ? -1 : 1) * armsUp * 0.89,
         "XYZ",
       );
     });
-    sign.visible = lift < 0.12;
+    sign.visible = armsUp < 0.12 && birthday === 0;
     if (
       !d.carried &&
       d.t - d.lanLast > 7 &&
@@ -323,17 +368,24 @@ export function lan(scene: T.Scene) {
       camera.quaternion.slerp(q, 1 - framing);
     }
     sign.quaternion.copy(camera.quaternion);
-    if (lift < 0.002) return;
     target.copy(root.position);
     target.y = 1.18 + sway;
     target.z -= 0.323;
-    cat.position.lerp(target, lift);
-    cat.position.y += 0.18 * Math.sin(lift * Math.PI);
-    cat.rotation.y +=
-      Math.atan2(
-        Math.sin(1.23 - cat.rotation.y),
-        Math.cos(1.23 - cat.rotation.y),
-      ) * lift;
+    function cradle(o: T.Group, weight: number) {
+      o.position.lerp(target, weight);
+      o.position.y += 0.18 * Math.sin(weight * Math.PI);
+      o.rotation.y +=
+        Math.atan2(
+          Math.sin(1.23 - o.rotation.y),
+          Math.cos(1.23 - o.rotation.y),
+        ) * weight;
+    }
+    if (remoteLift > 0.002) {
+      cradle(remote.cat, remoteLift);
+      remote.shadow.visible = remote.tag.visible = false;
+    }
+    if (lift < 0.002) return;
+    cradle(cat, lift);
     shadow.visible = false;
     cam.set(root.position.x - 0.61, 1.54, root.position.z - 1.61);
     q.copy(camera.quaternion);
@@ -347,5 +399,5 @@ export function lan(scene: T.Scene) {
     )
       tone(72, 0.48, 63, 0.022);
   }
-  return { render, prompt, use };
+  return { render, prompt, use, sync };
 }

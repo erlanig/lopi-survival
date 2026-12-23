@@ -137,7 +137,12 @@ function furMap(part: Part, cow = false) {
   textures.set(key, map);
   return map;
 }
-export function coat(parent: T.Group, part: "body" | "head", cow = false) {
+export function coat(
+  parent: T.Group,
+  part: "body" | "head",
+  cow = false,
+  lopi = false,
+) {
   const torso = part === "body";
   // Longitudinal profiles describe the neck, shoulder, flank, haunch and skull.
   const profile = torso
@@ -162,6 +167,16 @@ export function coat(parent: T.Group, part: "body" | "head", cow = false) {
         [0.089, 0.077, 0.068, 0.006],
         [0.111, 0, 0, 0.005],
       ];
+  if (torso && lopi) {
+    // Lift the underside more than the back, retaining the shoulder and hip joints.
+    for (const row of profile) {
+      const waist = Math.exp(-(((row[0] - 0.015) / 0.102) ** 2));
+      row[1] *= 1 - 0.12 * waist;
+      const tuck = row[2] * 0.105 * waist;
+      row[2] -= tuck;
+      row[3] += tuck * 0.82;
+    }
+  }
   const g = new T.PlaneGeometry(1, 1, 80, 80),
     pos = g.attributes.position,
     uv = g.attributes.uv;

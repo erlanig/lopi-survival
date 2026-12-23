@@ -13,6 +13,12 @@ export const group = create(() => ({
 }));
 const names = ["Lopi", "Iwing", "Milo", "Mochi"];
 const peers = new Map<number, number[]>();
+export function gardenDistance() {
+  let range = Infinity;
+  for (const [x, y, z] of peers.values())
+    if (y < 2) range = Math.min(range, Math.hypot(x - 1.97, z - 4));
+  return range;
+}
 let socket: WebSocket | undefined;
 export function leaveGroup() {
   const was = group.getState().slot >= 0;
@@ -79,7 +85,7 @@ export function groupCats(scene: T.Scene) {
   if (me < 0) return;
   const cats = names.map((name, i) => {
     if (i === me) return;
-    const cat = kitten(scene, i % 2 === 1, true);
+    const cat = kitten(scene, i % 2 === 1, true, i === 0);
     const tag = label(
       scene,
       name,

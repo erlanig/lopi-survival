@@ -39,6 +39,7 @@ export const fresh = (day = 1) => ({
   found: [] as number[],
   crate: [-1.02, 0, 1.28, 0],
   chapter: 0,
+  storyAt: -99,
   friend: "",
   reaction: "",
   reactionAt: -30,
@@ -219,7 +220,7 @@ export function earn(amount: number) {
 export const breakfast = () => d.food >= 0 && d.water >= 0;
 export const bonus = () =>
   30 * +(d.chapter === 4) +
-  15 * +!!d.friend +
+  15 * +([8, 10].includes(d.day) ? d.chapter === 4 : !!d.friend) +
   15 * +d.greeted +
   15 * +breakfast() +
   10 * +(d.keys === 3) +
@@ -248,6 +249,7 @@ export function advance(
   d.t = Math.min(480, d.t + dt);
   for (const [t, msg] of events)
     if (old < t && d.t >= t) {
+      if (t === 8 && [8, 10].includes(d.day)) continue;
       notify(msg);
       tone(900, 0.5, 1400);
     }

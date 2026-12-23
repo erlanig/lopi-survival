@@ -17,10 +17,10 @@ export const episodes: Episode[] = [
       "Tunggu Melati",
     ],
     lines: [
-      "Dulu, sebelum mengenal rumah ini, Lopi hanya mengenal bau selimutnya.",
-      "Di ujung selimut ada remah ikan. Ikuti aromanya ke dapur.",
-      "Ada dua mangkuk. Siapa penghuni satunya?",
-      "Seekor kucing belang sapi membalas lemparanmu. Namanya Iwing.",
+      "Melati berbisik sebelum pergi, “Kalau takut, cari selimut merah mudamu.” Dari sofa, Lopi melihat ujungnya di karpet.",
+      "Ada remah ikan di lipatan selimut. Jejaknya mengarah ke dua mangkuk di dapur.",
+      "Perut sudah hangat. Sebuah bola menggelinding dari ruang keluarga. Siapa yang mengirimnya?",
+      "Kucing belang sapi membalas lemparan Lopi. Di kalungnya tertulis Rawing. Melati memanggilnya Iwing. Ajak dia menunggu di pintu taman.",
       "Hari pertama berakhir dengan dua sahabat menunggu di pintu.",
     ],
     ending: "Sudah kenal Iwing? Mulai malam ini, rumah ini juga rumahmu.",
@@ -30,11 +30,11 @@ export const episodes: Episode[] = [
     spots: [0, 10, 8, 7],
     actions: ["Dengar pesan", "Cari catatan", "Periksa air", "Jaga rumah"],
     lines: [
-      "Melati bergegas keluar dan menitipkan rumah pada dua kucing.",
+      "Iwing mondar-mandir dekat pintu taman. Di balik pintu, suara Melati makin jauh. Apa pesannya tadi?",
       "Ada pesan tertinggal di ruang kerja.",
       "“Jangan lupa air minum Iwing.” Periksa dapur.",
-      "Mangkuknya penuh. Iwing sudah menunggu di karpet.",
-      "Rumah aman. Tinggal menunggu bunyi kunci.",
+      "Setelah minum, Iwing kembali ke selimut Lopi. Temani dia di karpet.",
+      "Iwing tertidur. Di sela dengkurnya terdengar tiga ketukan dari lantai atas.",
     ],
     ending: "Terima kasih sudah menjaga rumah dan menemani Iwing.",
   },
@@ -46,8 +46,8 @@ export const episodes: Episode[] = [
       "Tok, tok. Suara aneh datang dari lorong tangga.",
       "Suaranya makin keras di atas.",
       "Ada kotak bergerak di loteng.",
-      "Ternyata mainan pegas! Bawa ke karpet atas.",
-      "Iwing kini tahu siapa yang berisik setiap malam.",
+      "Seekor tikus pegas melompat keluar. Bawa ke karpet atas sebelum rodanya tersangkut.",
+      "Tikus itu akhirnya diam. Di luar jendela, awan mulai menutupi kebun.",
     ],
     ending: "Kalian menemukan mainan lamaku di loteng!",
   },
@@ -60,7 +60,7 @@ export const episodes: Episode[] = [
       "Kilatan pertama! Panggil dia dari pintu.",
       "Iwing gemetar. Cari kain di balik gorden.",
       "Buat sarang hangat di karpet.",
-      "Guntur tak terdengar sekeras tadi saat kalian bersama.",
+      "Di bawah selimut, Iwing akhirnya tenang. Saat hujan reda, biasanya Pipit berkicau. Kali ini kebun senyap.",
     ],
     ending: "Kalian saling menjaga waktu hujan. Melati bangga.",
   },
@@ -69,11 +69,11 @@ export const episodes: Episode[] = [
     spots: [28, 30, 29, 28],
     actions: ["Periksa sarang", "Cari bulu", "Ambil biji", "Pancing Pipit"],
     lines: [
-      "Kandang Pipit kosong. Panjat pohon di kebun.",
-      "Ada jejak bulu ke kebun bunga.",
+      "Tak ada kicau pagi ini. Periksa dek sebelah kanan kandang Pipit di atas pohon.",
+      "Sehelai bulu tersangkut di engsel. Bulu berikutnya menempel pada bunga kuning di sisi barat kebun.",
       "Terdengar kicau lapar. Cari biji di kios apel.",
       "Bawa bijinya kembali ke pohon.",
-      "Pipit pulang mengikuti aroma biji.",
+      "Pipit kembali mematuk biji. Dari atas, Lopi melihat jejak kaki basah melewati pagar.",
     ],
     ending: "Pipit kembali! Kita periksa pengunci pintunya besok.",
   },
@@ -86,7 +86,7 @@ export const episodes: Episode[] = [
       "Jejak itu berakhir di pondok.",
       "Tamu kecil ini kelaparan. Ambil bekal di dapur.",
       "Letakkan bekal di gerbang kebun.",
-      "Kucing asing itu pergi dengan perut kenyang.",
+      "Si kecil habis makan dan meringkuk di pondok. Di dekatnya tumbuh bunga kuning kesukaan Melati.",
     ],
     ending: "Besok kita buat tempat makan untuk si tamu kecil.",
   },
@@ -95,17 +95,17 @@ export const episodes: Episode[] = [
     spots: [10, 30, 5, 7],
     actions: ["Lihat kalender", "Petik bunga", "Ambil pita", "Rangkai hadiah"],
     lines: [
-      "Kalender Melati bertanda hati.",
-      "Hari ulang tahunnya! Cari bunga di kebun.",
+      "Di meja kerja, Lan melingkari tanggal hari ini dengan gambar hati. Coba lihat lebih dekat.",
+      "“Ulang tahun Melati. Jangan sampai dia tahu!” tulis Lan. Petik bunga kuning di kebun sebelah barat pohon Pipit.",
       "Iwing menyimpan pita di karpet lantai dua.",
       "Satukan bunga dan pita di karpet bawah.",
-      "Kejutan sudah siap.",
+      "Lan menaruh kartu di samping hadiah. Di bawah tulisan tangannya, ada dua cap kaki kecil.",
     ],
     ending: "Kalian ingat ulang tahunku? Sini, peluk dulu.",
   },
   {
     title: "Terkunci di Raize",
-    spots: [24, 2, 0, 24],
+    spots: [24, 2, 0, 31],
     actions: [
       "Dengar ketukan",
       "Cek kaca",
@@ -113,11 +113,11 @@ export const episodes: Episode[] = [
       "Bebaskan Iwing",
     ],
     lines: [
-      "Dari parkiran terdengar ketukan kecil.",
+      "Sejak Lan membawa kardus hadiah ke mobil, Iwing tak kelihatan. Ada ketukan di sisi kanan Raize.",
       "Ada bayangan kumis di kaca depan.",
       "Iwing terjebak. Cari bantuan di pintu rumah.",
-      "Melati membuka kunci. Kembali ke sisi mobil.",
-      "Iwing melompat keluar dan tak mau jauh darimu.",
+      "Lan mendengar panggilanmu dan membuka kunci dari rumah. Kembali ke pintu kanan belakang.",
+      "Iwing melompat turun. Di dalam mobil tertinggal seutas pita merah dari hadiah kemarin.",
     ],
     ending: "Mulai sekarang aku periksa semua kursi sebelum mengunci mobil.",
   },
@@ -126,11 +126,11 @@ export const episodes: Episode[] = [
     spots: [7, 14, 5, 10],
     actions: ["Cari senter", "Ikuti cahaya", "Cari baterai", "Nyalakan lampu"],
     lines: [
-      "Lampu mati mendadak. Lihat karpet pink.",
+      "Lampu padam. Lan biasanya menyimpan senter di bawah selimut di karpet pink.",
       "Ada cahaya redup di lorong tangga.",
       "Baterai cadangan ada di karpet atas.",
       "Kembali ke ruang kerja untuk menyalakan lampu.",
-      "Cahaya hangat kembali memenuhi rumah.",
+      "Lampu menyala. Di lantai, Lopi mengejar ujung pita merah yang tertiup ke arah taman.",
     ],
     ending: "Cerdas sekali! Kalian menemukan lampu darurat.",
   },
@@ -139,11 +139,11 @@ export const episodes: Episode[] = [
     spots: [0, 20, 27, 28],
     actions: ["Cari Lopi", "Endus jejak", "Ikuti suara", "Temukan Lopi"],
     lines: [
-      "Hari ini kamu jadi Iwing. Melati mencari Lopi dari tadi.",
+      "Sekarang kamu Iwing. Biasanya Lopi sudah mengajakmu bermain bola. Pagi ini hanya ada foto kalian dekat pintu taman.",
       "Jejak kakinya menuju terowongan.",
-      "Ada pita kecil dekat gerbang kebun.",
-      "Dengar! Suara Lopi dari atas pohon.",
-      "Lopi tertidur di dekat Pipit. Kalian bisa pulang bersama.",
+      "Pita merah kemarin tersangkut di gerbang kebun. Ujungnya bergerak tiap kali terdengar kicau.",
+      "Pipit menjawab suara kecil dari dek kanan rumah pohon. Panjat batang dan susuri dek itu.",
+      "Lopi terbangun mendengar langkah Iwing. Kini giliran Iwing menuntun adiknya pulang ke selimut merah muda mereka.",
     ],
     ending:
       "Akhirnya lengkap lagi. Terima kasih sudah membawa Lopi pulang, Iwing.",
@@ -151,5 +151,8 @@ export const episodes: Episode[] = [
 ];
 export const episode = (day: number) => episodes[(day - 1) % episodes.length];
 export function route(day: number, stage: number): Spot | undefined {
-  return coins[episode(day).spots[stage]];
+  const index = episode(day).spots[stage];
+  return index === 31
+    ? [7.06, 0, 9.34, "Pintu kanan belakang Raize"]
+    : coins[index];
 }

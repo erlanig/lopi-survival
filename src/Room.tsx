@@ -94,30 +94,32 @@ export function Room() {
     const count = Math.max(0, Math.ceil(a.until - a.time)),
       left = remaining();
     const score =
-      net.game === 12
-        ? "Tanpa batas waktu"
-        : net.game === 13
-          ? episode(a.extra.episode).title + " • " + a.extra.stage + "/4"
-          : net.game === 14
-            ? "Jejak " + a.extra.stage + "/3"
-            : net.game === 17
-              ? "Kunci " + Math.min(3, a.extra.stage) + "/3"
-              : net.game === 21
-                ? "Kucing diusir " + a.extra.stage + "/6"
-                : net.game === 23
-                  ? "Melati " + a.points[0] + "/3"
-                  : net.game === 8
-                    ? "Tahap " + a.points[0] + " / 4"
-                    : team
-                      ? "Benda " +
-                        a.fallen.length +
-                        "/3  •  " +
-                        (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
-                      : "Lopi " +
-                        a.points[net.iwing ? 1 - net.slot : net.slot] +
-                        "　:　" +
-                        a.points[net.iwing ? net.slot : 1 - net.slot] +
-                        " Iwing";
+      net.game === 25
+        ? "Hadiah untuk Melati • " + a.extra.stage + "/2"
+        : net.game === 12
+          ? "Tanpa batas waktu"
+          : net.game === 13
+            ? episode(a.extra.episode).title + " • " + a.extra.stage + "/4"
+            : net.game === 14
+              ? "Jejak " + a.extra.stage + "/3"
+              : net.game === 17
+                ? "Kunci " + Math.min(3, a.extra.stage) + "/3"
+                : net.game === 21
+                  ? "Kucing diusir " + a.extra.stage + "/6"
+                  : net.game === 23
+                    ? "Melati " + a.points[0] + "/3"
+                    : net.game === 8
+                      ? "Tahap " + a.points[0] + " / 4"
+                      : team
+                        ? "Benda " +
+                          a.fallen.length +
+                          "/3  •  " +
+                          (a.meow ? "Pemilik terkecoh" : "Meong dekat pintu")
+                        : "Lopi " +
+                          a.points[net.iwing ? 1 - net.slot : net.slot] +
+                          "　:　" +
+                          a.points[net.iwing ? net.slot : 1 - net.slot] +
+                          " Iwing";
     const goal = marker(net.game, a.time, a.points, net.slot);
     const objective =
       net.game === 7
@@ -244,6 +246,12 @@ export function Room() {
             {title} • {me}
           </p>
           <b>{score}</b>
+          {m !== "pause" && net.game === 25 && winTeam() && (
+            <p>
+              Melati tersenyum. “Bunga kuning dari kebun kita! Terima kasih,
+              kalian berdua.”
+            </p>
+          )}
           {net.paid > 0 && <p>+{net.paid} koin</p>}
           {net.host && (
             <label>
@@ -270,6 +278,7 @@ export function Room() {
               <button
                 className="link"
                 onClick={() => {
+                  net.local.wantsLift = false;
                   conceal(0);
                   sofa();
                   if ([6, 7, 11].includes(net.game)) {

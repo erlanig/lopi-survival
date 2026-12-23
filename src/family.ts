@@ -16,10 +16,14 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       true,
     ),
     shadow = contact(scene, 0, 0.035, 0, 0.47, 0.83, 0.58);
-  raw.root.scale.setScalar(net.active ? 1 : 1.13);
+  raw.root.scale.setScalar(net.active || (!d.free && d.day === 10) ? 1 : 1.13);
   const tag = label(
     scene,
-    net.active ? catName(1 - net.slot) : "Rawing",
+    net.active
+      ? catName(1 - net.slot)
+      : !d.free && d.day === 10
+        ? "Lopi"
+        : "Iwing",
     0,
     0,
     0,
@@ -34,6 +38,28 @@ export function family(scene: T.Scene, ball: T.Mesh) {
   function position() {
     if (net.active)
       return new T.Vector3(net.remote.x, net.remote.y, net.remote.z);
+    if (!d.free && !d.morning) {
+      const elapsed = d.t - d.storyAt;
+      if (d.day === 8) {
+        const f =
+          d.chapter === 4 ? T.MathUtils.smootherstep(elapsed, 0.38, 1.3) : 0;
+        return new T.Vector3(
+          6.03 + 1.52 * f,
+          0.74 * (1 - f) + 0.28 * Math.sin(f * Math.PI),
+          9.34 + 0.39 * f,
+        );
+      }
+      if (d.day === 10) return new T.Vector3(3.34, 3.154, 21.35);
+      if (d.day === 4) {
+        if (d.chapter >= 3) {
+          const f =
+            d.chapter === 4 ? 1 : T.MathUtils.smootherstep(elapsed, 0, 3);
+          return new T.Vector3(1.97 - 1.74 * f, 0.032, 3.06 - 1.85 * f);
+        }
+        const u = d.chapter === 2 ? T.MathUtils.smootherstep(elapsed, 0, 4) : 0;
+        return new T.Vector3(1.97, 0.026, 6.3 - 3.24 * u);
+      }
+    }
     const age = d.t - d.reactionAt;
     if (age >= 5.8) return rest.clone();
     const route =
@@ -68,7 +94,14 @@ export function family(scene: T.Scene, ball: T.Mesh) {
   const routine = dailyRoute();
   function renderOwner(dt: number) {
     const role = net.active ? net.game : -1;
-    if (!net.active && !d.free && d.t >= 450) {
+    if (role === 25 && net.match.extra.stage === 2) {
+      owner.root.visible = shade.visible = true;
+      const e = net.match.extra,
+        arrival = T.MathUtils.smootherstep(d.t - e.wrapped, 0, 2.35);
+      owner.root.position.set(1.97 + arrival * 0.77, 0, 4.8 - 1.43 * arrival);
+      owner.root.rotation.y = arrival * 0.91;
+      owner.wave(e.celebration < 0 ? 0 : d.t - e.celebration, arrival);
+    } else if (!net.active && !d.free && d.t >= 450) {
       owner.root.visible = shade.visible = true;
       owner.root.position.set(2.55, 0, 3.17);
       owner.root.rotation.y = 0.78;
@@ -121,7 +154,9 @@ export function family(scene: T.Scene, ball: T.Mesh) {
         Math.min(0.09, dt),
         p.air,
         nesting || p.climb ? "" : p.act,
-        nesting === 1 || (!p.climb && p.low),
+        (net.game === 12 && net.match.extra.held === 1 - net.slot) ||
+          nesting === 1 ||
+          (!p.climb && p.low),
         0,
         p.climb || 0,
       );
@@ -129,7 +164,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       raw.root.visible =
         !((net.game === 15 && net.host) || (net.game === 23 && !net.host)) &&
         (!p.hide || p.hide === 9) &&
-        pos.distanceTo(camera.position) > 0.32;
+        pos.distanceTo(camera.position) > (raw.root.visible ? 0.25 : 0.38);
       shadow.visible = raw.root.visible && !p.air && !p.climb;
       shadow.position.set(pos.x, pos.y + 0.003, pos.z);
       shadow.rotation.z = heading;
@@ -181,7 +216,8 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       dt,
       age < 0.6,
       playing ? "Main" : "",
-      false,
+      !d.free &&
+        ((d.day === 10 && d.chapter < 4) || (d.day === 8 && d.chapter < 4)),
     );
     if (playing) {
       const chase = Math.sin((age * Math.PI) / 5.8);
@@ -190,17 +226,20 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       ball.position.z = 1.7 + chase * (pos.z - 1.7 - 0.34 * Math.cos(heading));
       ball.rotation.x = age * 6;
     }
-    shadow.position.set(pos.x, 0.035, pos.z);
+    shadow.position.set(pos.x, pos.y + 0.004, pos.z);
     shadow.rotation.z = heading;
-    raw.root.visible = pos.distanceTo(camera.position) > 0.45;
+    raw.root.visible =
+      pos.distanceTo(camera.position) > (raw.root.visible ? 0.34 : 0.48);
     shadow.visible = raw.root.visible;
     tag.visible =
       !d.carried &&
       raw.root.visible &&
       age > 6 &&
+      Math.abs(pos.y - d.y) < 0.65 &&
+      (d.free || d.day !== 8 || d.chapter === 4) &&
       Math.hypot(d.x - pos.x, d.z - pos.z) < 3.2 &&
       !d.sleep;
-    tag.position.set(pos.x, 0.686, pos.z);
+    tag.position.set(pos.x, pos.y + 0.654, pos.z);
     tag.quaternion.copy(camera.quaternion);
     if (group.getState().slot >= 0)
       raw.root.visible = tag.visible = shadow.visible = false;
@@ -244,7 +283,13 @@ export function family(scene: T.Scene, ball: T.Mesh) {
     )
       return [owner.root.position.x, owner.root.position.z];
   }
-  return { position, update, home, feet };
+  return {
+    position,
+    update,
+    home,
+    feet,
+    remote: { cat: raw.root, shadow, tag },
+  };
 }
 
 function woman(s: T.Scene) {

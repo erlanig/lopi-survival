@@ -157,6 +157,17 @@ export function house(s: T.Scene) {
   plant(0.58, 0, -0.12, 0.27);
   const door = put(s, new T.Group(), 1.18, 0, 4);
   door.userData.dynamic = true;
+  let opened = false;
+  label(
+    door,
+    "TAMAN",
+    0.79,
+    1.66,
+    -0.09,
+    0.87,
+    "#416e5d",
+    "#fff6dd",
+  ).rotation.y = Math.PI;
   box(door, wood, 0.79, 1.1, 0, 1.58, 2.2, 0.088, 0.035);
   for (const i of [-1, 1]) {
     box(door, dark, 0.79, 1.14, i * 0.048, 1.31, 1.92, 0.023, 0.01);
@@ -390,11 +401,14 @@ export function house(s: T.Scene) {
     robot,
     ball,
     mouse,
-    update() {
-      door.rotation.y +=
-        ((Math.hypot(d.x - 1.97, d.z - 4) < 1.85 ? -1.53 : 0) -
-          door.rotation.y) *
-        0.23;
+    update(dt: number, doorDistance: number) {
+      opened = doorDistance < (opened ? 2.08 : 1.85);
+      door.rotation.y = T.MathUtils.damp(
+        door.rotation.y,
+        opened ? -1.53 : 0,
+        12,
+        dt,
+      );
       drops.visible = d.t >= 360;
       if (drops.visible)
         drops.children.forEach(

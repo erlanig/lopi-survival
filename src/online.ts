@@ -165,6 +165,7 @@ const pose = () => ({
   v: 0,
   air: false,
   disguise: 0,
+  wantsLift: false,
   climb: 0,
   low: false,
   act: "",
@@ -330,6 +331,7 @@ export function begin() {
     d.yaw = s.iwing ? Math.PI / 2 : -Math.PI / 2;
   }
   d.crate = s.iwing ? [1.48, 0, 1.68, 0] : [-0.92, 0, 0.96, 0];
+  if (s.game === 25) d.crate = [s.host ? -2.4 : 3.18, 0, 1.84, 0];
   net.local.crate = d.crate;
   net.remote.crate = s.iwing ? [-0.92, 0, 0.96, 0] : [1.48, 0, 1.68, 0];
 }
@@ -517,6 +519,7 @@ function incoming(type: string, v: any) {
   if (!net.host && v.m) {
     const m = v.m;
     if (
+      !m.extra ||
       !Array.isArray(m.objects) ||
       m.objects.length > 4 + fruit.length + vases.length ||
       !m.objects.every(
@@ -726,6 +729,7 @@ function finishMatch() {
         ? 10
         : 0);
     earn(net.paid);
+    if (net.game === 25 && winTeam()) badge("Perencana kejutan");
     if (net.game === 15 && net.match.extra.winner === net.slot)
       badge("Ninja malam");
     if (net.game === 24 && net.match.extra.winner === net.slot)

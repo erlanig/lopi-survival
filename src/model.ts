@@ -101,16 +101,25 @@ export function label(
   );
 }
 
-export function kitten(scene: T.Object3D, cow = false, other = false) {
+export function kitten(
+  scene: T.Object3D,
+  cow = false,
+  other = false,
+  lopi = !cow,
+) {
   const root = put(scene, new T.Group()),
     body = put(root, new T.Group(), 0, 0.204),
     head = put(body, new T.Group(), 0, 0.095, -0.178);
+  // Keep paws grounded and leave the world-space collision and jump controller unchanged.
+  const size = lopi ? 0.9 : 1;
+  body.position.y *= size;
+  body.scale.setScalar(size);
   // Yaw in world space, then pitch about the cat's own shoulders.
   root.rotation.order = "YXZ";
   const white = "#fff6eb",
     pink = "#ef9693",
     dark = "#381f23";
-  const hair = [coat(body, "body", cow), coat(head, "head", cow)],
+  const hair = [coat(body, "body", cow, lopi), coat(head, "head", cow)],
     wag = tail(body, cow);
   egg(body, white, 0, 0.043, -0.15, 0.082, 0.101, 0.085);
   const hats = [
@@ -134,7 +143,16 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
       0.013,
     );
   egg(hats[2], "#ffb759", 0.057, 0.085, -0.073, 0.016);
-  const shirt = egg(body, "#f23f84", 0, 0, -0.023, 0.103, 0.121, 0.183);
+  const shirt = egg(
+    body,
+    "#f23f84",
+    0,
+    0,
+    -0.023,
+    lopi ? 0.095 : 0.103,
+    lopi ? 0.111 : 0.121,
+    0.183,
+  );
   const eyes: T.Group[] = [],
     ears: T.Group[] = [],
     legs: T.Group[] = [],
@@ -255,7 +273,13 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
         0.00054,
       );
     for (const j of [-1, 1]) {
-      const leg = put(body, new T.Group(), side * 0.051, -0.012, j * 0.12);
+      const leg = put(
+        body,
+        new T.Group(),
+        side * (lopi ? 0.048 : 0.051),
+        -0.012,
+        j * 0.12,
+      );
       legs.push(leg);
       egg(
         leg,
@@ -423,9 +447,9 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
           (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - l.rotation.x) *
           (1 - Math.exp(-dt * 28));
         l.scale.set(
-          1 - 0.27 * rest,
+          (lopi ? 0.94 : 1) * (1 - 0.27 * rest),
           1 - 0.24 * rest - 0.15 * landing,
-          1 - 0.18 * rest,
+          (lopi ? 0.95 : 1) * (1 - 0.18 * rest),
         );
         paws[i].rotation.x =
           -0.43 * l.rotation.x -
@@ -449,7 +473,10 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
           );
           const lift = Math.sin(Math.PI * swing);
           const reach =
-            0.254 * (step + swing - travel) + (back ? -0.006 : 0.004);
+            (0.254 * (step + swing - travel) +
+              (back ? -0.006 : 0.004) +
+              (back ? -1 : 1) * 0.12 * (1 - size)) /
+            size;
           const bend = Math.asin(T.MathUtils.clamp(reach / 0.176, -0.92, 0.92));
           l.rotation.x = T.MathUtils.lerp(l.rotation.x, bend, climb);
           paws[i].rotation.x *= 1 - climb;
@@ -460,6 +487,8 @@ export function kitten(scene: T.Object3D, cow = false, other = false) {
           );
         }
       });
+      body.position.y *= size;
+      body.scale.z *= size;
       wag(t, rest, pace, turn);
     },
   };
