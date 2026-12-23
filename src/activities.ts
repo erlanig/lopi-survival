@@ -45,7 +45,7 @@ export const zones: Spot[] = [
 ];
 export const duration = [
   120, 150, 180, 120, 150, 150, 120, 90, 180, 100, 150, 90, 0, 270, 150, 100,
-  90, 150, 100, 90, 100, 110, 100, 100, 180, 240,
+  90, 150, 100, 90, 100, 110, 100, 100, 180, 240, 150, 180, 120, 240, 180,
 ];
 export const nearSpot = (
   p: { x: number; y: number; z: number },
@@ -55,6 +55,7 @@ export const nearSpot = (
 export const zoneAt = (t: number) =>
   zones[Math.min(zones.length - 1, Math.floor(t / 25))];
 export function zoneName(x: number, y: number, z: number) {
+  if (z > 25) return "Taman lampion";
   if (y > 6) return "Atap";
   if (x < -6) return z < 19 ? "Gang pasar" : "Gudang";
   if (z > 14) return y > 2.8 ? "Rumah pohon" : x > 4 ? "Kios apel" : "Kebun";
@@ -89,7 +90,7 @@ export const deliveries: Spot[] = [
 ];
 export const red = (time: number) => time % 10 >= 7;
 export const cooperative = (game: number) =>
-  [2, 8, 13, 14, 17, 21, 25].includes(game);
+  [2, 8, 13, 14, 17, 21, 25, 26, 27, 28, 29].includes(game);
 export function marker(
   game: number,
   t: number,

@@ -14,10 +14,11 @@ import { vases, vaseKey } from "./flowers";
 import { atRoost, fruit } from "./orchard";
 import { adventure, catalog, playAdventure } from "./adventures";
 import { earn, badge, profile } from "./day";
+import { defaults, settings, type Rules } from "./session";
 import { relay } from "./relay";
 import { create } from "zustand";
 import type { Peer, DataConnection } from "peerjs";
-import { d, enterOnline, exitOnline, mode, notify, tone } from "./day";
+import { ui, d, enterOnline, exitOnline, mode, notify, tone } from "./day";
 
 export const games = [
   "Kejar-kejaran",
@@ -36,7 +37,7 @@ export const games = [
 ];
 export const rules = [
   "Sentuh teman untuk mencetak poin dan bertukar peran. Raih 5 poin atau unggul saat waktu habis.",
-  "Dua ronde bergantian. Ada 15 detik untuk bersembunyi. Sentuh teman atau periksa kardus, mobil dan kandang burung di atas pohon dengan E. Makin cepat, makin tinggi skormu.",
+  "Bergantian mencari. Durasi dan petunjuk mengikuti pengaturan room. Sentuh teman atau periksa kardus, mobil dan kandang burung di atas pohon dengan E. Makin cepat, makin tinggi skormu.",
   "Jatuhkan gelas di dapur, pulpen di meja kerja dan tisu di rak dekat sofa. Salah satu kucing juga harus mengeong dekat pemilik di pintu. Keduanya harus ikut beraksi!",
   "Kumpulkan koin di rumah dan halaman. Setiap keping hanya bisa direbut sekali.",
   "Ikuti cincin emas dari pintu taman hingga kamar tidur. Yang pertama mencapai tujuh pos menang.",
@@ -49,6 +50,19 @@ export const rules = [
   "Iwing memegang mahkota pertama. Sentuh pemegang untuk merebutnya. Setiap detik memegang mahkota bernilai satu poin. Kebal dua detik setelah direbut.",
   ...catalog.map((x) => x[2]),
 ];
+export const nooks: [number, number, number, string][] = [
+  [4.72, 0, -2.34, "gorden lorong"],
+  [-2.47, 3, -4.27, "gorden kamar"],
+  [1, 0, 29.6, "bangku kolam"],
+  [8, 0, 29.6, "bangku lampion"],
+  [5, 0, 31.85, "peti harta"],
+];
+export function nook(p: { x: number; y: number; z: number }) {
+  return nooks.findIndex(
+    ([x, y, z]) =>
+      Math.abs(p.y - y) < 0.24 && Math.hypot(p.x - x, p.z - z) < 1.01,
+  );
+}
 export const boxes = [
   [2.94, 1.05],
   [1.54, -2.82],
@@ -111,19 +125,23 @@ function checkBox(index = 0) {
   const target = hunter === 0 ? net.remote : net.local;
   const seeker = hunter === 0 ? d : net.remote;
   const spot =
-    index === 9
-      ? atRoost(seeker)
-        ? 9
+    index >= 10
+      ? nook(seeker) === index - 10
+        ? index
         : 0
-      : index === 8
-        ? Math.hypot(seeker.x - target.x, seeker.z - target.z) < 0.91
-          ? 8
+      : index === 9
+        ? atRoost(seeker)
+          ? 9
           : 0
-        : index >= 3
-          ? carSpot(seeker) === index - 3
-            ? index
+        : index === 8
+          ? Math.hypot(seeker.x - target.x, seeker.z - target.z) < 0.91
+            ? 8
             : 0
-          : nearby(seeker);
+          : index >= 3
+            ? carSpot(seeker) === index - 3
+              ? index
+              : 0
+            : nearby(seeker);
   if (spot && target.hide === spot) searched = true;
   else if (hunter === 0) notify("Kosong!");
   else send("empty");
@@ -149,7 +167,11 @@ const initial = {
   status: "",
   serial: 0,
   route: "",
+  ping: 0,
   recovering: false,
+  listed: false,
+  seek: defaults,
+  proposal: -1,
 };
 export const room = create(() => ({ ...initial }));
 const patch = room.setState;
@@ -201,6 +223,8 @@ function round() {
     goal: 0,
     seeker: 0,
     until: 3,
+    seek: { ...defaults },
+    clue: 0,
     turn: 0,
     apart: true,
     meow: false,
@@ -228,6 +252,7 @@ export const net = {
   started: false,
   hit: null as null | ((id: string) => void),
 };
+let probeTimer = 0;
 let server: ReturnType<typeof relay> | undefined;
 let peer: Peer | undefined,
   link: DataConnection | undefined,
@@ -241,6 +266,7 @@ function send(type: string, data?: unknown) {
 }
 function dispose() {
   epoch++;
+  clearInterval(probeTimer);
   server?.stop();
   server = undefined;
   clearTimeout(timeout);
@@ -265,23 +291,39 @@ export function leave(page = "closed", error = "") {
 export function lobby() {
   patch({ page: "setup", error: "" });
 }
-export function choose(game: number, iwing: boolean) {
+export function choose(
+  game: number,
+  iwing: boolean,
+  seek = room.getState().seek,
+) {
   if (!room.getState().host || net.active) return;
-  patch({ game, iwing, ready: false });
-  send("options", { game, iwing });
+  patch({ game, iwing, seek, ready: false });
+  send("options", { game, iwing, seek });
 }
 export function ready() {
   patch({ ready: true, status: "Menunggu pembuat room memulai…" });
   send("ready");
 }
 let campaignDay = 1;
-export function switchGame(id: number) {
+export function configure(seek: Rules) {
+  const s = room.getState();
+  if (!s.host) return;
+  if (net.active) patch({ seek: settings(seek) });
+  else choose(s.game, s.iwing, settings(seek));
+}
+export function propose(id: number) {
+  if (!net.host && net.active) {
+    send("suggest", id);
+    patch({ proposal: id });
+  }
+}
+export function switchGame(id: number, seek = room.getState().seek) {
   if (!net.active || !Number.isInteger(id) || id < 0 || id >= games.length)
     return;
-  if (net.host) send("switch", id);
+  if (net.host) send("switch", { id, seek });
   net.active = false;
   net.hit = null;
-  patch({ game: id, ready: true });
+  patch({ game: id, seek, proposal: -1, ready: true });
   begin();
 }
 export function begin() {
@@ -311,10 +353,15 @@ export function begin() {
       a: s.iwing ? -1.25 : 1.9,
     },
   });
-  patch({ page: "playing", serial: s.serial + 1 });
+  patch({ page: "playing", proposal: -1, serial: s.serial + 1 });
   enterOnline(s.iwing);
   net.match.extra.episode = Math.min(10, Math.max(1, campaignDay));
-  if (s.game === 1 || s.game === 15) net.match.until = 15;
+  if (s.game === 1) {
+    net.match.until = s.seek.hide;
+    net.match.seeker = s.seek.first;
+    net.match.seek = { ...s.seek };
+  }
+  if (s.game === 15) net.match.until = 15;
   if (s.game === 19) {
     d.x = s.host ? -2.91 : -2.15;
     d.z = -1.96;
@@ -392,6 +439,18 @@ export function action(id: string) {
     if (Math.hypot(d.x - 1.97, d.z - 3.18) < 1.32) prank(id, net.slot);
   } else if (!net.host) send("push", id);
 }
+function endHiding() {
+  const m = net.match;
+  if (m.time >= m.until) return;
+  m.time = m.until;
+  d.t = m.time;
+  alertBoth("Sudah siap! Mulai mencari.");
+}
+export function readyHidden() {
+  if (!net.active || net.game !== 1 || net.slot === net.match.seeker) return;
+  if (net.host) endHiding();
+  else send("foundSpot");
+}
 export function blind() {
   const m = net.match;
   return (
@@ -407,7 +466,7 @@ export function remaining() {
       (net.game === 0
         ? 120
         : net.game === 1
-          ? (net.match.turn + 1) * 75
+          ? (net.match.turn + 1) * (net.match.seek.hide + net.match.seek.search)
           : duration[net.game]) - net.match.time,
     ),
   );
@@ -415,7 +474,32 @@ export function remaining() {
 function incoming(type: string, v: any) {
   const s = room.getState();
   if (type === "bye") return leave("setup", "Teman sudah keluar dari room.");
+  if (type === "probe") {
+    send("echo", v);
+    return;
+  }
+  if (type === "echo" && Number.isFinite(v)) {
+    const delay = performance.now() - v;
+    if (delay >= 0 && delay < 30000)
+      patch({ ping: Math.max(1, Math.round(delay)) });
+    return;
+  }
   if (type === "ping") return;
+  if (
+    type === "restore" &&
+    !s.host &&
+    Number.isInteger(v?.game) &&
+    games[v.game]
+  ) {
+    if (net.active && (net.game !== v.game || s.serial !== v.serial))
+      switchGame(v.game, settings(v.seek));
+    if (!net.active) {
+      patch({ ready: true, game: v.game, seek: settings(v.seek) });
+      begin();
+    }
+    if (!net.match.done) mode(v.play ? "play" : "pause");
+    return;
+  }
   if (!net.active) {
     if (
       !s.host &&
@@ -432,6 +516,7 @@ function incoming(type: string, v: any) {
         ready: false,
         game: v.game,
         iwing: !v.iwing,
+        seek: settings(v.seek),
         status: "",
       });
     }
@@ -440,9 +525,18 @@ function incoming(type: string, v: any) {
     return;
   }
   if (type === "switch" && !net.host) {
-    switchGame(v);
+    switchGame(v?.id, settings(v?.seek));
     return;
   }
+  if (type === "suggest" && net.host && Number.isInteger(v) && games[v])
+    patch({ proposal: v });
+  if (
+    type === "foundSpot" &&
+    net.host &&
+    net.game === 1 &&
+    net.match.seeker === 0
+  )
+    endHiding();
   if (type === "loaded") {
     if (!net.started && net.localReady) send("loaded");
     net.otherReady = true;
@@ -473,7 +567,23 @@ function incoming(type: string, v: any) {
     moveDoor(v.index, v.open);
   if (type === "empty" && !net.host) notify("Kosong!");
   if (type === "meow") {
-    tone(425, 0.5, 665);
+    const range = Math.hypot(
+      net.remote.x - d.x,
+      net.remote.z - d.z,
+      net.remote.y - d.y,
+    );
+    tone(425, 0.5, 665, 0.065 / (1 + 0.18 * range));
+    if (net.game === 1 && net.match.seeker === net.slot && !blind()) {
+      const side =
+        (net.remote.x - d.x) * Math.cos(d.yaw) -
+        (net.remote.z - d.z) * Math.sin(d.yaw);
+      notify(
+        "Meong! " +
+          (range < 2 ? "Dekat sekali" : range < 7 ? "Agak dekat" : "Jauh") +
+          " · " +
+          (Math.abs(side) < 0.68 ? "segaris" : side < 0 ? "kiri" : "kanan"),
+      );
+    }
     if (net.host && Math.hypot(net.remote.x - 1.97, net.remote.z - 3.18) < 1.4)
       prank("Meong", 1);
   }
@@ -497,7 +607,7 @@ function incoming(type: string, v: any) {
     p.x < -12.15 ||
     p.x > 10.15 ||
     p.z < -5.2 ||
-    p.z > 25.2 ||
+    p.z > 34.2 ||
     p.y < 0 ||
     p.y > 8.6 ||
     Math.abs(p.v) > 4
@@ -535,11 +645,21 @@ function incoming(type: string, v: any) {
       !Number.isFinite(m.time)
     )
       return;
+    if (
+      net.game >= 26 &&
+      net.game <= 30 &&
+      (!Number.isFinite(m.extra.hold) ||
+        !Number.isFinite(m.extra.meter) ||
+        !Array.isArray(m.extra.carrying) ||
+        !Array.isArray(m.extra.delivered))
+    )
+      return;
     if (m.seq > net.match.seq) {
       notify(m.message);
       tone();
     }
     if (m.turn !== net.match.turn) net.local.hide = 0;
+    if (net.game === 1) m.seek = settings(m.seek);
     net.match = m;
     d.t = m.time;
     d.fallen = m.fallen;
@@ -548,13 +668,15 @@ function incoming(type: string, v: any) {
 }
 function paired(host: boolean, route: string) {
   clearTimeout(timeout);
+  clearInterval(probeTimer);
+  probeTimer = window.setInterval(() => send("probe", performance.now()), 3500);
   patch({ route, linked: true, status: "", recovering: false });
   if (host) {
     const s = room.getState();
     choose(s.game, s.iwing);
   }
 }
-export function openRoom(host: boolean, code = "") {
+export function openRoom(host: boolean, code = "", listed = false) {
   dispose();
   const id = epoch;
   if (host)
@@ -567,6 +689,7 @@ export function openRoom(host: boolean, code = "") {
     ...initial,
     code,
     host,
+    listed,
     page: "connecting",
     status: host ? "Membuat room…" : "Menghubungkan melalui server game…",
   });
@@ -574,12 +697,49 @@ export function openRoom(host: boolean, code = "") {
     directReady = false,
     tryingDirect = false,
     activeRoute = "";
+  let resumePlay = false,
+    recoveryStart = 0,
+    guestSeat = "";
+  const seat = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  function waiting() {
+    if (epoch !== id || room.getState().recovering) return;
+    recoveryStart = performance.now();
+    resumePlay = ui.getState().mode === "play";
+    patch({ recovering: true, status: "Menyambung kembali…" });
+    if (net.active && !net.match.done) mode("pause");
+  }
+  function restore() {
+    const s = room.getState();
+    patch({ recovering: false, status: "" });
+    if (!net.active) {
+      if (host) choose(s.game, s.iwing);
+      return;
+    }
+    poses.length = 0;
+    if (host)
+      send("restore", {
+        game: net.game,
+        seek: s.seek,
+        serial: s.serial,
+        play: resumePlay && !net.match.done,
+      });
+    if (net.localReady) send("loaded");
+    if (host) send("frame", { game: net.game, p: net.local, m: net.match });
+    if (!net.match.done && resumePlay) mode("play");
+  }
   const showHost = () => {
     if (id !== epoch || !host || activeRoute) return;
     clearTimeout(timeout);
     patch({ page: "lobby", status: "Menunggu teman masuk…" });
   };
   function directFail(text: string) {
+    if (id === epoch && activeRoute === "direct") {
+      waiting();
+      const prior = link;
+      link = undefined;
+      prior?.close();
+      return;
+    }
     if (id !== epoch || activeRoute === "server") return;
     if (host && registered && !activeRoute) {
       link = undefined;
@@ -596,15 +756,34 @@ export function openRoom(host: boolean, code = "") {
       if (id !== epoch || activeRoute) return;
       const name = "lopi-survival-3-" + code;
       const p = (peer = host ? new Peer(name) : new Peer());
+      const dial = () =>
+        attach(
+          p.connect(name, {
+            reliable: true,
+            serialization: "json",
+            metadata: { seat },
+          }),
+        );
       function attach(c: DataConnection) {
-        if (id !== epoch || activeRoute || link) {
+        if (
+          id !== epoch ||
+          activeRoute === "server" ||
+          link ||
+          (host && guestSeat && guestSeat !== c.metadata?.seat)
+        ) {
           c.close();
           return;
         }
         link = c;
         c.on("open", () => {
-          if (id !== epoch || link !== c || activeRoute) {
+          if (id !== epoch || link !== c || activeRoute === "server") {
             c.close();
+            return;
+          }
+          if (host) guestSeat = c.metadata?.seat;
+          lastSeen = performance.now();
+          if (activeRoute === "direct") {
+            restore();
             return;
           }
           activeRoute = "direct";
@@ -612,9 +791,24 @@ export function openRoom(host: boolean, code = "") {
           server = undefined;
           lastSeen = performance.now();
           heartbeat = window.setInterval(() => {
+            if (id !== epoch) return;
+            if (p.disconnected && !p.destroyed) p.reconnect();
+            if (room.getState().recovering) {
+              if (performance.now() - recoveryStart > 120000)
+                return leave(
+                  "setup",
+                  "Teman tidak tersambung dalam dua menit.",
+                );
+              if (link && !link.open && performance.now() - lastSeen > 8500)
+                directFail("");
+              if (!host && !link && !p.disconnected) {
+                lastSeen = performance.now();
+                dial();
+              }
+              return;
+            }
             send("ping");
-            if (performance.now() - lastSeen > 21000)
-              leave("setup", "Koneksi terputus. Buat room baru.");
+            if (performance.now() - lastSeen > 14000) directFail("");
           }, 3000);
           paired(host, "langsung");
         });
@@ -639,8 +833,7 @@ export function openRoom(host: boolean, code = "") {
         directReady = true;
         if (host) {
           if (!registered && !server) showHost();
-        } else
-          attach(p.connect(name, { reliable: true, serialization: "json" }));
+        } else dial();
       });
       p.on("connection", (c) => {
         if (host) attach(c);
@@ -663,58 +856,54 @@ export function openRoom(host: boolean, code = "") {
     if (id === epoch && !activeRoute)
       leave("setup", "Room belum terhubung. Periksa kode atau buat room baru.");
   }, 24000);
-  server = relay(host, code, {
-    registered() {
-      if (id !== epoch) return;
-      registered = true;
-      if (host) showHost();
+  server = relay(
+    host,
+    code,
+    {
+      registered() {
+        if (id !== epoch) return;
+        registered = true;
+        if (host) {
+          showHost();
+          const s = room.getState();
+          send("options", { game: s.game, iwing: s.iwing, seek: s.seek });
+        }
+      },
+      paired(restored) {
+        if (id !== epoch || activeRoute === "direct") return;
+        activeRoute = "server";
+        link = undefined;
+        peer?.destroy();
+        peer = undefined;
+        if (!restored) {
+          paired(host, "server");
+          return;
+        }
+        restore();
+      },
+      waiting,
+      packet(msg) {
+        if (id === epoch) incoming(msg.type, msg.data);
+      },
+      failed(reason) {
+        if (id !== epoch || activeRoute === "direct") return;
+        server = undefined;
+        registered = false;
+        if (reason === "left")
+          return leave("setup", "Teman sudah keluar dari room.");
+        if (reason === "busy")
+          return leave("setup", "Room sudah penuh. Minta kode room baru.");
+        if (activeRoute)
+          return leave(
+            "setup",
+            "Sambungan terputus lebih dari dua menit. Buka kembali daftar room.",
+          );
+        if (host && directReady) showHost();
+        else direct();
+      },
     },
-    paired(restored) {
-      if (id !== epoch || activeRoute === "direct") return;
-      activeRoute = "server";
-      link = undefined;
-      peer?.destroy();
-      peer = undefined;
-      if (!restored) {
-        paired(host, "server");
-        return;
-      }
-      patch({ recovering: false, status: "" });
-      const s = room.getState();
-      if (!net.active) {
-        if (host) choose(s.game, s.iwing);
-      } else if (net.match.done) {
-        if (host) send("frame", { game: net.game, p: net.local, m: net.match });
-      } else {
-        if (net.localReady) send("loaded");
-        pauseRoom(true);
-      }
-    },
-    waiting() {
-      if (id !== epoch) return;
-      patch({ recovering: true, status: "Menyambung kembali…" });
-      if (net.active && !net.match.done) mode("pause");
-    },
-    packet(msg) {
-      if (id === epoch) incoming(msg.type, msg.data);
-    },
-    failed(reason) {
-      if (id !== epoch || activeRoute === "direct") return;
-      server = undefined;
-      registered = false;
-      if (reason === "left")
-        return leave("setup", "Teman sudah keluar dari room.");
-      if (reason === "busy")
-        return leave("setup", "Room sudah penuh. Minta kode room baru.");
-      if (activeRoute)
-        return leave(
-          "setup",
-          "Sambungan terputus lebih dari 20 detik. Buat room baru.",
-        );
-      if (host && directReady) showHost();
-      else direct();
-    },
-  });
+    listed,
+  );
   if (host) direct();
 }
 function finishMatch() {
@@ -728,6 +917,18 @@ function finishMatch() {
       )
         ? 10
         : 0);
+    const victory = cooperative(net.game)
+      ? winTeam()
+      : net.match.points[net.slot] > net.match.points[1 - net.slot];
+    profile.duoPlayed++;
+    if (victory) profile.duoWins++;
+    if (victory && !profile.duoCleared.includes(net.game)) {
+      profile.duoCleared.push(net.game);
+      net.paid += 20;
+      if (net.game === 1) badge("Ahli petak umpet");
+      if ([26, 27, 28, 29].every((g) => profile.duoCleared.includes(g)))
+        badge("Penjaga taman lampion");
+    }
     earn(net.paid);
     if (net.game === 25 && winTeam()) badge("Perencana kejutan");
     if (net.game === 15 && net.match.extra.winner === net.slot)
@@ -766,21 +967,46 @@ export function tickRoom(dt: number, clear: boolean) {
       }
       m.done = m.time >= 120 || Math.max(...m.points) >= 5;
     } else if (net.game === 1) {
-      const stop = (m.turn + 1) * 75;
+      const { hide, search, rounds, clues } = m.seek;
+      const stop = (m.turn + 1) * (hide + search);
+      if (
+        clues &&
+        m.time >= m.until + (m.clue + 1) * clues &&
+        m.time < stop - 2
+      ) {
+        m.clue++;
+        const p = m.seeker === 0 ? net.remote : d;
+        alertBoth(
+          "Petunjuk • " +
+            (p.z > 25
+              ? "Taman lampion"
+              : p.z > 13
+                ? "Kebun belakang"
+                : p.z > 4
+                  ? "Halaman"
+                  : p.y > 2.7
+                    ? "Lantai atas"
+                    : "Lantai bawah"),
+        );
+      }
       if (m.time >= m.until && (close || m.time >= stop)) {
         const winner = close ? m.seeker : 1 - m.seeker;
-        m.points[winner] += close ? Math.ceil(stop - m.time) + 1 : 60;
+        m.points[winner] += close
+          ? Math.max(1, Math.ceil(stop - m.time))
+          : search;
         alertBoth(
           catName(winner) +
             (close ? " menemukan temannya!" : " berhasil bersembunyi!"),
         );
-        if (m.turn === 1) m.done = true;
+        if (m.turn + 1 >= rounds) m.done = true;
         else {
-          m.turn = 1;
-          m.time = 75;
-          m.seeker = 1;
-          m.until = 90;
-          d.t = 75;
+          m.turn++;
+          m.clue = 0;
+          m.time = stop;
+          m.seeker = 1 - m.seeker;
+          m.until = stop + hide;
+          d.t = stop;
+          net.remote.hide = 0;
           net.local.hide = 0;
         }
       }

@@ -7,6 +7,33 @@ const server = http.createServer((_, res) => {
 });
 const rooms = new Map();
 const groups = new Map();
+const directory = new Set();
+function list(ws) {
+  if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 40000) return;
+  const entries = [];
+  for (const [code, r] of rooms) {
+    if (
+      r.listed &&
+      !r.players[1] &&
+      r.players[0]?.ws?.readyState === WebSocket.OPEN
+    )
+      entries.push({ code, game: r.game, iwing: r.iwing });
+  }
+  for (const [code, g] of groups) {
+    const count = g.seats.filter(Boolean).length;
+    if (g.listed && count && g.tokens.includes(null))
+      entries.push({ code, game: 12, group: true, count });
+  }
+  ws.send(JSON.stringify({ event: "rooms", entries: entries.slice(-100) }));
+}
+let flush;
+function changed() {
+  if (!flush)
+    flush = setTimeout(() => {
+      flush = null;
+      for (const ws of directory) list(ws);
+    }, 100);
+}
 function broadcast(g, data) {
   for (const peer of g.seats)
     if (peer?.readyState === WebSocket.OPEN && peer.bufferedAmount < 40000)
@@ -20,6 +47,11 @@ function members(g) {
 }
 const kinds = new Set([
   "options",
+  "probe",
+  "echo",
+  "suggest",
+  "foundSpot",
+  "restore",
   "switch",
   "ready",
   "begin",
@@ -46,6 +78,7 @@ const send = (ws, event) => {
 function shutdown(room) {
   if (rooms.get(room.code) !== room) return;
   rooms.delete(room.code);
+  changed();
   clearTimeout(room.expiry);
   for (const client of room.players)
     if (client) {
@@ -74,7 +107,20 @@ wss.on("connection", (ws) => {
     } catch {
       return ws.close(1007);
     }
+    if (!room && !group && msg?.directory === true) {
+      clearTimeout(idle);
+      directory.add(ws);
+      list(ws);
+      return;
+    }
+    if (directory.has(ws)) return;
     if (group) {
+      if (group.seats[side] !== ws) return;
+      if (msg?.type === "bye") {
+        group.tokens[side] = true;
+        return ws.close(1000);
+      }
+      if (msg?.type === "ping") return send(ws, "pong");
       if (
         !Array.isArray(msg?.pose) ||
         msg.pose.length !== 7 ||
@@ -106,12 +152,26 @@ wss.on("connection", (ws) => {
         doors: 0,
         seats: Array(4).fill(null),
       };
-      side = g.seats.indexOf(null);
+      g.listed ??= msg.listed === true;
+      g.tokens ??= Array(4).fill(null);
+      g.timers ??= Array(4).fill(null);
+      const token =
+        typeof msg.token === "string" && /^[a-f0-9]{32}$/.test(msg.token)
+          ? msg.token
+          : undefined;
+      side =
+        msg.rejoin && token ? g.tokens.indexOf(token) : g.tokens.indexOf(null);
+
       if (side < 0) return ws.close(1008);
       clearTimeout(idle);
       group = g;
       groups.set(code, g);
+      clearTimeout(g.timers[side]);
+      const prev = g.seats[side];
       g.seats[side] = ws;
+      g.tokens[side] = token ?? true;
+      prev?.close(1000);
+      changed();
       ws.send(JSON.stringify({ event: "seat", slot: side }));
       members(g);
       ws.send(JSON.stringify({ event: "doors", value: g.doors }));
@@ -139,7 +199,15 @@ wss.on("connection", (ws) => {
         return ws.close(1000);
       }
       clearTimeout(idle);
-      room = found || { code, players: [] };
+      room = found || {
+        code,
+        players: [],
+        listed: msg.listed === true,
+        game: 0,
+        iwing: false,
+      };
+      if (!room.players[1 - side]) clearTimeout(room.expiry);
+      changed();
       rooms.set(code, room);
       const old = room.players[side]?.ws;
       room.players[side] = { ws, token };
@@ -154,6 +222,17 @@ wss.on("connection", (ws) => {
       return;
     }
     if (room.players[side].ws !== ws || !kinds.has(msg?.type)) return;
+    if (
+      msg.type === "options" &&
+      side === 0 &&
+      Number.isInteger(msg.data?.game) &&
+      msg.data.game >= 0 &&
+      msg.data.game < 100
+    ) {
+      room.game = msg.data.game;
+      room.iwing = !!msg.data.iwing;
+      if (!room.players[1]) changed();
+    }
     if (msg.type === "ping") return send(ws, "pong");
     if (msg.type === "bye") return shutdown(room);
     const other = room.players[1 - side]?.ws;
@@ -168,18 +247,32 @@ wss.on("connection", (ws) => {
   });
   ws.on("close", () => {
     clearTimeout(idle);
+    directory.delete(ws);
     if (group) {
+      if (group.seats[side] !== ws) return;
       group.seats[side] = null;
-      if (group.seats.some(Boolean)) members(group);
-      else groups.delete(group.code);
+      members(group);
+      changed();
+      const release = () => {
+        if (group.seats[side] || groups.get(group.code) !== group) return;
+        group.tokens[side] = null;
+        if (!group.tokens.some(Boolean)) groups.delete(group.code);
+        changed();
+      };
+      if (typeof group.tokens[side] === "string") {
+        group.timers[side] = setTimeout(release, 125000);
+        group.timers[side].unref();
+      } else release();
       return;
     }
     if (!room || rooms.get(room.code) !== room || room.players[side].ws !== ws)
       return;
     room.players[side].ws = null;
+    changed();
     send(room.players[1 - side]?.ws, "waiting");
     clearTimeout(room.expiry);
-    room.expiry = setTimeout(() => shutdown(room), 24000);
+    room.expiry = setTimeout(() => shutdown(room), 125000);
+    room.expiry.unref();
   });
 });
 

@@ -174,6 +174,10 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       tag.quaternion.copy(camera.quaternion);
       owner.root.visible = shade.visible = net.game === 2;
       renderOwner(dt);
+      if (net.game === 26) {
+        owner.root.visible = true;
+        owner.sleep(d.t);
+      }
       if (net.game === 2) {
         owner.root.position.set(1.97, 0, 3.18);
         owner.root.rotation.y = Math.sin(d.t * 0.8) * 0.28;

@@ -1,3 +1,4 @@
+import { net } from "./online";
 import { orchard } from "./orchard";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -487,7 +488,8 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     }
   }
   for (const group of [upper, yard, east]) group.updateMatrixWorld(true);
-  const position = new T.Vector3();
+  const position = new T.Vector3(),
+    curtainSpeed = new Map<T.Mesh, number>();
   return (t: number, dt: number, roaming: boolean, open: boolean) => {
     garden(t, dt, open);
     updateCar(dt);
@@ -516,9 +518,22 @@ export function estate(scene: T.Scene, walls: Wall[]) {
       d.y > (east.visible ? 0.8 : 1.2);
     for (const m of curtains) {
       m.getWorldPosition(position);
-      const distance = position.distanceTo(new T.Vector3(d.x, d.y + 1, d.z));
-      m.rotation.x =
-        0.036 * Math.sin(t * 1.86) + Math.max(0, 0.81 - distance) * 0.37;
+      const dist = (p: { x: number; y: number; z: number }) =>
+        Math.hypot(position.x - p.x, position.y - p.y - 1, position.z - p.z);
+      const distance = Math.min(
+        dist(d),
+        net.active ? dist(net.remote) : Infinity,
+      );
+      const target =
+        0.036 * Math.sin(t * 1.86) + Math.max(0, 0.81 - distance) * 0.49;
+      let velocity = curtainSpeed.get(m) || 0;
+      const steps = Math.max(1, Math.ceil(dt * 60)),
+        h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        velocity += (68 * (target - m.rotation.x) - 8 * velocity) * h;
+        m.rotation.x += velocity * h;
+      }
+      curtainSpeed.set(m, velocity);
     }
   };
 }

@@ -66,7 +66,7 @@ try {
   if (route === "server") {
     await c.evaluate(() => window.roomSocket.close());
     await a.getByText("Menyambung kembali…").waitFor();
-    await button(c, "Lanjutkan");
+    await c.waitForSelector(".match");
     await a.waitForSelector(".match");
     console.log("socket resumed");
   }
@@ -94,6 +94,7 @@ try {
       p.evaluate(async () => {
         const { net } = await import("/src/online.ts");
         return {
+          turn: net.match.turn,
           mine: net.local,
           other: net.remote,
           props: net.match.objects,
@@ -154,11 +155,14 @@ try {
     async function replay(game) {
       await button(a, "Main lagi");
       await button(a, game);
+      if (game === "Petak umpet")
+        await a.locator('[aria-label="Ronde"]').selectOption("2");
       await c.waitForTimeout(400);
       await button(c, "Saya siap");
       await button(a, "Mulai berdua");
       await c.waitForSelector(".match");
-      await c.waitForSelector(".blind", { state: "detached" });
+      if (game !== "Petak umpet")
+        await c.waitForSelector(".blind", { state: "detached" });
     }
     async function skip(time) {
       await a.evaluate(async (t) => {
@@ -174,7 +178,7 @@ try {
     await place(c, 2.94, 0, 1.67);
     await c.locator(".action").filter({ hasText: "Sembunyi" }).click();
     await c.waitForSelector(".action");
-    await skip(15);
+    await skip(60);
     await place(a, 2.94, 0, 0.41);
     await a.locator(".action").filter({ hasText: "Periksa kardus" }).click();
     await c.getByText("Tutup mata…").waitFor();
@@ -183,7 +187,7 @@ try {
     for (const label of ["Buka bagasi", "Masuk bagasi"])
       await a.locator(".action").filter({ hasText: label }).click();
     await c.waitForFunction(() => window.online.net.remote.hide === 7);
-    await skip(90.1);
+    await skip(300.1);
     await place(c, 5.65, 0, 11.18);
     await c.locator(".action").filter({ hasText: "Periksa bagasi" }).click();
     await a.getByText("Main lagi").waitFor();
@@ -202,12 +206,12 @@ try {
     await c.waitForTimeout(1500);
     await c.locator(".alternate").filter({ hasText: "Tutup kandang" }).click();
     await a.waitForFunction(() => !(window.online.net.match.doors & 32));
-    await skip(15.2);
+    await skip(60.2);
     await place(a, 0.72, 3.15, 20.01);
     await a.locator(".action").filter({ hasText: "Periksa kandang" }).click();
     await c.waitForFunction(() => window.online.net.match.turn === 1);
     console.log("Birdhouse OK");
-    await skip(150);
+    await skip(480);
     await a.getByText("Main lagi").waitFor();
     await replay("Kejar-kejaran");
     await skip(3.5);

@@ -8,7 +8,12 @@ type Handlers = {
 
 // Keep a seat during short network interruptions. A replacement socket must
 // present the same private token, never the public invite code alone.
-export function relay(host: boolean, code: string, h: Handlers) {
+export function relay(
+  host: boolean,
+  code: string,
+  h: Handlers,
+  listed = false,
+) {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
@@ -51,7 +56,7 @@ export function relay(host: boolean, code: string, h: Handlers) {
     online = false;
     if (!paired || deadline) return;
     h.waiting();
-    deadline = window.setTimeout(() => fail("lost"), 20000);
+    deadline = window.setTimeout(() => fail("lost"), 120000);
   }
   function open() {
     if (closed) return;
@@ -62,12 +67,18 @@ export function relay(host: boolean, code: string, h: Handlers) {
       ws = new WebSocket(url);
       socket = ws;
     } catch {
+      if (paired) {
+        waiting();
+        retry = window.setTimeout(open, 1300);
+        return;
+      }
       return fail("offline");
     }
     timer = window.setTimeout(() => ws.close(), 5200);
     ws.onopen = () => {
       heard = performance.now();
-      if (!closed) ws.send(JSON.stringify({ host, code, token }));
+      if (!closed && socket === ws)
+        ws.send(JSON.stringify({ host, code, token, listed }));
     };
     ws.onmessage = (e) => {
       if (closed || ws !== socket) return;
@@ -96,6 +107,8 @@ export function relay(host: boolean, code: string, h: Handlers) {
         case "waiting":
           waiting();
           break;
+        case "pong":
+          return;
         case "missing":
           ws.close();
           break;
@@ -110,6 +123,7 @@ export function relay(host: boolean, code: string, h: Handlers) {
     ws.onerror = () => ws.close();
     ws.onclose = () => {
       if (closed || ws !== socket) return;
+      socket = undefined;
       clearTimeout(timer);
       waiting();
       if (!paired && ++attempt >= 3) return fail("offline");
@@ -120,7 +134,11 @@ export function relay(host: boolean, code: string, h: Handlers) {
   return {
     stop,
     send(type: string, data?: unknown) {
-      if (!closed && online && socket?.readyState === WebSocket.OPEN)
+      if (
+        !closed &&
+        (online || type === "options" || type === "bye") &&
+        socket?.readyState === WebSocket.OPEN
+      )
         socket.send(JSON.stringify({ type, data }));
     },
   };

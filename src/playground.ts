@@ -1,5 +1,6 @@
 import { atRoost, treeClimb } from "./orchard";
-import { objective } from "./adventures";
+import { nook, nooks } from "./online";
+import { floodHeight, objective } from "./adventures";
 import { storyPrompt, collectStory, keepsakes } from "./story";
 import * as T from "three";
 import { d, earn, keys, notify, tone, ui, set } from "./day";
@@ -116,6 +117,26 @@ function coinField(scene: T.Scene) {
   };
 }
 export function playground(scene: T.Scene) {
+  const flood =
+    net.active && net.game === 28
+      ? put(
+          scene,
+          new T.Mesh(
+            new T.PlaneGeometry(24, 41),
+            new T.MeshStandardMaterial({
+              color: "#499aca",
+              transparent: true,
+              opacity: 0.5,
+              depthWrite: false,
+              side: T.DoubleSide,
+            }),
+          ),
+          -1,
+          0,
+          14,
+        )
+      : null;
+  if (flood) flood.rotation.x = -Math.PI / 2;
   const climb = treeClimb();
   const keepsake = net.active ? null : keepsakes(scene);
   const local = makeCrate(scene),
@@ -166,6 +187,9 @@ export function playground(scene: T.Scene) {
     if (net.active && blind()) return "";
     const h = hidden(),
       i = carSpot(d);
+    if (h >= 10) return "Keluar persembunyian";
+    if (!h && net.active && net.game === 1 && nook(d) >= 0)
+      return (isHunter() ? "Periksa " : "Sembunyi · ") + nooks[nook(d)][3];
     if (h === 9) return "Keluar kandang";
     if (!h && atRoost(d) && (!net.active || net.game === 1 || net.game === 12))
       return isHunter() ? "Periksa kandang" : "Masuk kandang";
@@ -201,6 +225,16 @@ export function playground(scene: T.Scene) {
   }
   function use(id: string) {
     if (!id || id !== prompt()) return false;
+    if (hidden() >= 10) {
+      conceal(0);
+      return true;
+    }
+    if (net.active && net.game === 1 && nook(d) >= 0 && !hidden()) {
+      const spot = nook(d) + 10;
+      if (isHunter()) searchVehicle(spot);
+      else conceal(spot);
+      return true;
+    }
     if (climb.begin(id)) return true;
     if (id === "Periksa kandang") {
       moveDoor(5, true);
@@ -308,6 +342,10 @@ export function playground(scene: T.Scene) {
       const p = net.match.seeker === net.slot ? d : net.remote;
       crown.position.set(p.x, p.y + 0.65 + 0.025 * Math.sin(t * 5), p.z);
       crown.rotation.y = t;
+    }
+    if (flood) {
+      flood.visible = t > 30;
+      flood.position.y = floodHeight(t) + 0.014 * Math.sin(t * 3);
     }
     renderCoins(t);
     keepsake?.(t);

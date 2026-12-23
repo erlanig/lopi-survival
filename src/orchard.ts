@@ -211,7 +211,67 @@ export function orchard(g: T.Group, walls: Wall[]) {
     box(g, oak, 7.39, 0.24 + 0.254 * j, 4.57, 0.57, 0.056, 0.097);
   label(g, "ATAP", 7.39, 1.51, 4.64, 0.53, green, cream);
 
-  solid(cream, 2, 25, 16, 0.15, 0, 2);
+  // The lantern garden continues beyond the north orchard gate.
+  solid(cream, -1, 25, 10, 0.15, 0, 2);
+  solid(cream, 8, 25, 4, 0.15, 0, 2);
+  solid(cream, 2, 34, 16, 0.18, 0, 2.4);
+  for (const x of [-6, 10]) solid(cream, x, 29.5, 0.18, 9.15, 0, 2.4);
+  box(g, "#7ba766", 2, -0.064, 29.5, 16, 0.12, 9);
+  label(g, "TAMAN LAMPION", 5, 2.19, 24.88, 1.82, red, cream).rotation.y =
+    Math.PI;
+  for (let j = 0; j < 11; j++)
+    box(g, "#ebca98", 5, 0.012, 25.14 + j * 0.67, 1.66, 0.024, 0.62);
+  for (const z of [25, 28, 32]) {
+    for (const x of [3.98, 6.02]) solid(red, x, z, 0.16, 0.18, 0, 2.45);
+    solid(bark, 5, z, 2.82, 0.2, 2.35, 2.52);
+    for (const x of [3.72, 6.28]) {
+      const lamp = egg(g, "#ff9b42", x, 1.99, z, 0.21, 0.32, 0.21);
+      lamp.material.emissive.set("#f57623");
+      for (const y of [1.69, 2.29]) cyl(g, red, x, y, z, 0.105, 0.087);
+      cyl(g, "#ffcc56", x, 1.55, z, 0.034, 0.24);
+    }
+  }
+  for (const x of [-4, 0, 8]) {
+    for (const z of [26.8, 32.8]) {
+      solid(bark, x, z, 0.27, 0.27, 0, 2.18);
+      for (let j = -1; j <= 1; j++)
+        egg(
+          g,
+          j ? "#ec97a1" : "#f8c1c4",
+          x + j * 0.62,
+          2.59 - 0.39 * Math.abs(j),
+          z,
+          1.04,
+          1.03,
+          1.27,
+        );
+    }
+  }
+  for (const x of [1, 8]) {
+    solid(oak, x, 29.6, 1.9, 0.55, 0.38, 0.49);
+    for (const i of [-1, 1])
+      solid(bark, x + i * 0.72, 29.6, 0.14, 0.47, 0, 0.38);
+  }
+  solid(red, 5, 31.85, 1.08, 0.62, 0, 0.55);
+  for (const x of [4.66, 5.34])
+    box(g, "#fec060", x, 0.282, 31.85, 0.076, 0.568, 0.647);
+  box(g, "#ffe398", 5, 0.34, 31.51, 0.18, 0.16, 0.055);
+  solid("#589fad", -2, 29.55, 4.5, 2.7, 0, 0.1);
+  for (const z of [28.18, 30.92]) solid(oak, -2, z, 4.8, 0.15, 0, 0.18);
+  for (const x of [-4.32, 0.32]) solid(oak, x, 29.55, 0.16, 2.78, 0, 0.18);
+  for (let j = 0; j < 9; j++)
+    solid(oak, -2, 28.22 + j * 0.335, 1.16, 0.316, 0.18, 0.26);
+  for (let j = 0; j < 7; j++)
+    cyl(
+      g,
+      "#409767",
+      -2 + 1.45 * (j % 2 ? 1 : -1),
+      0.111,
+      28.55 + j * 0.32,
+      0.21,
+      0.018,
+    );
+
   for (const x of [-5.89, 9.89]) box(g, dark, x, 2, 19.5, 0.26, 0.12, 11.14);
   box(g, dark, 2, 2, 25, 16, 0.12, 0.31);
   for (let i = 0; i < 20; i++) {
@@ -401,6 +461,7 @@ export function orchard(g: T.Group, walls: Wall[]) {
   // Layered tree line and distant houses beyond the fence.
   const backdrop = put(g, new T.Group());
   backdrop.userData.dynamic = true;
+  backdrop.position.z = 9;
   const distant = new T.InstancedMesh(
     new T.SphereGeometry(1, 10, 7),
     new T.MeshStandardMaterial(),

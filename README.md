@@ -32,15 +32,19 @@ Ikuti jalan setapak dari pintu taman melewati gerbang KEBUN. Di depan batang bes
 
 **Free Roam** di menu utama memulai pagi terpisah dari simpanan cerita. Pelukan di sini tidak menghasilkan koin. Ikuti jadwal Melati lewat jurnal, cari jalur ke atap di samping rumah, atau keluar ke gang lewat sisi barat kebun.
 
-**Main online → Jelajah grup** mendukung sampai empat kucing. Bagikan kode grup. Posisi dan pintu disinkronkan, benda yang tersenggol disimulasikan di masing-masing perangkat. Mode ini memerlukan WebSocket dan semua anggota harus berada di proses server yang sama.
+**Main online → Jelajah grup** mendukung sampai empat kucing. Grup publik tampil di daftar dengan jumlah pemain. Untuk grup privat, nonaktifkan centang publik sebelum membuat grup dan bagikan kode grup. Tempat pemain yang terputus disimpan hingga dua menit selama tab masih terbuka dan server yang sama tersedia. Posisi dan pintu disinkronkan, benda yang tersenggol disimulasikan di masing-masing perangkat. Mode ini memerlukan WebSocket dan semua anggota harus berada di proses server yang sama.
 
 ## Main berdua lewat internet
 
-Pilih **Main online** lalu **Buat room**. Bagikan tautan atau kode tujuh karakter kepada satu teman tepercaya. Pembuat room memilih Lopi atau Iwing dan mode permainan. Teman memilih **Gabung** lalu **Saya siap**. Pembuat room menekan **Mulai berdua**.
+Buka **Main online** dan ketuk **Gabung →** pada daftar room terbuka. Daftar berisi room berdua dan grup yang masih tersedia di proses server yang sama. Room penuh, privat, dan tempat yang dicadangkan saat koneksi putus tidak ditampilkan. Untuk menjadi tuan rumah, pilih **Buat room**. Pilihan publik aktif secara bawaan. Matikan centang publik bila ingin bermain melalui undangan saja. Pemain kedua dapat memakai tautan atau memasukkan kode tujuh karakter. Tuan rumah memilih kucing dan permainan, tamu menekan **Saya siap**, lalu tuan rumah memilih **Mulai berdua**.
+
+Saat jeda atau sesudah pertandingan, tamu dapat **Usulkan permainan**. Tuan rumah bisa menerima usulan atau memilih **Ganti permainan** sendiri. **Ulangi langsung** mengulang mode tanpa kembali ke lobi. **Main lagi** kembali ke lobi yang sama untuk mengatur karakter. Indikator ms menunjukkan waktu pulang pergi pesan ke perangkat teman.
+
+Jika sambungan putus, biarkan kedua tab tetap terbuka. Permainan dijeda selama maksimal dua menit dan tersambung otomatis bila jalurnya pulih. Jeda manual tetap berlaku. Keluar secara sengaja, memuat ulang halaman, menutup tab atau kehilangan proses server dapat mengakhiri sesi. Room yang hanya terhubung langsung masih memerlukan kode atau tautan.
 
 - **Kejutan untuk Melati** memberi waktu empat menit. Pembuat room memetik bunga di kebun dan teman mengambil pita di kamar lantai dua. Masing-masing membawa temuannya ke Lan di samping sofa. Saat hadiah siap, berkumpul di pintu taman dan tekan F atau tombol meong dengan selisih maksimal tiga detik. Jika waktunya terlewat, ulangi meong bersama. Kemenangan memberi 30 koin dan lencana Perencana kejutan.
 - **Kejar-kejaran** berlangsung dua menit atau sampai satu pemain mencapai lima poin. Setelah bersentuhan, berpisahlah dan bertukar peran.
-- **Petak umpet** berlangsung dua ronde. Pencari menutup mata selama 15 detik, lalu punya satu menit untuk mencari. Tekan E di dekat kardus ruang keluarga atau ruang kerja untuk bersembunyi, keluar atau memeriksa isinya.
+- **Petak umpet** secara bawaan memberi waktu satu menit untuk bersembunyi, tiga menit untuk mencari, dan empat ronde bergantian. Tuan rumah dapat memilih 15–120 detik untuk bersembunyi, 1–10 menit untuk mencari, 2–8 ronde, pencari pertama dan jeda petunjuk lokasi. Petunjuk juga bisa dimatikan. Pemain yang bersembunyi bisa menekan **Sudah sembunyi** agar pencarian langsung dimulai. E memeriksa kardus, mobil, kandang, gorden lantai satu dan dua, kedua bangku serta peti di taman lampion. Meong memberi petunjuk arah dan jarak kepada pencari.
 - **Usil bareng** memberi waktu tiga menit. Jatuhkan gelas di dapur, pulpen di meja kerja dan kotak tisu di rak dekat sofa. Tekan F di dekat pemilik di pintu. Kedua pemain harus berkontribusi.
 
 - **Buru koin** mengadu jumlah koin yang dipungut di rumah dan halaman.
@@ -58,9 +62,21 @@ Pembuat room bisa mengganti permainan lewat menu jeda. Pilihan tambahan mencakup
 
 Tangga ada di sisi kanan ruang keluarga. Lewati pintu otomatis bertanda TAMAN untuk keluar ke halaman berpagar. Di dekat Raize putih, tekan **E** untuk membuka salah satu dari empat pintu atau bagasi. Tekan **E** lagi untuk masuk saat bermain solo atau menjadi pemain yang bersembunyi. Panel menutup otomatis. Tekan **E** untuk keluar atau untuk memeriksa tempat persembunyian saat menjadi pencari. **Q** menutup panel yang terbuka.
 
-Dekati kardus kecil dan tekan **Q** untuk membawa atau meletakkannya di area kosong. Saat membawanya tekan **E** untuk berlindung. Di ponsel gunakan tombol aksi yang muncul. Koin yang dipungut dalam permainan solo bernilai 5 per keping. Menyelesaikan pertandingan berdua memberi 20 koin dan kemenangan memberi tambahan 10 koin.
+Dekati kardus kecil dan tekan **Q** untuk membawa atau meletakkannya di area kosong. Saat membawanya tekan **E** untuk berlindung. Di ponsel gunakan tombol aksi yang muncul. Koin yang dipungut dalam permainan solo bernilai 5 per keping. Menyelesaikan pertandingan berdua memberi 20 koin, kemenangan memberi tambahan 10 koin, dan kemenangan pertama setiap mode memberi bonus 20 koin. Statistik tersimpan lokal di Pakaian.
 
-Game mencoba WebSocket di /api/room terlebih dahulu. Server meneruskan pesan ke satu rekan dalam room. Setiap perangkat menyimpan token sementara untuk mengambil kembali kursinya jika koneksi terputus. Biarkan tab terbuka. Setelah tersambung kembali, pilih **Lanjutkan**. Jika terputus lebih dari 20 detik, buat room baru.
+## Petualangan taman lampion
+
+Lewati pohon besar di kebun. Ikuti pagar belakang menuju gapura merah di sebelah kanan. Taman bisa dikunjungi di luar misi. Empat misi kerja sama dapat dimainkan berurutan lewat tombol **Lanjut** atau dipilih satu per satu.
+
+1. **Operasi Tengah Malam** mengajak kedua kucing mengantar bekal tanpa membangunkan Melati. Berjalan pelan menurunkan kebisingan.
+2. **Selamatkan Teman** meminta setiap pemain mengambil satu kunci dan menahan posisi masing-masing selama dua detik.
+3. **Banjir di Rumah** meminta keduanya membawa tas darurat ke perpustakaan sebelum napas habis. Air mulai naik setelah 30 detik.
+4. **Estafet Harta** memakai enam petunjuk bergantian. Buka harta bersama di gapura. Menangkan keempat misi untuk lencana **Penjaga taman lampion**.
+5. **Olimpiade Kucing** menutup petualangan dengan lomba lima pos dari halaman ke pohon, cahaya taman dan gapura.
+
+Jalankan `node directory.mjs` untuk memeriksa privasi daftar dan reservasi kursi, `node duo.mjs` untuk pemulihan dua sesi dan pergantian permainan, serta `node lantern.mjs` untuk simulasi lima mode baru.
+
+Game mencoba WebSocket di /api/room terlebih dahulu. Server meneruskan pesan ke satu rekan dalam room. Setiap perangkat menyimpan token sementara untuk mengambil kembali kursinya jika koneksi terputus. Biarkan tab terbuka. Bila koneksi kembali dalam dua menit, permainan berlanjut otomatis kecuali jika sebelumnya dijeda secara manual.
 
 Daftar room berada di memori satu proses server. Bila kedua pemain masuk ke proses berbeda atau WebSocket server tidak tersedia, game mencoba koneksi langsung WebRTC melalui PeerJS. Koneksi langsung memerlukan dukungan jaringan kedua pemain. Pembuat room mengendalikan skor, waktu dan fisika. Jeda berlaku untuk keduanya dan sesi berdua terpisah dari simpanan solo.
 

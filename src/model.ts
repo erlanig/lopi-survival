@@ -185,7 +185,7 @@ export function kitten(
       const outer = mesh(
         ear,
         geo,
-        inner ? "#ee9a97" : cow ? "#221e25" : "#695045",
+        inner ? "#ee9a97" : cow ? white : "#695045",
         0,
         0,
         0,

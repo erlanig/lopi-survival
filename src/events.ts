@@ -166,6 +166,46 @@ export function eventModels(scene: T.Scene) {
           ),
         )
       : [];
+  const parcels =
+    g >= 26 && g <= 28
+      ? [0, 1].map((i) => {
+          const bag = put(scene, new T.Group());
+          const paint = i ? "#ff8556" : "#36b2aa";
+          if (g === 27) {
+            const gold = "#ffb630";
+            put(
+              bag,
+              new T.Mesh(
+                new T.TorusGeometry(0.049, 0.016, 8, 20),
+                new T.MeshStandardMaterial({ color: gold }),
+              ),
+              0,
+              0.047,
+            );
+            box(bag, gold, 0, -0.048, 0, 0.028, 0.12, 0.022);
+            box(bag, gold, 0.019, -0.096, 0, 0.05, 0.025, 0.023);
+          } else {
+            box(bag, paint, 0, 0, 0, 0.202, 0.15, 0.122, 0.029);
+            box(bag, "#fff1cb", 0, 0.028, 0, 0.207, 0.02, 0.127);
+            put(
+              bag,
+              new T.Mesh(
+                new T.TorusGeometry(0.038, 0.01, 8, 20),
+                new T.MeshStandardMaterial({ color: paint }),
+              ),
+              0,
+              0.091,
+            );
+            if (g === 28) {
+              for (const sign of [-1, 1]) {
+                box(bag, "white", 0, -0.021, sign * 0.063, 0.063, 0.018, 0.008);
+                box(bag, "white", 0, -0.021, sign * 0.063, 0.018, 0.064, 0.008);
+              }
+            }
+          }
+          return bag;
+        })
+      : [];
   const props25 = g === 25 ? tokens(scene) : null;
   if (props25) props25.root.children.forEach((o) => (o.visible = false));
   return (t: number, cat: T.Group, dt: number) => {
@@ -191,10 +231,34 @@ export function eventModels(scene: T.Scene) {
     }
     const other = visualPose(),
       actors = [net.local, other];
+    parcels.forEach((bag, i) => {
+      const e = net.match.extra,
+        p = i === net.slot ? net.local : other;
+      bag.visible = !e.delivered[i];
+      if (e.carrying[i]) {
+        bag.scale.setScalar(0.68);
+        bag.position.set(
+          p.x - 0.315 * Math.sin(p.a),
+          p.y + 0.183,
+          p.z - 0.315 * Math.cos(p.a),
+        );
+        bag.rotation.y = p.a;
+        bag.rotation.z = 0.095 * p.v * Math.sin(t * 11);
+      } else {
+        const spot = objective(g, net.match, i);
+        if (spot)
+          bag.position.set(
+            spot[0],
+            spot[1] + 0.24 + 0.03 * Math.sin(t * 3),
+            spot[2],
+          );
+        bag.rotation.y = t * 1.6;
+      }
+    });
     if (props25) {
       const e = net.match.extra;
       [props25.flower, props25.bow].forEach((o, i) => {
-        const p = actors[i],
+        const p = actors[i === net.slot ? 0 : 1],
           [x, y, z] = supplies[i];
         o.visible = !e.delivered[i];
         o.scale.setScalar(e.carrying[i] ? 0.58 : 1);

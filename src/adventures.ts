@@ -71,6 +71,31 @@ export const catalog: [string, number, string][] = [
     240,
     "Pembuat room mencari bunga di kebun, teman mengambil pita di kamar lantai dua. Bawa keduanya ke Lan di dekat sofa. Berkumpul di pintu taman dan mengeong berdua dalam tiga detik.",
   ],
+  [
+    "Operasi Tengah Malam",
+    150,
+    "Melati tertidur. Ambil dua bekal dari dapur, lalu antar ke taman. Berlari, melompat dan mengeong membuatnya terbangun.",
+  ],
+  [
+    "Selamatkan Teman",
+    180,
+    "Pagar terkunci! Cari dua bagian kunci di sisi berbeda, lalu tekan dua pelat di gerbang kebun bersama selama dua detik.",
+  ],
+  [
+    "Banjir di Rumah",
+    120,
+    "Air naik! Ambil dua tas darurat, naik ke lantai atas dan tunggu bersama di perpustakaan. Jangan sampai napas habis.",
+  ],
+  [
+    "Estafet Harta",
+    240,
+    "Ikuti peta Lan. Bergantian cari jejak sampai ke taman lampion. Kumpul di bawah gapura untuk membuka peti.",
+  ],
+  [
+    "Olimpiade Kucing",
+    180,
+    "Balapan ke kebun, naik ke rumah pohon, turun dan kejar cahaya di taman. Menangkan sprint terakhir ke lampion.",
+  ],
 ];
 type Player = {
   x: number;
@@ -80,11 +105,14 @@ type Player = {
   air: boolean;
   hide: number;
   wantsLift: boolean;
+  v: number;
 };
 export const adventure = () => ({
   stage: 0,
   episode: 1,
   caught: 0,
+  meter: 0,
+  hold: 0,
   until: 0,
   carrying: [false, false],
   cool: [0, 0],
@@ -106,7 +134,8 @@ type Match = {
   objects: number[][];
   found: number[];
 };
-export const teamGame = (g: number) => [13, 14, 17, 21, 25].includes(g);
+export const teamGame = (g: number) =>
+  [13, 14, 17, 21, 25, 26, 27, 28, 29].includes(g);
 export const lava = (t: number) => t % 12 >= 5;
 export const propNames = ["Kardus", "Bantal", "Pot"];
 export const roof: Spot = [6.52, 6.28, 4.98, "Atap"];
@@ -129,10 +158,45 @@ export function patrol(t: number): Spot {
     "Melati",
   ];
 }
+const arch: Spot = [5, 0, 26.5, "Gapura lampion"];
+const treasure: Spot[] = [
+  coins[10],
+  coins[6],
+  coins[2],
+  coins[27],
+  coins[30],
+  [5, 0, 31, "Peti di taman lampion"],
+  arch,
+];
+export const floodHeight = (t: number) =>
+  Math.min(2.86, Math.max(0, (t - 30) * 0.036));
 export function objective(g: number, m: Match, i: number): Spot | undefined {
   const e = m.extra,
     t = m.time;
   switch (g) {
+    case 26:
+      return e.delivered[i]
+        ? undefined
+        : coins[e.carrying[i] ? (i ? 25 : 1) : i ? 9 : 8];
+    case 27:
+      return coins[e.carrying[i] ? (i ? 27 : 23) : i ? 2 : 15];
+    case 28:
+      return coins[e.carrying[i] ? 17 : i ? 14 : 7];
+    case 29:
+      return e.stage === 6 || e.stage % 2 === i ? treasure[e.stage] : undefined;
+    case 30:
+      return [
+        coins[23],
+        coins[28],
+        coins[27],
+        [
+          1 + 1.8 * Math.cos(t),
+          0,
+          8 + 1.8 * Math.sin(t),
+          "Cahaya taman",
+        ] as Spot,
+        arch,
+      ][m.points[i]];
     case 13:
       return route(e.episode, e.stage);
     case 14:
@@ -167,6 +231,22 @@ export function hint(g: number, m: Match, i: number) {
     t = m.time,
     name = objective(g, m, i)?.[3] || "Selesai";
   switch (g) {
+    case 26:
+      return e.delivered[i]
+        ? "Bekal aman · tunggu teman"
+        : (e.carrying[i] ? "Antar ke " : "Ambil bekal · ") + name;
+    case 27:
+      return (e.carrying[i] ? "Tahan posisi · " : "Cari kunci · ") + name;
+    case 28:
+      return (e.carrying[i] ? "Berlindung · " : "Ambil tas · ") + name;
+    case 29:
+      return e.stage === 6
+        ? "Buka bersama · " + name
+        : e.stage % 2 === i
+          ? "Giliranmu · " + name
+          : "Giliran teman · " + treasure[e.stage]?.[3];
+    case 30:
+      return "Pos " + Math.min(5, m.points[i] + 1) + "/5 · " + name;
     case 12:
       return e.held === i
         ? "Dalam gendongan Lan"
@@ -238,7 +318,7 @@ export function playAdventure(
     if (e.held < 0 && t > 2) e.held = players.findIndex(wants);
     return;
   }
-  const goal = objective(g, m, 0);
+  const goal = g === 29 ? treasure[e.stage] : objective(g, m, 0);
   const reached = players.map((p) => !!goal && nearSpot(p, goal, 0.63));
   const detected = players.map((p) => nearSpot(p, patrol(t), 0.89));
   const win = (i: number) => {
@@ -251,6 +331,68 @@ export function playAdventure(
       g === 13 ? episode(e.episode).lines[e.stage] : "Berhasil • " + e.stage,
     );
   };
+  if (g >= 26 && g <= 28) {
+    const dt =
+      t - e.wrapped > 0 && e.wrapped >= 0 ? Math.min(0.12, t - e.wrapped) : 0;
+    e.wrapped = t;
+    if (g === 26) {
+      const noisy = players.filter(
+        (p) => p.air || p.v > 1.45 || p.act === "Meong",
+      ).length;
+      e.meter = Math.min(
+        100,
+        Math.max(0, e.meter + dt * (noisy ? noisy * 12 : -4)),
+      );
+      if (e.meter >= 100) {
+        announce("Melati terbangun!");
+        win(1);
+        return;
+      }
+    }
+    if (g === 28) {
+      const wet = players.some((p) => p.y + 0.18 < floodHeight(t));
+      e.meter = Math.max(0, Math.min(100, e.meter + dt * (wet ? 4 : -6)));
+      if (e.meter >= 100) {
+        announce("Melati menjemput kalian dengan perahu.");
+        win(1);
+        return;
+      }
+    }
+    const present = players.map((p, i) => {
+      const target = objective(g, m, i);
+      if (!target || !nearSpot(p, target, 0.69) || p.air) return false;
+      if (!e.carrying[i]) {
+        e.carrying[i] = true;
+        announce(["Bekal", "Kunci", "Tas"][g - 26] + " ditemukan!");
+        return false;
+      }
+      if (g === 26) e.delivered[i] = true;
+      return true;
+    });
+    e.stage = e.carrying.filter(Boolean).length;
+    if (g === 26 && e.delivered.every(Boolean)) win(0);
+    if (g !== 26) {
+      e.hold = present.every(Boolean) ? e.hold + dt : 0;
+      if (e.hold >= 2) win(0);
+    }
+  }
+  if (g === 29) {
+    if (e.stage === 6) {
+      if (reached.every(Boolean)) win(0);
+    } else if (reached[e.stage % 2]) {
+      m.points[e.stage % 2]++;
+      advance();
+    }
+  }
+  if (g === 30)
+    players.forEach((p, i) => {
+      const target = objective(g, m, i);
+      if (!m.done && target && nearSpot(p, target, 0.78) && !p.air) {
+        m.points[i]++;
+        if (m.points[i] === 5) win(i);
+        else announce("Pos " + m.points[i] + " terlewati!");
+      }
+    });
   if (g === 25) {
     if (e.celebration >= 0) {
       if (t - e.celebration >= 4.5) win(0);

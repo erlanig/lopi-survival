@@ -70,9 +70,11 @@ function furMap(part: Part, cow = false) {
       if (cow) {
         if (part === "head")
           edge = Math.min(
-            (v + 0.12 + x * 0.31) * 3,
-            (Math.abs(x) - 0.21) * 7,
-            (u + 0.86) * 6,
+            (v - 0.62) * 6,
+            (1 -
+              ((u - 0.29) / 0.67) ** 2 -
+              ((x - 0.018 * Math.sin(u * 14)) / 0.31) ** 2) *
+              1.65,
           );
         else if (part === "body")
           edge =
@@ -192,6 +194,11 @@ export function coat(
       a = (v - 0.5) * tau,
       p = curve.getPoint(u),
       y = centers.getPoint(u).y;
+    if (cow && !torso)
+      p.z +=
+        0.009 *
+        Math.exp(-((Math.sin(a) / 0.2) ** 2) - ((u - 0.62) / 0.28) ** 4) *
+        Math.max(0, Math.cos(a));
     const cheek = torso ? 1 : 1 - 0.09 * Math.cos(a);
     pos.setXYZ(i, p.y * Math.sin(a) * cheek, p.z * Math.cos(a) + y, p.x);
   }

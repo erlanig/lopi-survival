@@ -10,6 +10,7 @@ export const group = create(() => ({
   count: 0,
   error: "",
   connecting: false,
+  recovering: false,
 }));
 const names = ["Lopi", "Iwing", "Milo", "Mochi"];
 const peers = new Map<number, number[]>();
@@ -19,17 +20,28 @@ export function gardenDistance() {
     if (y < 2) range = Math.min(range, Math.hypot(x - 1.97, z - 4));
   return range;
 }
-let socket: WebSocket | undefined;
+let socket: WebSocket | undefined,
+  retry = 0,
+  heartbeat = 0;
 export function leaveGroup() {
   const was = group.getState().slot >= 0;
   const old = socket;
   socket = undefined;
+  clearTimeout(retry);
+  clearInterval(heartbeat);
+  if (old?.readyState === 1) old.send(JSON.stringify({ type: "bye" }));
   old?.close();
   peers.clear();
-  group.setState({ slot: -1, code: "", count: 0, connecting: false });
+  group.setState({
+    slot: -1,
+    code: "",
+    count: 0,
+    recovering: false,
+    connecting: false,
+  });
   if (was) exitOnline();
 }
-export function openGroup(code: string, connected: () => void) {
+export function openGroup(code: string, connected: () => void, listed = false) {
   leaveGroup();
   const host = !code;
   if (host)
@@ -40,45 +52,97 @@ export function openGroup(code: string, connected: () => void) {
   group.setState({ connecting: true, error: "" });
   const url = new URL("/api/room", location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = (socket = new WebSocket(url));
-  const timeout = setTimeout(() => {
-    if (group.getState().slot < 0) ws.close();
-  }, 10000);
-  ws.onopen = () => ws.send(JSON.stringify({ group: true, host, code }));
-  ws.onmessage = (e) => {
-    if (ws !== socket) return;
-    const msg = JSON.parse(e.data);
-    if (msg.event === "seat") {
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  let lostAt = 0;
+  function dial() {
+    const rejoin = group.getState().slot >= 0;
+    let ws: WebSocket;
+    try {
+      ws = socket = new WebSocket(url);
+    } catch {
+      if (rejoin && performance.now() - lostAt < 120000) {
+        retry = window.setTimeout(dial, 1300);
+        return;
+      }
+      leaveGroup();
+      group.setState({ error: "Server grup tidak tersedia." });
+      return;
+    }
+    let seen = performance.now();
+    clearInterval(heartbeat);
+    heartbeat = window.setInterval(() => {
+      if (ws.readyState !== 1) return;
+      if (performance.now() - seen > 15000) ws.close();
+      else ws.send(JSON.stringify({ type: "ping" }));
+    }, 4000);
+    const timeout = setTimeout(() => {
+      ws.close();
+    }, 10000);
+    ws.onopen = () =>
+      ws.send(
+        JSON.stringify({
+          group: true,
+          host: host && !rejoin,
+          code,
+          token,
+          rejoin,
+          listed,
+        }),
+      );
+    ws.onmessage = (e) => {
+      if (ws !== socket) return;
+      seen = performance.now();
+      const msg = JSON.parse(e.data);
+      if (msg.event === "seat") {
+        clearTimeout(timeout);
+        group.setState({ slot: msg.slot, code, connecting: false });
+        if (rejoin) {
+          lostAt = 0;
+          group.setState({ recovering: false });
+          notify("Terhubung kembali ke grup");
+          return;
+        }
+        connected();
+        roam();
+        sunrise();
+        d.x = -1.38 + 0.82 * msg.slot;
+        d.z = 0.59;
+        d.y = 0;
+        notify(names[msg.slot] + " • Kode grup " + code);
+      }
+      if (msg.event === "members") {
+        group.setState({ count: msg.seats.length });
+        for (const i of peers.keys())
+          if (!msg.seats.includes(i)) peers.delete(i);
+      }
+      if (msg.event === "pose") peers.set(msg.slot, msg.pose);
+      if (msg.event === "doors") d.doors = msg.value;
+    };
+    ws.onclose = () => {
       clearTimeout(timeout);
-      group.setState({ slot: msg.slot, code, connecting: false });
-      connected();
-      roam();
-      sunrise();
-      d.x = -1.38 + 0.82 * msg.slot;
-      d.z = 0.59;
-      d.y = 0;
-      notify(names[msg.slot] + " • Kode grup " + code);
-    }
-    if (msg.event === "members") {
-      group.setState({ count: msg.seats.length });
-      for (const i of peers.keys()) if (!msg.seats.includes(i)) peers.delete(i);
-    }
-    if (msg.event === "pose") peers.set(msg.slot, msg.pose);
-    if (msg.event === "doors") d.doors = msg.value;
-  };
-  ws.onclose = () => {
-    clearTimeout(timeout);
-    if (socket !== ws) return;
-    const active = group.getState().slot >= 0;
-    leaveGroup();
-    group.setState({
-      error: "Grup penuh, tidak ditemukan, atau koneksi terputus.",
-    });
-    if (active) {
-      ui.setState({ notice: "Grup terputus" });
-      connected();
-    }
-  };
+      if (socket !== ws) return;
+      const active = group.getState().slot >= 0;
+      if (active) {
+        lostAt ||= performance.now();
+        if (performance.now() - lostAt < 120000) {
+          group.setState({ recovering: true });
+          retry = window.setTimeout(dial, 1300);
+          return;
+        }
+      }
+      leaveGroup();
+      group.setState({
+        error: "Grup penuh, tidak ditemukan, atau koneksi terputus.",
+      });
+      if (active) {
+        ui.setState({ notice: "Grup terputus" });
+        connected();
+      }
+    };
+  }
+  dial();
 }
 export function groupCats(scene: T.Scene) {
   const me = group.getState().slot;

@@ -154,6 +154,10 @@ function App() {
           if (m === "play" || m === "pause") pauseRoom(m === "play");
           return;
         }
+        if (group.getState().connecting) {
+          leaveGroup();
+          return;
+        }
         if (session.page !== "closed") {
           leave();
           return;
@@ -554,7 +558,9 @@ function App() {
             <div className="where">
               <Coins size={16} />{" "}
               {party.slot >= 0
-                ? party.code + " · " + party.count + "/4"
+                ? party.recovering
+                  ? "Menyambung kembali ke grup…"
+                  : party.code + " · " + party.count + "/4"
                 : p.coins + " · " + zoneName(d.x, d.y, d.z)}
             </div>
           )}{" "}
@@ -757,6 +763,10 @@ function App() {
                     {p.bond[i]}
                   </label>
                 ))}
+                <p>
+                  Berdua · {p.duoWins} menang dari {p.duoPlayed} pertandingan ·{" "}
+                  {p.duoCleared.length} mode dimenangkan
+                </p>
                 <p>{p.badges.join(" • ") || "Belum ada lencana"}</p>
                 {["Baret madu", "Tas mint", "Pita merah"].map((name, i) => (
                   <label key={name}>

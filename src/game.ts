@@ -168,7 +168,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         if (
           Math.abs(y - d.y) > 0.42 ||
           !free(x, y, z, 0.135) ||
-          z > 24.8 ||
+          z > 33.8 ||
           z < -4.8 ||
           x < -11.8 ||
           x > 9.8
@@ -687,7 +687,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const jump = T.MathUtils.smoothstep(progress, 0, 1);
     shadow.visible = !spot && progress === 0;
     cat.root.visible =
-      (!spot || spot === 9 || insideCar) && (entering || progress < 1);
+      (!spot || spot >= 9 || insideCar) && (entering || progress < 1);
     cat.root.position.copy(current);
     if (net.active) net.local.y = current.y;
     cat.root.rotation.y =
@@ -732,7 +732,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
         : !d.morning && !nesting && !tilt && t < until
           ? action
           : "",
-      d.carried ||
+      spot >= 10 ||
+        d.carried ||
         biting() ||
         nesting === 1 ||
         (!tilt && (hold || !free(x, y, z, 0.12, 0.4))),
@@ -829,7 +830,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
       camera.quaternion.slerp(viewRotation, 1 - weight);
     }
     events(t, cat.root, dt);
-    if ((net.active && net.game === 20) || (torch && !d.morning)) {
+    if (
+      (net.active && [20, 26, 29].includes(net.game)) ||
+      (torch && !d.morning)
+    ) {
       const light =
         torch && d.chapter === 4
           ? T.MathUtils.smootherstep(t - d.storyAt, 0, 1.65)
