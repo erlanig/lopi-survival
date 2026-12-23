@@ -44,6 +44,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     storm = new T.Color("#8397b2");
   scene.background = sky.clone();
   scene.fog = new T.Fog("#e1f1ef", 12, 25);
+  const seek = net.active && net.game === 1 ? net.match.seek : null;
   const world = house(scene),
     daylight = finish(scene),
     updateEstate = estate(scene, world.walls),
@@ -126,6 +127,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
 
   shadow.castShadow = false;
 
+  let pawBeat = 0;
   let spin = 0,
     footSpeed = 0,
     vy = 0,
@@ -374,7 +376,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
       Math.hypot(x - friend.x, z - friend.z) >=
         Math.min(0.41, Math.hypot(d.x - friend.x, d.z - friend.z));
     function walk(x: number, z: number) {
-      if (!pass(x, z)) return;
+      if (
+        (seek?.area === 1 && z > 3.82) ||
+        (seek?.area === 2 && z < 4.23) ||
+        !pass(x, z)
+      )
+        return;
       const h = floor(x, d.y + 0.132, z);
       if (!free(x, d.y, z)) {
         if (!ground || h <= d.y || !free(x, h, z)) return;
@@ -551,6 +558,22 @@ export function game(scene: T.Scene, camera: T.Camera) {
       set({ prompt: near });
     }
     if (net.active) {
+      if (seek && !blind() && net.match.time >= net.match.until) {
+        const p = net.remote;
+        const range = Math.hypot(d.x - p.x, d.y - p.y, d.z - p.z);
+        if (!p.air && !p.hide && range < 5.2 && p.v > 0.3) {
+          pawBeat += dt * p.v;
+          if (pawBeat > 0.39) {
+            pawBeat %= 0.39;
+            tone(
+              110 + Math.min(p.v, 2) * 38,
+              0.078,
+              62,
+              (1 - range / 5.2) * 0.038,
+            );
+          }
+        }
+      }
       tickRoom(
         dt,
         free(
@@ -743,12 +766,22 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (d.snuggle) shadow.visible = false;
     physics.render(dt);
     const hour = ((300 + t) % 1440) / 60;
-    const night = roaming()
-      ? 1 -
-        T.MathUtils.smoothstep(hour, 5, 7) +
-        T.MathUtils.smoothstep(hour, 17, 19)
-      : 0;
-    daylight(d.morning ? 420 : roaming() ? 60 + 360 * night : t);
+    const night = seek
+      ? [0, 0.37, 1][seek.light]
+      : roaming()
+        ? 1 -
+          T.MathUtils.smoothstep(hour, 5, 7) +
+          T.MathUtils.smoothstep(hour, 17, 19)
+        : 0;
+    daylight(
+      seek
+        ? 60 + 360 * night
+        : d.morning
+          ? 420
+          : roaming()
+            ? 60 + 360 * night
+            : t,
+    );
     const surface = (x: number, z: number) =>
       z > 4 && z < 19 && Math.abs(x - 1.97) < 0.91
         ? 0.031
@@ -776,10 +809,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
       !net.active && t >= 120 && camera.position.distanceTo(robot) > 0.43;
     robotShadow.visible = world.robot.visible;
 
-    const overcast = roaming()
-      ? T.MathUtils.smoothstep(t % 720, 455, 480) *
-        (1 - T.MathUtils.smoothstep(t % 720, 695, 720))
-      : T.MathUtils.smoothstep(t, 340, 365);
+    const overcast = seek
+      ? seek.weather * 0.5
+      : roaming()
+        ? T.MathUtils.smoothstep(t % 720, 455, 480) *
+          (1 - T.MathUtils.smoothstep(t % 720, 695, 720))
+        : T.MathUtils.smoothstep(t, 340, 365);
     (scene.background as T.Color).copy(sky).lerp(storm, overcast);
     // Snap the light in shadow-map space to keep stationary edges stable during movement.
     lightDir.set(4 - overcast * 5, 6, 2);
@@ -855,7 +890,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
       sun.color.set("#ffc0a0");
       if (d.snuggle || !manualView()) morningCamera(camera);
     } else {
-      sun.color.set("#ffe2bd").lerp(moonlight, night);
+      sun.color
+        .set(seek?.light === 1 ? "#ffa95a" : "#ffe2bd")
+        .lerp(moonlight, night);
       sun.intensity = T.MathUtils.lerp(sun.intensity, 0.19, night);
       (scene.background as T.Color).lerp(midnight, night);
     }

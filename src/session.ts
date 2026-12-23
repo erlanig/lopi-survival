@@ -2,8 +2,11 @@ export const seekOptions = {
   hide: [15, 30, 60, 90, 120],
   search: [60, 120, 180, 300, 600],
   rounds: [2, 4, 6, 8],
-  first: [0, 1],
+  first: [0, 1, 2],
   clues: [0, 30, 45, 60],
+  area: [0, 1, 2],
+  light: [0, 1, 2],
+  weather: [0, 1, 2],
 };
 export const defaults = {
   hide: 60,
@@ -11,6 +14,9 @@ export const defaults = {
   rounds: 4,
   first: 0,
   clues: 45,
+  area: 0,
+  light: 0,
+  weather: 0,
 };
 export type Rules = typeof defaults;
 export function settings(raw: Partial<Rules> | undefined) {

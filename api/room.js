@@ -49,6 +49,7 @@ const kinds = new Set([
   "options",
   "probe",
   "echo",
+  "signal",
   "suggest",
   "foundSpot",
   "restore",

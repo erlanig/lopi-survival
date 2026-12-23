@@ -17,13 +17,21 @@ import {
   Volleyball,
 } from "lucide-react";
 import { watchRooms, seekOptions, type Listing, type Rules } from "./session";
-import { nooks, propose, configure, readyHidden } from "./online";
+import {
+  signal,
+  signals,
+  nooks,
+  propose,
+  configure,
+  readyHidden,
+} from "./online";
 import { useState, useEffect } from "react";
 import {
   Check,
   Copy,
   X,
   Users,
+  MessageCircle,
   EyeOff,
   Cat,
   Pause,
@@ -60,6 +68,9 @@ function SeekSettings() {
     rounds: "Ronde",
     first: "Pencari pertama",
     clues: "Petunjuk tiap",
+    area: "Area",
+    light: "Waktu",
+    weather: "Cuaca",
   };
   return (
     <div className="seekSettings">
@@ -74,17 +85,25 @@ function SeekSettings() {
           >
             {seekOptions[k].map((n) => (
               <option key={n} value={n}>
-                {k === "first"
-                  ? n
-                    ? "Tamu"
-                    : "Pembuat room"
-                  : k === "rounds"
-                    ? n
-                    : n === 0
-                      ? "Mati"
-                      : n % 60 === 0
-                        ? n / 60 + " menit"
-                        : n + " detik"}
+                {k === "area"
+                  ? ["Seluruh peta", "Dalam rumah", "Halaman dan kebun"][n]
+                  : k === "light"
+                    ? ["Pagi", "Senja", "Malam"][n]
+                    : k === "weather"
+                      ? ["Cerah", "Hujan", "Hujan deras"][n]
+                      : k === "first"
+                        ? n === 2
+                          ? "Acak"
+                          : n
+                            ? "Tamu"
+                            : "Pembuat room"
+                        : k === "rounds"
+                          ? n
+                          : n === 0
+                            ? "Mati"
+                            : n % 60 === 0
+                              ? n / 60 + " menit"
+                              : n + " detik"}
               </option>
             ))}
           </select>
@@ -300,7 +319,13 @@ export function Room() {
           >
             <b>
               {me} · {title}
-              {seek ? " " + (a.turn + 1) + "/" + a.seek.rounds : ""}
+              {seek
+                ? " " +
+                  (a.turn + 1) +
+                  "/" +
+                  a.seek.rounds +
+                  ["", " · Rumah", " · Luar"][a.seek.area]
+                : ""}
             </b>
             <span>{score}</span>
             <small>{line}</small>
@@ -318,6 +343,25 @@ export function Room() {
                   ":" +
                   String(left % 60).padStart(2, "0")}
             </b>
+            {net.started && !blind() && (
+              <label className="signal">
+                <MessageCircle />
+                <select
+                  aria-label="Pesan cepat"
+                  value=""
+                  onChange={(e) => signal(+e.target.value)}
+                >
+                  <option disabled value="">
+                    Pesan cepat
+                  </option>
+                  {signals.map((line, i) => (
+                    <option value={i} key={line}>
+                      {line}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button
               hidden={blind()}
               aria-label="Jeda"
@@ -474,7 +518,12 @@ export function Room() {
                   net.local.wantsLift = false;
                   conceal(0);
                   sofa();
-                  if ([6, 7, 11].includes(net.game)) {
+                  if (net.game === 1 && a.seek.area === 2) {
+                    d.x = net.iwing ? 1.35 : 2.45;
+                    d.z = 6.3;
+                    d.y = 0;
+                    d.yaw = Math.PI;
+                  } else if ([6, 7, 11].includes(net.game)) {
                     d.x = net.iwing ? 2.5 : -1.1;
                     d.z = 8.55;
                     d.y = 0;
@@ -685,7 +734,7 @@ export function Room() {
                 <button
                   className="primary"
                   disabled={!s.linked || !s.ready}
-                  onClick={begin}
+                  onClick={() => begin()}
                 >
                   Mulai berdua
                 </button>

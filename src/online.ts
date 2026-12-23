@@ -326,13 +326,21 @@ export function switchGame(id: number, seek = room.getState().seek) {
   patch({ game: id, seek, proposal: -1, ready: true });
   begin();
 }
-export function begin() {
+export function begin(first?: number) {
   const s = room.getState();
   if (!s.linked || !s.ready || net.active) return;
   searched = false;
   poses.length = 0;
   if (room.getState().page !== "playing") campaignDay = d.day;
-  if (s.host) send("begin");
+  const seeker =
+    s.seek.first === 2
+      ? s.host
+        ? Math.floor(Math.random() * 2)
+        : first === 1
+          ? 1
+          : 0
+      : s.seek.first;
+  if (s.host) send("begin", seeker);
   Object.assign(net, {
     active: true,
     host: s.host,
@@ -358,8 +366,13 @@ export function begin() {
   net.match.extra.episode = Math.min(10, Math.max(1, campaignDay));
   if (s.game === 1) {
     net.match.until = s.seek.hide;
-    net.match.seeker = s.seek.first;
+    net.match.seeker = seeker;
     net.match.seek = { ...s.seek };
+    if (s.seek.area === 2) {
+      d.x = s.iwing ? 1.35 : 2.45;
+      d.z = 6.3;
+      d.yaw = Math.PI;
+    }
   }
   if (s.game === 15) net.match.until = 15;
   if (s.game === 19) {
@@ -433,6 +446,22 @@ export function prank(id: string, slot: number) {
         : " menjatuhkan " + id + "!"),
   );
 }
+export const signals = [
+  "Ikuti aku!",
+  "Tunggu sebentar",
+  "Aku siap!",
+  "Tolong ke sini",
+  "Ketemu!",
+  "Hebat! ♥",
+];
+let nextSignal = 0,
+  sentSignal = 0;
+export function signal(index: number) {
+  if (!net.active || !signals[index] || performance.now() < sentSignal) return;
+  sentSignal = performance.now() + 1400;
+  send("signal", index);
+  notify("Kamu • " + signals[index]);
+}
 export function action(id: string) {
   if (id === "Meong") {
     send("meow");
@@ -473,6 +502,18 @@ export function remaining() {
 }
 function incoming(type: string, v: any) {
   const s = room.getState();
+  if (
+    type === "signal" &&
+    net.active &&
+    Number.isInteger(v) &&
+    signals[v] &&
+    performance.now() > nextSignal
+  ) {
+    nextSignal = performance.now() + 1400;
+    notify(catName(1 - net.slot) + " • " + signals[v]);
+    tone(612, 0.13, 975);
+    return;
+  }
   if (type === "bye") return leave("setup", "Teman sudah keluar dari room.");
   if (type === "probe") {
     send("echo", v);
@@ -521,9 +562,17 @@ function incoming(type: string, v: any) {
       });
     }
     if (s.host && type === "ready") patch({ ready: true });
-    if (!s.host && type === "begin") begin();
+    if (!s.host && type === "begin") begin(v);
     return;
   }
+  if (
+    type === "begin" &&
+    !net.host &&
+    !net.started &&
+    net.game === 1 &&
+    (v === 0 || v === 1)
+  )
+    net.match.seeker = v;
   if (type === "switch" && !net.host) {
     switchGame(v?.id, settings(v?.seek));
     return;

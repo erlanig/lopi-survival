@@ -303,7 +303,7 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   for (let i = 0; i < drops.length; i += 6) {
     drops[i] = rnd() * 16 - 6;
     drops[i + 3] = drops[i] + 0.023;
-    drops[i + 2] = drops[i + 5] = 4.17 + rnd() * 20.78;
+    drops[i + 2] = drops[i + 5] = 4.17 + rnd() * 29.78;
   }
   box(yard, "#bfafa0", 5.67, 0.001, 9.61, 3.71, 0.022, 8.72);
   for (let j = 0; j < 12; j++)
@@ -495,9 +495,18 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     updateCar(dt);
     grass.visible = profile.quality;
     rain.visible =
-      (roaming ? t % 720 > 480 : d.day === 4 || t >= 360) && d.z > 2;
+      (net.active && net.game === 1
+        ? net.match.seek.weather > 0
+        : roaming
+          ? t % 720 > 480
+          : d.day === 4 || t >= 360) && d.z > 2;
     if (rain.visible) {
-      rainGeo.setDrawRange(0, profile.quality ? 2400 : 800);
+      const heavy =
+        net.active && net.game === 1 && net.match.seek.weather === 2;
+      rainGeo.setDrawRange(
+        0,
+        profile.quality ? (heavy ? 2400 : 1500) : heavy ? 1000 : 640,
+      );
       for (let i = 0; i < drops.length; i += 6) {
         const y = 6 - ((t * (7 + (i % 7) * 0.38) + i * 0.61803) % 6);
         drops[i + 1] = y;
