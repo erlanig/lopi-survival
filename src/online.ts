@@ -753,7 +753,7 @@ function incoming(type: string, v: any) {
     p.x < -12.15 ||
     p.x > 10.15 ||
     p.z < -5.2 ||
-    p.z > 34.2 ||
+    p.z > 56.2 ||
     p.y < 0 ||
     p.y > 8.6 ||
     Math.abs(p.v) > 4
@@ -1184,15 +1184,19 @@ export function tickRoom(dt: number, clear: boolean) {
         const p = m.seeker === 0 ? net.remote : d;
         alertBoth(
           "Petunjuk • " +
-            (p.z > 25
-              ? "Taman lampion"
-              : p.z > 13
-                ? "Kebun belakang"
-                : p.z > 4
-                  ? "Halaman"
-                  : p.y > 2.7
-                    ? "Lantai atas"
-                    : "Lantai bawah"),
+            (p.z > 49
+              ? "Taman air mancur"
+              : p.z > 34
+                ? "Kampung Melati"
+                : p.z > 25
+                  ? "Taman lampion"
+                  : p.z > 13
+                    ? "Kebun belakang"
+                    : p.z > 4
+                      ? "Halaman"
+                      : p.y > 2.7
+                        ? "Lantai atas"
+                        : "Lantai bawah"),
         );
       }
       if (m.time >= m.until && (close || m.time >= stop)) {

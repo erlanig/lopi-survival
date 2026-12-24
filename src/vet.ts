@@ -1,3 +1,4 @@
+import { finishSerial } from "./serial";
 import { contact } from "./surfaces";
 import * as T from "three";
 import {
@@ -33,15 +34,21 @@ const goals = [
   [2, -1],
   [0, 2.6],
 ];
+const fleeing = () => d.saga === 8 && d.vet === 5 && d.clinicHide < 2;
+const destination = () => (fleeing() ? [-2.46, 1.45] : goals[d.vet]);
 export function faceGoal() {
   if (!d.vet || driving()) return;
-  const [x, z] = goals[d.vet];
+  const [x, z] = destination();
   if (Math.hypot(d.x - x, d.z - z) < 0.4) return;
   d.yaw = Math.atan2(d.x - x, d.z - z);
   stick.manualUntil = performance.now() + 1500;
   stick.pitch = 0.32;
 }
 export function tripHint() {
+  if (fleeing())
+    return d.clinicHide
+      ? "Jawab panggilan Melati"
+      : "Bersembunyi di bawah bangku";
   if (driving())
     return (
       (d.vet === 4 ? "Melati menyetir ke klinik" : "Pulang bersama Melati") +
@@ -261,6 +268,11 @@ function clinic(g: T.Group) {
   contact(g, 2, 0.008, -2.28, 0.77, 0.57);
   contact(g, 0.8, 0.008, -2.64, 0.77, 0.57);
   contact(g, -2, 0.006, -2.4, 3.6, 2);
+  if (d.saga === 8) {
+    box(g, teal, -2.46, 0.67, 1.45, 1.62, 0.12, 1.16, 0.055);
+    for (const x of [-3.18, -1.74])
+      for (const z of [1, 1.9]) box(g, wood, x, 0.32, z, 0.084, 0.64, 0.084);
+  }
   const doc = woman(g, true),
     owner = woman(g);
   doc.root.visible = owner.root.visible = true;
@@ -290,6 +302,17 @@ export function travel(scene: T.Scene, camera: T.Camera) {
     room = put(root, new T.Group());
   const car = street(road),
     { doc, owner, heart, cat, ring } = clinic(room);
+  const driver = woman(car.car);
+  driver.root.scale.setScalar(0.87);
+  driver.root.position.set(0.39, -0.055, -0.26);
+  const passengers = [
+    kitten(car.car, false, true),
+    kitten(car.car, true, true),
+  ];
+  passengers.forEach((k, i) => {
+    k.root.position.set(i ? 0.39 : -0.39, 0.73, 0.7);
+    k.root.rotation.y = i ? -0.7 : 0.7;
+  });
   const shade = contact(room, 0, 0.01, 0, 0.56, 0.8);
   const steer = steeringFrame();
   const sky = new T.Color("#c1e5f5"),
@@ -333,6 +356,19 @@ export function travel(scene: T.Scene, camera: T.Camera) {
       car.car.position.set(lane, 0, z);
       car.car.rotation.y = heading;
       car(dt, 0);
+      driver.drive(clock);
+      passengers.forEach((k) => k.animate(clock, 0, dt, false, "", false));
+      if (
+        d.vetTime > 3 &&
+        d.vetTime < 6 &&
+        !profile.steady &&
+        Math.abs(d.yaw) < 0.01
+      ) {
+        const weight =
+          T.MathUtils.smootherstep(d.vetTime, 3, 3.6) *
+          (1 - T.MathUtils.smootherstep(d.vetTime, 5.4, 6));
+        camera.userData.cabin = weight;
+      } else camera.userData.cabin = 0;
       for (const wheel of car.wheels) wheel.rotation.x = -distance / 0.329;
       const look =
         heading +
@@ -344,10 +380,18 @@ export function travel(scene: T.Scene, camera: T.Camera) {
         z + Math.cos(look) * 5.55,
       );
       camera.lookAt(lane, 1.04, z);
+      if (camera.userData.cabin) {
+        const q = camera.quaternion.clone(),
+          v = camera.position.clone();
+        camera.position.set(lane, 1.34, z + (back ? 0.58 : -0.58));
+        camera.lookAt(lane, 1.03, z + (back ? -0.72 : 0.72));
+        camera.position.lerp(v, 1 - camera.userData.cabin);
+        camera.quaternion.slerp(q, 1 - camera.userData.cabin);
+      }
       if (d.vetTime > 2) prompt = "Lewati perjalanan";
       if (d.vetTime >= tripLength || (use && prompt)) {
         if (back) {
-          const pay = !d.free && profile.vetDay < d.day;
+          const pay = !d.saga && !d.free && profile.vetDay < d.day;
           stage(0);
           if (pay) {
             profile.vetDay = d.day;
@@ -356,6 +400,10 @@ export function travel(scene: T.Scene, camera: T.Camera) {
           }
           notify("Melati • Sudah di rumah, Lopi!" + (pay ? " +40 koin" : ""));
         } else {
+          if (d.saga === 7) {
+            finishSerial();
+            return;
+          }
           stage(5);
           angle = view = 0;
           notify("Melati • Yuk, daftar dulu di meja sebelah kiri.");
@@ -381,7 +429,7 @@ export function travel(scene: T.Scene, camera: T.Camera) {
           Math.atan2(Math.sin(delta), Math.cos(delta)) *
           (1 - Math.exp(-dt * 12));
       }
-      const [gx, gz] = goals[d.vet];
+      const [gx, gz] = destination();
       const dist = Math.hypot(gx - d.x, gz - d.z);
       const scale = Math.hypot(d.x, d.z + 0.6);
       const h =
@@ -412,7 +460,24 @@ export function travel(scene: T.Scene, camera: T.Camera) {
         tone(425, 0.48, 810);
         voice = clock + 0.48;
       }
-      if (d.vet === 5 && dist < 0.85) {
+      if (fleeing()) {
+        if (dist > 0.6) d.clinicHide = 0;
+        else if (!d.clinicHide) {
+          prompt = "Sembunyi di bawah bangku";
+          if (use) {
+            d.clinicHide = 1;
+            notify("Melati • Pi? Aku di sini. Meong kalau kamu dengar.");
+            save();
+          }
+        } else {
+          prompt = "Jawab Melati";
+          if (meow || use) {
+            d.clinicHide = 2;
+            notify("Melati • Ketemu! Daftar dulu, aku temani sampai selesai.");
+            save();
+          }
+        }
+      } else if (d.vet === 5 && dist < 0.85) {
         prompt = "Daftarkan Lopi";
         if (use) {
           stage(6);
@@ -438,7 +503,9 @@ export function travel(scene: T.Scene, camera: T.Camera) {
           tone(760, 0.22, 1080);
           if (d.vetBeats === 3) {
             stage(8);
-            notify("Melati • Pintar sekali! Ayo pulang, Iwing pasti menunggu.");
+            notify(
+              "Melati • Pintar sekali! Ayo pulang, Iwing sudah menunggu di mobil.",
+            );
             return;
           }
           save();
@@ -459,7 +526,10 @@ export function travel(scene: T.Scene, camera: T.Camera) {
         1.14 + stick.pitch * 1.38,
         T.MathUtils.clamp(d.z + Math.cos(view) * radius, -4.8, 4.8),
       );
-      camera.lookAt(d.x, 0.88, d.z);
+      if (fleeing() && dist < 0.6) {
+        camera.position.set(-2.46, 0.42, 2.82);
+        camera.lookAt(-2.46, 0.24, 1.45);
+      } else camera.lookAt(d.x, 0.88, d.z);
     }
     if (ui.getState().prompt !== prompt) set({ prompt });
   }

@@ -146,6 +146,26 @@ try {
     await p.locator(".match").filter({ hasText: "Free Roam" }).waitFor();
     await p.waitForSelector(".blind", { state: "detached" });
   }
+  if (!live && process.argv.includes("--district")) {
+    for (const [i, p] of [a, c].entries()) {
+      await p.evaluate(async (i) => {
+        window.game = await import("/src/online.ts");
+        window.day = await import("/src/day.ts");
+        Object.assign(day.d, { x: 2 + i, y: 0, z: 50, yaw: Math.PI });
+      }, i);
+    }
+    for (const p of [a, c])
+      await p.waitForFunction(() => game.net.remote.z > 49);
+    await a.keyboard.down("w");
+    await a.waitForFunction(() => day.d.z > 50.55);
+    await a.keyboard.up("w");
+    await c.waitForFunction(() => game.net.remote.z > 50.55);
+    await c.keyboard.down("s");
+    await c.waitForFunction(() => day.d.z < 49.6);
+    await c.keyboard.up("s");
+    await a.waitForFunction(() => game.net.remote.z < 49.6);
+    console.log("District movement synced");
+  }
   await button(c, "Jeda");
   await a.getByLabel("Ganti permainan").selectOption("26");
   for (const p of [a, c]) {

@@ -214,7 +214,8 @@ export function orchard(g: T.Group, walls: Wall[]) {
   // The lantern garden continues beyond the north orchard gate.
   solid(cream, -1, 25, 10, 0.15, 0, 2);
   solid(cream, 8, 25, 4, 0.15, 0, 2);
-  solid(cream, 2, 34, 16, 0.18, 0, 2.4);
+  solid(cream, -1, 34, 10, 0.18, 0, 2.4);
+  solid(cream, 8, 34, 4, 0.18, 0, 2.4);
   for (const x of [-6, 10]) solid(cream, x, 29.5, 0.18, 9.15, 0, 2.4);
   box(g, "#7ba766", 2, -0.064, 29.5, 16, 0.12, 9);
   label(g, "TAMAN LAMPION", 5, 2.19, 24.88, 1.82, red, cream).rotation.y =
@@ -461,7 +462,7 @@ export function orchard(g: T.Group, walls: Wall[]) {
   // Layered tree line and distant houses beyond the fence.
   const backdrop = put(g, new T.Group());
   backdrop.userData.dynamic = true;
-  backdrop.position.z = 9;
+  backdrop.position.z = 31;
   const distant = new T.InstancedMesh(
     new T.SphereGeometry(1, 10, 7),
     new T.MeshStandardMaterial(),

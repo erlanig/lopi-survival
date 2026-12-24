@@ -55,6 +55,17 @@ export const nearSpot = (
 export const zoneAt = (t: number) =>
   zones[Math.min(zones.length - 1, Math.floor(t / 25))];
 export function zoneName(x: number, y: number, z: number) {
+  if (z > 49) return "Taman air mancur";
+  if (z > 34)
+    return x < -0.9
+      ? z < 42.5
+        ? "Rumah Bu Sari"
+        : "Klinik Hewan"
+      : x > 4.9
+        ? z < 42.5
+          ? "Mini Mart"
+          : "Penitipan Kucing"
+        : "Kampung Melati";
   if (z > 25) return "Taman lampion";
   if (y > 6) return "Atap";
   if (x < -6) return z < 19 ? "Gang pasar" : "Gudang";

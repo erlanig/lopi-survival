@@ -1,3 +1,4 @@
+import { serialJournal, takeStep } from "./serial";
 import { episode, route } from "./episodes";
 import { badge, profile, relationship } from "./day";
 import * as T from "three";
@@ -6,6 +7,7 @@ import { nearSpot, type Spot } from "./activities";
 import { put, egg, box, cyl } from "./model";
 
 export function journal() {
+  if (d.saga) return serialJournal();
   if (d.day <= 10) {
     const ep = episode(d.day);
     return {
@@ -59,6 +61,7 @@ export function storyPrompt() {
   return j.place && nearSpot(d, j.place, 0.62) ? j.action : "";
 }
 export function collectStory() {
+  if (d.saga) return takeStep();
   d.chapter++;
   d.storyAt = d.t;
   if (d.day === 8 && d.chapter === 4) d.doors |= 1 << 3;
@@ -285,8 +288,11 @@ export function keepsakes(scene: T.Scene) {
     if (d.day === 7 && d.chapter === 4) root.position.set(-1.55, 0.087, 0.43);
     else root.position.set(x, y + 0.055, z);
     root.visible = !d.vet && !d.morning && !d.free && Math.abs(d.y - y) < 1.4;
-    const selected =
-      d.day <= 10
+    const selected = d.saga
+      ? [paw, paper, d.choice ? bow : flower, d.saga === 7 ? key : gift][
+          d.chapter
+        ]
+      : d.day <= 10
         ? clues[d.day - 1][d.chapter]
         : [
             paper,

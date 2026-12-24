@@ -23,6 +23,11 @@ export function raize(scene: T.Group) {
     p.material = p.material.clone();
     p.material.side = T.DoubleSide;
     p.material.roughness = 0.29;
+    if (color === glass) {
+      p.material.transparent = true;
+      p.material.opacity = 0.42;
+      p.material.depthWrite = false;
+    }
   }
   function beam(from: number[], to: number[], r: number, color: string) {
     const a = new T.Vector3(...from),

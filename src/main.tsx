@@ -44,6 +44,8 @@ import {
 import { group, leaveGroup } from "./party";
 import { dailyActivity } from "./events";
 import { sunrise } from "./morning";
+import { beginSerial } from "./day";
+import { scenes, scene as serialScene, faceStory, decide } from "./serial";
 import { journal, endingLine } from "./story";
 import { invite, visit } from "./lan";
 import { checkpoint, recoverTab } from "./online";
@@ -247,7 +249,7 @@ function App() {
     ? 300 + Math.floor(d.minute)
     : d.free
       ? (300 + Math.floor(d.t)) % 1440
-      : 540 + Math.floor(d.t);
+      : (([6, 10, 15].includes(d.saga) ? 1080 : 540) + Math.floor(d.t)) % 1440;
   const today = new Date().toDateString();
   const familyTasks = !net.active &&
     party.slot < 0 &&
@@ -398,7 +400,11 @@ function App() {
             shadows="percentage"
             camera={{ fov: 54, near: 0.04, far: 32 }}
             dpr={p.quality ? [1, 1.5] : 0.8}
-            frameloop={play || m === "home" ? "always" : "never"}
+            frameloop={
+              play || m === "home" || m === "decision" || m === "serialEnd"
+                ? "always"
+                : "never"
+            }
             fallback={<h2>Aktifkan WebGL untuk bermain.</h2>}
           >
             <Scene />
@@ -446,6 +452,14 @@ function App() {
             </button>
             <button className="online" disabled={!loaded} onClick={lobby}>
               <Cat /> Main online
+            </button>
+            <button
+              className="online serial"
+              disabled={!loaded}
+              onClick={() => show("Kisah Lopi")}
+            >
+              <BookOpen />
+              Kisah Lopi
             </button>
             <button className="online roam" disabled={!loaded} onClick={roam}>
               <House />
@@ -558,6 +572,17 @@ function App() {
               {!driving() && "◎ "}
               {tripHint()}
             </button>
+          ) : d.saga && !d.morning && story.place ? (
+            <button className="where vetHint" onClick={faceStory}>
+              ◎ {journal().action} ·{" "}
+              {Math.ceil(
+                Math.hypot(
+                  Number(story.place[0]) - d.x,
+                  Number(story.place[2]) - d.z,
+                ),
+              )}{" "}
+              m
+            </button>
           ) : (
             <div className="where">
               <Coins size={16} />{" "}
@@ -640,6 +665,52 @@ function App() {
           </div>
         </>
       )}
+      {d.saga > 0 && (m === "decision" || m === "serialEnd") && (
+        <div className="sceneCard">
+          <article>
+            <strong>
+              Episode {d.saga} / 15 · {serialScene()[0]}
+            </strong>
+            {m === "decision" ? (
+              <>
+                <p>{serialScene()[4]}</p>
+                <div className="choices">
+                  {[0, 1].map((i) => (
+                    <button key={i} onClick={() => decide(i)}>
+                      {serialScene()[5 + i].replace(/^\d+ /, "")}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <p>{serialScene()[8]}</p>
+                <small>
+                  {d.choice ? "Iwing" : "Melati"} makin dekat dengan Lopi · 30
+                  koin
+                </small>
+                {d.saga === 15 ? (
+                  <p>
+                    {p.serialChoices.filter(Boolean).length >= 8
+                      ? "Iwing mendorong mangkuk paling kecil ke tengah. Embun tak perlu makan sendiri lagi."
+                      : "Melati menjahit pita biru ke selimut mereka. Sekarang ada tiga nama di sana."}
+                  </p>
+                ) : (
+                  <button
+                    className="primary"
+                    onClick={() => beginSerial(d.saga + 1)}
+                  >
+                    Lanjut · {scenes[d.saga][0]}
+                  </button>
+                )}
+              </>
+            )}
+            <button className="link" onClick={exitOnline}>
+              Menu utama
+            </button>
+          </article>
+        </div>
+      )}
       {m === "home" && (
         <div className="homecoming">
           <div>
@@ -664,6 +735,46 @@ function App() {
               </button>
             )}
             <h2>{panel || (m === "pause" ? "Jeda" : "Pemilik pulang!")}</h2>
+            {panel === "Kisah Lopi" && (
+              <>
+                <p>15 episode · {p.serialChoices.length} selesai</p>
+                <section className="sagaList">
+                  {scenes.map(([name, opening], i) => {
+                    const active = i === Math.min(14, p.serialChoices.length);
+                    return (
+                      <div key={name} className={active ? "nextScene" : ""}>
+                        <strong>
+                          {i < p.serialChoices.length ? "✓ " : ""}
+                          {i + 1}. {name}
+                        </strong>
+                        {active && (
+                          <>
+                            <p>{opening}</p>
+                            <button
+                              className="primary"
+                              onClick={() => {
+                                show("");
+                                beginSerial(
+                                  p.serialRun?.saga === i + 1
+                                    ? undefined
+                                    : i + 1,
+                                );
+                              }}
+                            >
+                              {p.serialChoices.length === 15
+                                ? "Lihat penutup"
+                                : p.serialRun?.saga === i + 1
+                                  ? "Lanjutkan kisah"
+                                  : "Mulai episode"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </section>
+              </>
+            )}
             {panel === "Pengaturan" && (
               <>
                 {(
@@ -821,6 +932,7 @@ function App() {
                 {!net.active &&
                   party.slot < 0 &&
                   m === "pause" &&
+                  !d.saga &&
                   (d.free || d.day !== 10) && (
                     <section className="visit">
                       <strong>Selimut pemberani</strong>
@@ -885,7 +997,15 @@ function App() {
                       )}
                     </section>
                   )}
-                {!d.vet && tasks}
+                {d.saga > 0 ? (
+                  <section className="journal">
+                    <strong>{story.title}</strong>
+                    <p>{d.vet ? tripHint() : story.line}</p>
+                    <small>{story.place?.[3]}</small>
+                  </section>
+                ) : (
+                  !d.vet && tasks
+                )}
                 <p>
                   Kenakalan {d.pranks} •{" "}
                   {d.pranks >= 30
@@ -911,7 +1031,8 @@ function App() {
             {!panel && m === "pause" && (
               <>
                 <p>
-                  Hari {d.day} • {p.coins} koin
+                  {d.saga ? "Episode " + d.saga : "Hari " + d.day} • {p.coins}{" "}
+                  koin
                 </p>
                 <button className="primary" onClick={() => mode("play")}>
                   Lanjutkan
@@ -920,19 +1041,24 @@ function App() {
                 <button
                   className="link"
                   onClick={() => {
-                    if (away()) stage(0);
+                    if (d.saga === 8 && away()) stage(5);
+                    else if (away()) stage(0);
                     else sofa();
                     mode("play");
                   }}
                 >
-                  {away() ? "Batalkan kunjungan dan pulang" : "Kembali ke sofa"}
+                  {d.saga === 8 && away()
+                    ? "Kembali ke pintu klinik"
+                    : away()
+                      ? "Batalkan kunjungan dan pulang"
+                      : "Kembali ke sofa"}
                 </button>
                 <button
                   className="link"
                   onClick={() => {
                     set({ ready: false });
                     if (party.slot >= 0) leaveGroup();
-                    else if (d.free) exitOnline();
+                    else if (d.free || d.saga) exitOnline();
                     else mode("menu");
                   }}
                 >

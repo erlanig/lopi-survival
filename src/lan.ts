@@ -11,7 +11,10 @@ export const visit = () =>
     : (!d.morning &&
         (d.free
           ? d.t % 1440 >= 720 && d.t % 1440 < 960
-          : (d.t >= 450 || (d.day === 7 && d.chapter === 4)) && d.t < 480)) ||
+          : ([5, 6, 14, 15].includes(d.saga) ||
+              d.t >= 450 ||
+              (d.day === 7 && d.chapter === 4)) &&
+            (d.saga > 0 || d.t < 480))) ||
       (!d.morning &&
         d.t >= d.lanCalled &&
         d.t - d.lanCalled < 120 &&

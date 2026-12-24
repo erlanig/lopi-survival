@@ -2,6 +2,9 @@ import { openDB } from "idb";
 import { create } from "zustand";
 export const fresh = (day = 1) => ({
   day,
+  saga: 0,
+  choice: -1,
+  clinicHide: 0,
   vet: 0,
   vetTime: 0,
   vetBeats: 0,
@@ -71,6 +74,8 @@ export function exitOnline() {
 }
 export const profile = {
   schema: 1,
+  serialRun: null as ReturnType<typeof fresh> | null,
+  serialChoices: [] as number[],
   xp: 0,
   closet: [] as string[],
   wear: "",
@@ -105,6 +110,30 @@ export function relationship(i: number, n: number) {
   if (profile.bond[0] >= 90) badge("Kesayangan Melati");
 }
 import { dawn } from "./morning";
+export function beginSerial(n?: number) {
+  audio();
+  solo ??= d;
+  if (n === undefined && profile.serialRun) d = profile.serialRun;
+  else {
+    const i = n ?? 1;
+    d = fresh(100 + i);
+    d.saga = i;
+    if (i === 1) dawn();
+    if (i === 8) Object.assign(d, { vet: 5, x: 0, y: 0, z: 2.45 });
+    if ([11, 12].includes(i))
+      Object.assign(d, { x: 5, y: 0, z: 35, yaw: Math.PI });
+    profile.serialRun = d;
+  }
+  set({ ready: false });
+  mode(
+    d.chapter === 4
+      ? "serialEnd"
+      : d.chapter === 2 && d.choice < 0
+        ? "decision"
+        : "play",
+  );
+  save();
+}
 export function roam() {
   audio();
   solo ??= d;
@@ -248,8 +277,10 @@ export function advance(
   robotX: number,
   robotZ: number,
 ) {
-  if (d.free) {
+  if (d.free || d.saga) {
+    const prev = d.t;
     d.t += dt;
+    if (d.saga && Math.floor(prev / 12) !== Math.floor(d.t / 12)) save();
     if (d.sleep && d.sleep <= d.t) d.sleep = 0;
     return;
   }

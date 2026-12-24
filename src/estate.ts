@@ -14,6 +14,13 @@ type Wall = {
   h: number;
   b: number;
 };
+export function stormy(t: number, roaming: boolean) {
+  return net.active && net.game === 1
+    ? net.match.seek.weather > 0
+    : roaming
+      ? t % 720 > 480
+      : d.saga === 9 || d.day === 4 || t >= 360;
+}
 export function estate(scene: T.Scene, walls: Wall[]) {
   const yard = put(scene, new T.Group()),
     upper = put(scene, new T.Group()),
@@ -494,12 +501,7 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     garden(t, dt, open);
     updateCar(dt);
     grass.visible = profile.quality;
-    rain.visible =
-      (net.active && net.game === 1
-        ? net.match.seek.weather > 0
-        : roaming
-          ? t % 720 > 480
-          : d.day === 4 || t >= 360) && d.z > 2;
+    rain.visible = stormy(t, roaming) && d.z > 2;
     if (rain.visible) {
       const heavy =
         net.active && net.game === 1 && net.match.seek.weather === 2;
@@ -508,6 +510,17 @@ export function estate(scene: T.Scene, walls: Wall[]) {
         profile.quality ? (heavy ? 2400 : 1500) : heavy ? 1000 : 640,
       );
       for (let i = 0; i < drops.length; i += 6) {
+        // Keep a moving band of rain over the extended neighbourhood.
+        const depth =
+          4.17 + ((i * 0.6853) % 29.78) + Math.min(22, Math.max(0, d.z - 18));
+        drops[i + 2] = drops[i + 5] = depth;
+        if (
+          Math.abs(drops[i] - 2) > 2.8 &&
+          [39, 46].some((z) => Math.abs(z - depth) < 2.84)
+        ) {
+          drops[i + 1] = drops[i + 4] = -1;
+          continue;
+        }
         const y = 6 - ((t * (7 + (i % 7) * 0.38) + i * 0.61803) % 6);
         drops[i + 1] = y;
         drops[i + 4] = y - 0.174;

@@ -40,6 +40,8 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       return new T.Vector3(net.remote.x, net.remote.y, net.remote.z);
     if (!d.free && !d.morning) {
       const elapsed = d.t - d.storyAt;
+      if (d.saga === 10 || d.saga === 11) return new T.Vector3(5.78, 0, 46.48);
+      if (d.saga === 3) return new T.Vector3(0.87, 0, 1.58);
       if (d.day === 8) {
         const f =
           d.chapter === 4 ? T.MathUtils.smootherstep(elapsed, 0.38, 1.3) : 0;
@@ -187,12 +189,26 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       return;
     }
     owner.root.visible = shade.visible = false;
-    if (d.morning) {
+    if (d.morning || d.saga === 13) {
       owner.root.visible = true;
-      owner.sleep(d.minute);
+      owner.sleep(d.morning ? d.minute : d.t);
     } else {
       owner.stand();
       renderOwner(dt);
+      if ([5, 6, 7, 14, 15].includes(d.saga)) {
+        owner.root.visible = shade.visible = true;
+        owner.root.position.set(
+          d.saga === 7 ? 3.6 : 1.95,
+          0,
+          d.saga === 7 ? 9.5 : 2.92,
+        );
+        shade.position.copy(owner.root.position);
+        owner.root.rotation.y = Math.atan2(
+          owner.root.position.x - d.x,
+          owner.root.position.z - d.z,
+        );
+        owner.wave(d.t, 0);
+      }
     }
     const tick = (d.morning ? d.minute : 60 + d.t) - d.biteAt;
     if (tick >= 0 && tick < 0.66)
@@ -712,6 +728,14 @@ export function woman(s: T.Object3D, doctor = false) {
         bowl.rotation.x = -tilt;
         head.rotation.x = -0.34;
       }
+    },
+    drive(t: number) {
+      legs.forEach((l) => (l.visible = false));
+      arms.forEach((a) => {
+        a.rotation.x = 1.05;
+        a.children[1].rotation.x = 0.45;
+      });
+      head.rotation.y = 0.055 * Math.sin(t * 1.6);
     },
     tickle(strength: number) {
       legs[0].rotation.x += 0.14 * strength;

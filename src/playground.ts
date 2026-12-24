@@ -183,10 +183,35 @@ export function playground(scene: T.Scene) {
     }
   const isHunter = () =>
     net.active && net.game === 1 && net.match.seeker === net.slot;
+  const visits: [number, number, string, string][] = [
+    [
+      -2.55,
+      39,
+      "Sapa Bu Sari",
+      "Bu Sari • Embun suka berjemur di bangku taman.",
+    ],
+    [7.1, 39, "Cicipi camilan", "Penjaga toko • Coba biskuit ikan ini, Pi!"],
+    [-3, 46, "Periksa telapak", "Dokter • Telapaknya bersih. Boleh main lagi."],
+    [
+      5.7,
+      46,
+      "Istirahat di penitipan",
+      "Lopi meregangkan kaki di atas bantal.",
+    ],
+    [2, 51, "Main air", "Cipratan air membasahi kumis Lopi!"],
+  ];
+  const stop = () =>
+    !d.vet && !hidden() && (d.free || (net.active && net.game === 12))
+      ? visits.findIndex(([x, z]) => Math.hypot(d.x - x, d.z - z) < 1.16)
+      : -1;
   function prompt() {
+    const index = stop();
+    if (index >= 0) return visits[index][2];
     if (net.active && blind()) return "";
     const h = hidden(),
       i = carSpot(d);
+    if (!h && d.saga && !d.vet && !d.morning && storyPrompt())
+      return storyPrompt();
     if (h >= 10) return "Keluar persembunyian";
     if (!h && net.active && net.game === 1 && nook(d) >= 0)
       return (isHunter() ? "Periksa " : "Sembunyi · ") + nooks[nook(d)][3];
@@ -225,6 +250,18 @@ export function playground(scene: T.Scene) {
   }
   function use(id: string) {
     if (!id || id !== prompt()) return false;
+    const index = stop();
+    if (index >= 0) {
+      const stat = [3, 0, 3, 2, 3][index];
+      d.stats[stat] = Math.min(100, d.stats[stat] + 15);
+      notify(visits[index][3]);
+      tone(486, 0.32, 834);
+      return true;
+    }
+    if (d.saga && !d.vet && id === storyPrompt()) {
+      collectStory();
+      return true;
+    }
     if (hidden() >= 10) {
       conceal(0);
       return true;

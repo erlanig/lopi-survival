@@ -1,3 +1,6 @@
+import { vaseKey } from "./flowers";
+import { storyPrompt } from "./story";
+import { district } from "./district";
 import { lan, askLan, down, visit } from "./lan";
 import { groupCats, group, gardenDistance } from "./party";
 import { eventModels, roaming } from "./events";
@@ -6,7 +9,7 @@ import { playground } from "./playground";
 import { roostMotion } from "./orchard";
 import { furniture, shelters } from "./shelters";
 import { nooks, handles, hidden, conceal, doors } from "./online";
-import { estate } from "./estate";
+import { estate, stormy } from "./estate";
 import { dynamics } from "./physics";
 import {
   net,
@@ -47,6 +50,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
   scene.fog = new T.Fog("#e1f1ef", 12, 25);
   const seek = net.active && net.game === 1 ? net.match.seek : null;
   const world = house(scene),
+    updateDistrict = district(scene, world.walls),
     daylight = finish(scene),
     updateEstate = estate(scene, world.walls),
     followCamera = follow(scene, camera),
@@ -178,7 +182,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         if (
           Math.abs(y - d.y) > 0.42 ||
           !free(x, y, z, 0.135) ||
-          z > 33.8 ||
+          z > 55.8 ||
           z < -4.8 ||
           x < -11.8 ||
           x > 9.8
@@ -516,6 +520,11 @@ export function game(scene: T.Scene, camera: T.Camera) {
       if (visitor && (d.carried || (!extras.prompt() && near !== "Sambut")))
         near = visitor.prompt() || near;
     }
+    const mission =
+      d.saga && !d.morning && !d.vet && !hidden() && !d.sleep && !d.carried
+        ? storyPrompt()
+        : "";
+    if (mission) near = mission;
     const tripPrompt = atHome();
     if (tripPrompt) near = tripPrompt;
     if (biting()) near = "";
@@ -527,6 +536,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
       until = d.t + 0.5;
     }
     if (keys.delete("KeyE") && near) {
+      if (mission && mission === near) {
+        if (d.saga === 3 && d.chapter === 0) physics.push("Main");
+        if (d.saga === 4 && d.chapter === 0) physics.push(vaseKey(0));
+        if (d.saga === 5 && d.chapter === 3) visitor?.use();
+        extras.use(near);
+        return;
+      }
       if (tripPrompt && tripPrompt === near) {
         board();
         return;
@@ -603,8 +619,41 @@ export function game(scene: T.Scene, camera: T.Camera) {
     );
     advance(dt, run, world.robot.position.x, world.robot.position.z);
   }
+  let closeup = 0;
+  const focusPosition = new T.Vector3();
   return (dt: number) => {
     dt = Math.min(dt, 0.12);
+    if (
+      d.saga &&
+      ["decision", "serialEnd"].includes(ui.getState().mode) &&
+      !away()
+    ) {
+      if (!closeup) {
+        if (
+          camera.position.lengthSq() < 0.01 ||
+          cat.root.position.lengthSq() < 0.001
+        ) {
+          cat.root.position.set(d.x, d.y, d.z);
+          camera.position.set(d.x + 0.64, d.y + 0.68, d.z + 1.1);
+          updateDistrict(d.t, dt, stormy(d.t, false));
+        }
+        focusPosition.copy(camera.position);
+      }
+      closeup += dt;
+      const k = profile.steady ? 0 : T.MathUtils.smootherstep(closeup, 0, 1.45);
+      if (d.carried && d.saga === 5) {
+        visitor?.render(dt, cat.root, camera, shadow, 0, friends.remote);
+        cat.animate(d.t + closeup, 0, dt, false, "", true);
+        return;
+      }
+      carView.copy(cat.root.position);
+      carView.y += 0.21;
+      camera.position.copy(focusPosition).lerp(carView, k * 0.24);
+      camera.lookAt(carView.x, carView.y - 0.11 * k, carView.z);
+      cat.animate(d.t + closeup, 0, dt, false, "", false);
+      return;
+    }
+    closeup = 0;
     if (ui.getState().mode === "home") {
       followCamera(dt, false, angle, current, current, true);
       ending += Math.min(dt, 0.15);
@@ -654,6 +703,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     if (away()) return;
     const { x, y, z, yaw, t } = d;
+    updateDistrict(t, dt, stormy(t, roaming()));
     world.update(
       dt,
       Math.min(
@@ -781,13 +831,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
         ? 1 -
           T.MathUtils.smoothstep(hour, 5, 7) +
           T.MathUtils.smoothstep(hour, 17, 19)
-        : 0;
+        : [6, 10, 15].includes(d.saga)
+          ? 0.57
+          : 0;
     daylight(
       seek
         ? 60 + 360 * night
         : d.morning
           ? 420
-          : roaming()
+          : roaming() || d.saga
             ? 60 + 360 * night
             : t,
     );
@@ -823,7 +875,9 @@ export function game(scene: T.Scene, camera: T.Camera) {
       : roaming()
         ? T.MathUtils.smoothstep(t % 720, 455, 480) *
           (1 - T.MathUtils.smoothstep(t % 720, 695, 720))
-        : T.MathUtils.smoothstep(t, 340, 365);
+        : d.saga === 9 || d.day === 4
+          ? 1
+          : T.MathUtils.smoothstep(t, 340, 365);
     (scene.background as T.Color).copy(sky).lerp(storm, overcast);
     // Snap the light in shadow-map space to keep stationary edges stable during movement.
     lightDir.set(4 - overcast * 5, 6, 2);
@@ -838,7 +892,14 @@ export function game(scene: T.Scene, camera: T.Camera) {
       .applyMatrix4(lightBasis.transpose());
     sun.target.updateMatrixWorld();
     sun.position.copy(sun.target.position).add(lightDir);
-    sun.intensity = 2.2 - 1.08 * overcast;
+    const thunder =
+      stormy(t, roaming()) &&
+      z > 4 &&
+      (!net.active || net.game !== 1 || seek?.weather === 2);
+    const phase = t % 26;
+    const flash = thunder && !profile.steady ? Math.exp(-phase * 5) * 0.68 : 0;
+    if (thunder && phase >= 0.75 && phase - dt < 0.75) tone(84, 1.6, 32, 0.11);
+    sun.intensity = 2.2 - 1.08 * overcast + flash;
     sun.castShadow = profile.quality;
     const low = !free(x, y, z, 0.08, 0.65);
     followCamera(
