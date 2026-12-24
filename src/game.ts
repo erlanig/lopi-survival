@@ -4,7 +4,8 @@ import { eventModels, roaming } from "./events";
 import { tickMorning, morningPrompt, snuggle, morningCamera } from "./morning";
 import { playground } from "./playground";
 import { roostMotion } from "./orchard";
-import { handles, hidden, conceal, doors } from "./online";
+import { furniture, shelters } from "./shelters";
+import { nooks, handles, hidden, conceal, doors } from "./online";
 import { estate } from "./estate";
 import { dynamics } from "./physics";
 import {
@@ -66,9 +67,16 @@ export function game(scene: T.Scene, camera: T.Camera) {
     friends = family(scene, world.ball),
     physics = dynamics(world),
     extras = playground(scene);
-  conceal(0);
+  if (!net.active) conceal(0);
   loadedScene();
   const climbFocus = new T.Vector3();
+  const first = nooks.length - shelters.length + 10;
+  const animateHide = seek ? furniture(scene, world.walls, first) : null;
+  let peek = 0,
+    origin = 0,
+    lastSpot = 0;
+  const port = new T.Vector3();
+  net.peek = false;
   const groupUpdate = groupCats(scene);
   const visitor =
     (net.active && ![12, 25].includes(net.game)) || groupUpdate
@@ -762,6 +770,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         (!tilt && (hold || !free(x, y, z, 0.12, 0.4))),
       spin / 12,
       tilt,
+      ground && !spot && !d.carried ? floor : undefined,
     );
     if (d.snuggle) shadow.visible = false;
     physics.render(dt);
@@ -916,6 +925,36 @@ export function game(scene: T.Scene, camera: T.Camera) {
         const turn =
           Math.atan2(o.position.x - 1.83, o.position.z - 2.63) - o.rotation.y;
         o.rotation.y += u * Math.atan2(Math.sin(turn), Math.cos(turn));
+      }
+    }
+    animateHide?.(dt, spot, cat.root);
+    if (seek) {
+      if (spot !== lastSpot) {
+        lastSpot = spot;
+        origin = yaw;
+        net.peek = false;
+      }
+      if (keys.delete("KeyR") && spot >= first) net.peek = !net.peek;
+      const place = shelters[spot - first];
+      peek += ((place && net.peek ? 1 : 0) - peek) * (1 - Math.exp(-dt * 10));
+      if (place && peek > 0.001) {
+        const [px, py, pz] = place;
+        const heading = T.MathUtils.clamp(
+          Math.atan2(Math.sin(yaw - origin), Math.cos(yaw - origin)),
+          -1.34,
+          1.34,
+        );
+        port.set(px, py + 0.39, pz + 0.43);
+        viewRotation.copy(camera.quaternion);
+        carView.copy(camera.position);
+        camera.position.copy(port);
+        camera.lookAt(
+          px + Math.sin(heading),
+          py + 0.35,
+          pz + 0.43 + Math.cos(heading),
+        );
+        camera.position.lerp(carView, 1 - peek);
+        camera.quaternion.slerp(viewRotation, 1 - peek);
       }
     }
     groupUpdate?.(dt, camera, angle, footSpeed, tilt);

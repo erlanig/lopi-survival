@@ -217,6 +217,26 @@ export function lan(scene: T.Scene) {
   let remoteLift = 0,
     lift = 0,
     framing = 0;
+  const bouquet = put(arms[0].children[1], new T.Group(), 0, -0.34, 0);
+  for (let j = -2; j <= 2; j++) {
+    const stem = put(bouquet, new T.Group());
+    stem.rotation.z = j * 0.19;
+    box(stem, "#507d47", 0, 0.09, 0, 0.009, 0.39, 0.009);
+    const h = 0.31 - 0.026 * Math.abs(j);
+    for (let k = 0; k < 6; k++)
+      egg(
+        stem,
+        j % 2 ? "#ef859b" : "#ffebc9",
+        0.038 * Math.cos(k * 1.047),
+        h + 0.038 * Math.sin(k * 1.047),
+        0,
+        0.027,
+        0.027,
+        0.018,
+      );
+    egg(stem, "#e3a84d", 0, h, -0.017, 0.026);
+  }
+  egg(bouquet, "#b93557", 0, 0.035, 0, 0.045, 0.022, 0.038);
   const target = new T.Vector3(),
     cam = new T.Vector3(),
     q = new T.Quaternion();
@@ -343,6 +363,11 @@ export function lan(scene: T.Scene) {
         "XYZ",
       );
     });
+    const offer = (1 - armsUp) * f * (birthday === 0 ? 1 : 0);
+    bouquet.visible = offer > 0.01;
+    bouquet.scale.setScalar(offer);
+    arms[0].children[1].rotation.x += offer * 1.31;
+    bouquet.rotation.x = -arms[0].rotation.x - arms[0].children[1].rotation.x;
     sign.visible = armsUp < 0.12 && birthday === 0;
     if (
       !d.carried &&

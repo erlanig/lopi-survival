@@ -322,6 +322,9 @@ export function kitten(
   label(medal, cow ? "Rawing" : "Lopi", 0, -0.02, -0.014, 0.034).rotation.y =
     Math.PI;
   const toy = egg(head, "#8e8388", 0, -0.065, -0.14, 0.034, 0.025, 0.046);
+  const support = [0, 0, 0, 0];
+  let idle = 0,
+    sniff = 0;
   let phase = 0,
     rest = 0,
     pace = 0,
@@ -340,8 +343,16 @@ export function kitten(
       aim: boolean,
       turn = 0,
       climb = 0,
+      floor?: (x: number, y: number, z: number) => number,
     ) {
       const smooth = 1 - Math.exp(-dt * 11);
+      idle = pace < 0.065 && !air && !aim && !action && !climb ? idle + dt : 0;
+      const cycle = idle % 9;
+      sniff +=
+        (T.MathUtils.smoothstep(cycle, 2, 2.9) -
+          T.MathUtils.smoothstep(cycle, 4.2, 5) -
+          sniff) *
+        smooth;
       nap += (+(!other && !!d.sleep) - nap) * smooth;
       rest += (+((!other && !!d.sleep) || aim) - rest) * smooth;
       pace += (speed - pace) * smooth;
@@ -376,7 +387,10 @@ export function kitten(
       body.rotation.y = 0.04 * Math.sin(phase) * motion;
       body.rotation.z = 0.026 * Math.cos(phase) * motion + turn * 0.115;
       head.position.y =
-        0.095 - 0.083 * rest + 0.004 * Math.cos(phase * 2) * pace;
+        0.095 -
+        sniff * (0.046 + 0.005 * Math.sin(t * 14)) -
+        0.083 * rest +
+        0.004 * Math.cos(phase * 2) * pace;
       head.rotation.x +=
         ((nap > 0.01
           ? -0.22 * nap
@@ -386,7 +400,7 @@ export function kitten(
               ? -0.75 + 0.15 * Math.sin(t * 17)
               : action === "Meong"
                 ? 0.28
-                : 0.04 * Math.sin(t * 2)) -
+                : 0.04 * Math.sin(t * 2) - sniff * 0.64) -
           head.rotation.x) *
         smooth;
       head.rotation.y +=
@@ -455,8 +469,23 @@ export function kitten(
           -0.43 * l.rotation.x -
           lift * Math.min(0.65, pace * 0.31) * (1 - rest) +
           rest * (back ? -1.95 : 0.29);
+        let rise = 0;
+        if (floor && !air && !climb && !aim && pace > 0.015) {
+          const a = root.rotation.y,
+            s = Math.sin(a),
+            c = Math.cos(a);
+          const x = l.position.x * size,
+            z = (l.position.z - 0.15 * Math.sin(l.rotation.x)) * size;
+          const p = root.position;
+          const diff =
+            floor(p.x + x * c + z * s, p.y + 0.14, p.z + z * c - x * s) - p.y;
+          if (Math.abs(diff) < 0.145)
+            rise = T.MathUtils.clamp(diff / size, -0.055, 0.085);
+        }
+        support[i] += (rise - support[i]) * (1 - Math.exp(-dt * 20));
         l.position.y =
-          -0.012 +
+          support[i] -
+          0.012 +
           lift * 0.031 * motion -
           0.107 * (1 - Math.cos(l.rotation.x)) * motion +
           rest * (back ? 0.026 : 0);

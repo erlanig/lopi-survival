@@ -46,6 +46,7 @@ import { dailyActivity } from "./events";
 import { sunrise } from "./morning";
 import { journal, endingLine } from "./story";
 import { invite, visit } from "./lan";
+import { checkpoint, recoverTab } from "./online";
 import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
 import { secondary } from "./playground";
@@ -55,7 +56,7 @@ import { game } from "./game";
 import "@fontsource-variable/nunito";
 import "./style.css";
 load().then(() => {
-  if (valid(invited)) lobby();
+  if (!recoverTab() && valid(invited)) lobby();
 });
 function Scene() {
   const { scene, camera } = useThree();
@@ -111,6 +112,7 @@ function App() {
     document.onvisibilitychange = () => {
       if (document.hidden) {
         resetInput();
+        checkpoint();
         pause();
       }
     };
@@ -119,11 +121,12 @@ function App() {
       if (!net.active) pause();
     };
     window.onpagehide = () => {
-      pause();
+      if (net.active) checkpoint();
+      else pause();
       save();
     };
     window.onkeyup = (e) => {
-      if (["KeyE", "KeyF", "KeyG", "KeyQ"].includes(e.code)) return;
+      if (["KeyE", "KeyF", "KeyG", "KeyR", "KeyQ"].includes(e.code)) return;
       if (e.code === "Space" && keys.has("Space")) press("JumpTap");
       keys.delete(e.code);
     };
@@ -183,6 +186,7 @@ function App() {
           "KeyE",
           "KeyF",
           "KeyG",
+          "KeyR",
         ].includes(e.code)
       ) {
         e.preventDefault();

@@ -50,12 +50,14 @@ export const rules = [
   "Iwing memegang mahkota pertama. Sentuh pemegang untuk merebutnya. Setiap detik memegang mahkota bernilai satu poin. Kebal dua detik setelah direbut.",
   ...catalog.map((x) => x[2]),
 ];
+import { shelters } from "./shelters";
 export const nooks: [number, number, number, string][] = [
   [4.72, 0, -2.34, "gorden lorong"],
   [-2.47, 3, -4.27, "gorden kamar"],
   [1, 0, 29.6, "bangku kolam"],
   [8, 0, 29.6, "bangku lampion"],
   [5, 0, 31.85, "peti harta"],
+  ...shelters,
 ];
 export function nook(p: { x: number; y: number; z: number }) {
   return nooks.findIndex(
@@ -237,6 +239,7 @@ function round() {
   };
 }
 export const net = {
+  peek: false,
   active: false,
   host: false,
   game: 0,
@@ -252,6 +255,96 @@ export const net = {
   started: false,
   hit: null as null | ((id: string) => void),
 };
+const seatKey = "lopi.duo.1";
+let seatToken = "",
+  checkpointTimer = 0;
+function clearSeat() {
+  clearInterval(checkpointTimer);
+  seatToken = "";
+  try {
+    sessionStorage.removeItem(seatKey);
+  } catch {}
+}
+export function checkpoint() {
+  const s = room.getState();
+  if (
+    !seatToken ||
+    !s.linked ||
+    s.route !== "server" ||
+    !net.active ||
+    net.match.done ||
+    !net.started ||
+    s.recovering
+  )
+    return;
+  const { code, host, game, serial, listed, iwing, seek } = s;
+  const { x, y, z, yaw, crate } = d;
+  try {
+    sessionStorage.setItem(
+      seatKey,
+      JSON.stringify({
+        time: Date.now(),
+        token: seatToken,
+        code,
+        host,
+        game,
+        serial,
+        listed,
+        iwing,
+        seek,
+        position: { x, y, z, yaw, crate },
+        local: net.local,
+        remote: net.remote,
+        match: net.match,
+        play: ui.getState().mode === "play",
+      }),
+    );
+  } catch {}
+}
+type Snapshot = {
+  time: number;
+  token: string;
+  code: string;
+  host: boolean;
+  game: number;
+  serial: number;
+  listed: boolean;
+  iwing: boolean;
+  seek: Rules;
+  position: Pick<typeof d, "x" | "y" | "z" | "yaw" | "crate">;
+  local: typeof net.local;
+  remote: typeof net.remote;
+  match: typeof net.match;
+  play: boolean;
+};
+export function recoverTab() {
+  try {
+    const item = sessionStorage.getItem(seatKey);
+    if (
+      !item ||
+      performance
+        .getEntriesByType("navigation")
+        .some((n) => (n as PerformanceNavigationTiming).type !== "reload")
+    )
+      return false;
+    const backup: Snapshot = JSON.parse(item);
+    if (
+      Date.now() - backup.time > 120000 ||
+      !valid(backup.code) ||
+      !games[backup.game] ||
+      !backup.match ||
+      !backup.position ||
+      !backup.local ||
+      !backup.remote ||
+      !/^[0-9a-f]{32}$/.test(backup.token)
+    )
+      return false;
+    openRoom(backup.host, backup.code, backup.listed, backup);
+    return true;
+  } catch {
+    return false;
+  }
+}
 let probeTimer = 0;
 let server: ReturnType<typeof relay> | undefined;
 let peer: Peer | undefined,
@@ -265,6 +358,7 @@ function send(type: string, data?: unknown) {
   else server?.send(type, data);
 }
 function dispose() {
+  clearSeat();
   epoch++;
   clearInterval(probeTimer);
   server?.stop();
@@ -420,6 +514,9 @@ export function again() {
   resetLobby();
 }
 function resetLobby() {
+  try {
+    sessionStorage.removeItem(seatKey);
+  } catch {}
   net.active = false;
   net.hit = null;
   exitOnline();
@@ -725,10 +822,15 @@ function paired(host: boolean, route: string) {
     choose(s.game, s.iwing);
   }
 }
-export function openRoom(host: boolean, code = "", listed = false) {
+export function openRoom(
+  host: boolean,
+  code = "",
+  listed = false,
+  backup?: Snapshot,
+) {
   dispose();
   const id = epoch;
-  if (host)
+  if (host && !backup)
     code = Array.from(
       crypto.getRandomValues(new Uint8Array(7)),
       (n) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n % 32],
@@ -740,7 +842,11 @@ export function openRoom(host: boolean, code = "", listed = false) {
     host,
     listed,
     page: "connecting",
-    status: host ? "Membuat room…" : "Menghubungkan melalui server game…",
+    status: backup
+      ? "Memulihkan pertandingan…"
+      : host
+        ? "Membuat room…"
+        : "Menghubungkan melalui server game…",
   });
   let registered = false,
     directReady = false,
@@ -905,6 +1011,11 @@ export function openRoom(host: boolean, code = "", listed = false) {
     if (id === epoch && !activeRoute)
       leave("setup", "Room belum terhubung. Periksa kode atau buat room baru.");
   }, 24000);
+  seatToken =
+    backup?.token ??
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
   server = relay(
     host,
     code,
@@ -912,6 +1023,7 @@ export function openRoom(host: boolean, code = "", listed = false) {
       registered() {
         if (id !== epoch) return;
         registered = true;
+        if (backup) return;
         if (host) {
           showHost();
           const s = room.getState();
@@ -925,6 +1037,41 @@ export function openRoom(host: boolean, code = "", listed = false) {
         peer?.destroy();
         peer = undefined;
         if (!restored) {
+          clearTimeout(timeout);
+          checkpointTimer = window.setInterval(checkpoint, 1200);
+          if (backup) {
+            clearTimeout(timeout);
+            patch({
+              game: backup.game,
+              iwing: backup.iwing,
+              serial: backup.serial - 1,
+              ready: true,
+              linked: true,
+              route: "server",
+              seek: settings(backup.seek),
+              status: "",
+            });
+            begin(backup.match.seeker);
+            Object.assign(d, backup.position, {
+              t: backup.match.time,
+              fallen: backup.match.fallen,
+              objects: backup.match.objects,
+            });
+            Object.assign(net, {
+              match: backup.match,
+              local: backup.local,
+              remote: backup.remote,
+            });
+            net.local.crate = d.crate;
+            resumePlay = backup.play;
+            probeTimer = window.setInterval(
+              () => send("probe", performance.now()),
+              3500,
+            );
+            backup = undefined;
+            restore();
+            return;
+          }
           paired(host, "server");
           return;
         }
@@ -938,6 +1085,11 @@ export function openRoom(host: boolean, code = "", listed = false) {
         if (id !== epoch || activeRoute === "direct") return;
         server = undefined;
         registered = false;
+        if (backup)
+          return leave(
+            "setup",
+            "Room sebelumnya tidak ditemukan. Pilih room yang tersedia.",
+          );
         if (reason === "left")
           return leave("setup", "Teman sudah keluar dari room.");
         if (reason === "busy")
@@ -952,10 +1104,15 @@ export function openRoom(host: boolean, code = "", listed = false) {
       },
     },
     listed,
+    seatToken,
+    !!backup,
   );
-  if (host) direct();
+  if (host && !backup) direct();
 }
 function finishMatch() {
+  try {
+    sessionStorage.removeItem(seatKey);
+  } catch {}
   if (!net.paid) {
     net.paid =
       20 +

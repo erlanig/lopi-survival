@@ -189,6 +189,10 @@ wss.on("connection", (ws) => {
       )
         return ws.close(1008);
       const found = rooms.get(code);
+      if (msg.rejoining && !found?.players[host ? 0 : 1]) {
+        send(ws, "missing");
+        return ws.close(1000);
+      }
       if (!found && !host) {
         send(ws, "missing");
         return ws.close(1000);
@@ -217,6 +221,7 @@ wss.on("connection", (ws) => {
       const other = room.players[1 - side]?.ws;
       if (other?.readyState === WebSocket.OPEN) {
         clearTimeout(room.expiry);
+        if (old) send(other, "waiting");
         send(other, "paired");
         send(ws, "paired");
       }

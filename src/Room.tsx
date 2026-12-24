@@ -375,6 +375,20 @@ export function Room() {
               Sudah sembunyi
             </button>
           )}
+          {net.started &&
+            seek &&
+            count <= 0 &&
+            net.local.hide >= 15 &&
+            !blind() && (
+              <button
+                className="hiddenReady"
+                onClick={() => {
+                  net.peek = !net.peek;
+                }}
+              >
+                {net.peek ? "Berhenti intip" : "Intip"} · R
+              </button>
+            )}
           {(!net.started || blind()) && (
             <div className="blind">
               <EyeOff size={48} />

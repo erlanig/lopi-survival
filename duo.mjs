@@ -45,13 +45,14 @@ try {
   await a.goto(url);
   await button(a, "Main online");
   await button(a, "Buat room");
+  const indoor = !live && process.argv.includes("--shelters");
   const code = await a.locator(".invite strong").innerText();
   console.log("code ready");
 
   await button(a, "Petak umpet");
   await a.getByLabel("Sembunyi").selectOption("90");
   await a.getByLabel("Ronde").selectOption("2");
-  await a.getByLabel("Area", { exact: true }).selectOption("2");
+  await a.getByLabel("Area", { exact: true }).selectOption(indoor ? "1" : "2");
   await a.getByLabel("Cuaca").selectOption("2");
   await a.getByLabel("Waktu", { exact: true }).selectOption("2");
   const random = process.argv.includes("--random");
@@ -61,7 +62,10 @@ try {
   await c.locator(".roomList button").filter({ hasText: code }).click();
   await button(c, "Saya siap");
   assert.equal(await c.getByLabel("Sembunyi").inputValue(), "90");
-  assert.equal(await c.getByLabel("Area", { exact: true }).inputValue(), "2");
+  assert.equal(
+    await c.getByLabel("Area", { exact: true }).inputValue(),
+    indoor ? "1" : "2",
+  );
   await button(a, "Mulai berdua");
   const seeker = random
     ? await Promise.race(
@@ -76,6 +80,33 @@ try {
   await seeker.getByText("Tutup mata…").waitFor();
   await button(seeker === a ? c : a, "Sudah sembunyi");
   await seeker.waitForSelector(".blind", { state: "detached" });
+  if (indoor) {
+    const hider = seeker === a ? c : a;
+    await hider.evaluate(async () => {
+      window.game = await import("/src/online.ts");
+      window.day = await import("/src/day.ts");
+    });
+    for (let i = 15; i <= 17; i++) {
+      await hider.evaluate((i) => {
+        const [x, y, z] = window.game.nooks[i - 10];
+        Object.assign(window.day.d, { x, y, z: z + 0.63 });
+      }, i);
+      await hider
+        .getByText(/Sembunyi ·/)
+        .first()
+        .waitFor();
+      await hider.keyboard.press("e");
+      await hider.waitForFunction((i) => window.game.net.local.hide === i, i);
+      await hider.getByRole("button", { name: /^Intip/ }).click();
+      await hider.waitForFunction(() => window.game.net.peek);
+      await hider.waitForTimeout(820);
+      if (i < 17) {
+        await hider.keyboard.press("e");
+        await hider.waitForFunction(() => !window.game.net.local.hide);
+      }
+      console.log("Shelter", i);
+    }
+  }
   console.log("Directory, seek settings and early start OK");
   for (const p of [c, a]) {
     await p.evaluate(() => window.roomSocket.close());
@@ -84,6 +115,28 @@ try {
     await p.waitForSelector(".blind", { state: "detached" });
   }
   console.log("Both seats restored");
+  if (process.argv.includes("--reload")) {
+    for (const p of [c, a]) {
+      await p.waitForTimeout(1600);
+      await p.reload();
+      await p
+        .locator(".match, .room h2")
+        .filter({ hasText: /Petak umpet|Jeda bersama/ })
+        .first()
+        .waitFor();
+      if (await p.getByText("Jeda bersama", { exact: true }).isVisible())
+        await button(p, "Lanjutkan");
+      for (const q of [a, c])
+        await q.locator(".match").filter({ hasText: "Petak umpet" }).waitFor();
+      if (indoor) {
+        const hider = seeker === a ? c : a;
+        await hider
+          .getByRole("button", { name: /Intip|Berhenti intip/ })
+          .waitFor();
+      }
+      console.log("Reloaded", p === a ? "host" : "guest");
+    }
+  }
   await c.getByLabel("Pesan cepat").selectOption("0");
   await a.locator(".notice").filter({ hasText: "Ikuti aku!" }).waitFor();
   await button(a, "Jeda");

@@ -13,10 +13,11 @@ export function relay(
   code: string,
   h: Handlers,
   listed = false,
-) {
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+  token: string = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
-  ).join("");
+  ).join(""),
+  rejoining = false,
+) {
   let socket: WebSocket | undefined,
     closed = false,
     paired = false,
@@ -78,7 +79,7 @@ export function relay(
     ws.onopen = () => {
       heard = performance.now();
       if (!closed && socket === ws)
-        ws.send(JSON.stringify({ host, code, token, listed }));
+        ws.send(JSON.stringify({ host, code, token, listed, rejoining }));
     };
     ws.onmessage = (e) => {
       if (closed || ws !== socket) return;

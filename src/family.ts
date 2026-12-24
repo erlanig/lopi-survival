@@ -118,6 +118,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       owner.root.position.set(a.x, 0, a.z);
       owner.root.rotation.y = a.heading;
       owner.wave(a.pet ? d.t : 0, a.phase * 0.53);
+      owner.chore(a.pet ? "" : a.act, d.t);
     } else if (role === 14 || role === 18 || role === 23) {
       const p = net.host ? net.local : net.remote;
       const [x, y, z] = role === 23 ? [p.x, p.y, p.z] : patrol(d.t);
@@ -685,13 +686,40 @@ export function woman(s: T.Object3D, doctor = false) {
       0.014,
     ).rotation.z = -i * 0.46;
   }
+  const hand = arms[0].children[1];
+  const brush = put(hand, new T.Group(), 0, -0.28, 0);
+  box(brush, "#956545", 0, -0.06, 0, 0.028, 1.13, 0.028);
+  box(brush, "#497c79", 0, -0.63, 0, 0.32, 0.058, 0.085, 0.02);
+  for (let j = -5; j <= 5; j++)
+    box(brush, "#e2c495", j * 0.028, -0.69, 0, 0.026, 0.08, 0.063);
+  const bowl = put(hand, new T.Group(), 0, -0.38, 0);
+  egg(bowl, "#ef8770", 0, 0, 0, 0.118, 0.065, 0.118);
+  egg(bowl, "#804529", 0, 0.04, 0, 0.095, 0.04, 0.095);
+  brush.visible = bowl.visible = false;
   return {
     root,
+    chore(act: string, t: number) {
+      brush.visible = act === "Merapikan rumah";
+      bowl.visible = act === "Memberi makan";
+      const sweep = Math.sin(t * 3.7);
+      if (brush.visible) {
+        arms[0].rotation.x = 0.34 + 0.14 * sweep;
+        brush.rotation.x = -0.34 - 0.14 * sweep;
+        brush.rotation.z = 0.16 + 0.18 * sweep;
+      } else if (bowl.visible) {
+        const tilt = 0.58 + 0.44 * Math.sin(t * 2.3);
+        hand.rotation.x = tilt;
+        bowl.rotation.x = -tilt;
+        head.rotation.x = -0.34;
+      }
+    },
     tickle(strength: number) {
       legs[0].rotation.x += 0.14 * strength;
       head.rotation.y += 0.17 * strength;
     },
     sleep(t: number) {
+      brush.visible = bowl.visible = false;
+      arms[0].rotation.x = 0;
       blanket.visible = true;
       root.rotation.set(Math.PI / 2, Math.PI, 0, "YXZ");
       root.position.set(-2.15, 3.817, -1.59);
@@ -710,6 +738,8 @@ export function woman(s: T.Object3D, doctor = false) {
       });
     },
     stand() {
+      brush.visible = bowl.visible = false;
+      arms[0].rotation.x = 0;
       blanket.visible = false;
       legs.forEach((l) => (l.children[2].visible = true));
       root.rotation.x = 0;
