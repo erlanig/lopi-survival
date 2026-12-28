@@ -29,6 +29,14 @@ const snap = async (name) => {
 };
 try {
   await p.goto(s.resolvedUrls.local[0]);
+  await btn("Pengaturan");
+  await p.getByLabel("Grafis", { exact: true }).selectOption("1");
+  await btn("Tutup");
+  assert.equal(await p.locator(".warn").count(), 0);
+  await p.reload();
+  await btn("Pengaturan");
+  assert.equal(await p.getByLabel("Grafis", { exact: true }).inputValue(), "1");
+  await btn("Tutup");
   await p.click(".hero:enabled");
   await p.click(".skipDawn");
   await p.evaluate(async () => {

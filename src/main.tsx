@@ -59,9 +59,9 @@ import "@fontsource-variable/nunito";
 import "./style.css";
 
 import { physicsReady } from "./physics";
-physicsReady
-  .then(() => load())
+Promise.all([load(), physicsReady])
   .then(() => {
+    set({ loaded: true });
     if (!recoverTab() && valid(invited)) lobby();
   })
   .catch(() => set({ mode: "offline" }));
@@ -214,6 +214,7 @@ function App() {
   }
   const sound = (
     <button
+      disabled={!loaded}
       aria-label="Efek suara"
       title="Efek suara"
       onClick={() => toggle("sound")}
@@ -231,6 +232,7 @@ function App() {
         <BookOpen />
       </button>
       <button
+        disabled={!loaded}
         aria-label="Pakaian"
         title="Pakaian"
         onClick={() => show("Pakaian")}
@@ -238,6 +240,7 @@ function App() {
         <Shirt />
       </button>
       <button
+        disabled={!loaded}
         aria-label="Pengaturan"
         title="Pengaturan"
         onClick={() => show("Pengaturan")}

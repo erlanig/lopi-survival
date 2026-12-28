@@ -187,11 +187,10 @@ export async function load() {
     }
   } catch {
     set({ error: true });
-  } finally {
-    set({ loaded: true });
   }
 }
 export async function save() {
+  if (!ui.getState().loaded) return;
   try {
     await db.put("save", { profile, d: solo ?? d }, "main");
   } catch {
