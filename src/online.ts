@@ -745,6 +745,7 @@ function incoming(type: string, v: any) {
       begin(v.opener);
     }
     if (!net.match.done) mode(v.play ? "play" : "pause");
+    patch({ recovering: false, recoverUntil: 0, status: "" });
     return;
   }
   if (!net.active) {
@@ -1005,6 +1006,13 @@ export function openRoom(
   }
   function restore() {
     const s = room.getState();
+    // Keep the guest behind the reconnect screen until the host confirms the pause state.
+    if (!host && net.active) {
+      poses.length = 0;
+      if (!net.match.done) mode("pause");
+      if (net.localReady) send("loaded");
+      return;
+    }
     patch({ recovering: false, recoverUntil: 0, status: "" });
     if (!net.active) {
       if (host) choose(s.game, s.iwing);
