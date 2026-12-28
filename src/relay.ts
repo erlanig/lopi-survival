@@ -1,5 +1,5 @@
 type Handlers = {
-  registered: () => void;
+  registered: (recovery: string) => void;
   paired: (restored: boolean) => void;
   waiting: () => void;
   packet: (msg: any) => void;
@@ -17,6 +17,7 @@ export function relay(
     b.toString(16).padStart(2, "0"),
   ).join(""),
   rejoining = false,
+  recovery = "",
 ) {
   let socket: WebSocket | undefined,
     closed = false,
@@ -66,9 +67,9 @@ export function relay(
   }
   function waiting() {
     online = false;
-    if (!paired || deadline) return;
+    if ((!paired && !rejoining) || deadline) return;
     h.waiting();
-    deadline = window.setTimeout(() => fail("lost"), 120000);
+    deadline = window.setTimeout(() => fail("lost"), 600000);
   }
   function open() {
     if (closed) return;
@@ -79,7 +80,7 @@ export function relay(
       ws = new WebSocket(url);
       socket = ws;
     } catch {
-      if (paired) {
+      if (paired || rejoining) {
         waiting();
         retry = window.setTimeout(open, 1300);
         return;
@@ -91,7 +92,16 @@ export function relay(
       probing = false;
       heard = lastCheck = performance.now();
       if (!closed && socket === ws)
-        ws.send(JSON.stringify({ host, code, token, listed, rejoining }));
+        ws.send(
+          JSON.stringify({
+            host,
+            code,
+            token,
+            listed,
+            rejoining: rejoining || paired,
+            recovery: rejoining || paired ? recovery : undefined,
+          }),
+        );
     };
     ws.onmessage = (e) => {
       if (closed || ws !== socket) return;
@@ -107,7 +117,8 @@ export function relay(
         case "registered":
           clearTimeout(timer);
           attempt = 0;
-          if (!paired) h.registered();
+          if (typeof msg.recovery === "string") recovery = msg.recovery;
+          if (!paired) h.registered(recovery);
           break;
         case "paired": {
           if (online) return;
@@ -126,6 +137,7 @@ export function relay(
         case "missing":
           ws.close();
           break;
+        case "replaced":
         case "left":
         case "busy":
           fail(msg.event);
@@ -140,7 +152,7 @@ export function relay(
       socket = undefined;
       clearTimeout(timer);
       waiting();
-      if (!paired && ++attempt >= 3) return fail("offline");
+      if (!paired && !rejoining && ++attempt >= 3) return fail("offline");
       retry = window.setTimeout(open, paired ? 650 : attempt * 400);
     };
   }

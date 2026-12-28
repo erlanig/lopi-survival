@@ -293,14 +293,14 @@ export function eventModels(scene: T.Scene) {
       danger.position.set(x, 0.052, z);
     }
     if (g === 15) {
-      const p = net.host ? other : net.local;
-      if (!net.host) cat.visible = false;
+      const p = net.slot === net.match.seeker ? other : net.local;
+      if (net.slot !== net.match.seeker) cat.visible = false;
       props.forEach((o, i) => {
         o.visible = i === p.disguise;
         o.position.set(p.x, p.y, p.z);
       });
     }
-    if (g === 23 && net.host) cat.visible = false;
+    if (g === 23 && net.slot === net.match.seeker) cat.visible = false;
     const goal = objective(g, net.match, net.slot);
     if (goal) {
       const [x, y, z] = goal;

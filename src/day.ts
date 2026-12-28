@@ -85,6 +85,7 @@ export const profile = {
   coins: 0,
   duoWins: 0,
   duoPlayed: 0,
+  duoHistory: [] as { game: number; cat: string; result: string; at: number }[],
   duoCleared: [] as number[],
   paid: 0,
   owned: false,

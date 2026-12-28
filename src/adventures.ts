@@ -19,7 +19,7 @@ export const catalog: [string, number, string][] = [
   [
     "Prop Hunt",
     100,
-    "Pemain kedua menyamar sebagai pot, bantal atau kardus dengan E. Pencari mulai setelah 15 detik. Sentuh penyamar untuk menang.",
+    "Satu pemain menyamar sebagai pot, bantal atau kardus dengan E. Pencari mulai setelah 15 detik. Sentuh penyamar untuk menang.",
   ],
   [
     "Lantai lava",
@@ -59,7 +59,7 @@ export const catalog: [string, number, string][] = [
   [
     "Kucing vs Melati",
     100,
-    "Pembuat room memerankan Melati. Sentuh kucing tiga kali sebelum waktu habis. Kucing menang jika lolos.",
+    "Satu pemain memerankan Melati. Sentuh kucing tiga kali sebelum waktu habis. Kucing menang jika lolos.",
   ],
   [
     "Parkour",
@@ -126,6 +126,7 @@ export const adventure = () => ({
   calls: [-10, -10],
 });
 type Match = {
+  seeker: number;
   time: number;
   extra: ReturnType<typeof adventure>;
   points: number[];
@@ -271,7 +272,9 @@ export function hint(g: number, m: Match, i: number) {
     case 14:
       return name + " • Tertangkap " + e.caught + "/3";
     case 15:
-      return i ? "E • Ganti penyamaran" : "Temukan benda yang menyamar";
+      return i !== m.seeker
+        ? "E • Ganti penyamaran"
+        : "Temukan benda yang menyamar";
     case 16:
       return lava(t)
         ? "Lava! Tetap di atas perabot"
@@ -291,7 +294,9 @@ export function hint(g: number, m: Match, i: number) {
     case 22:
       return "Gelas • pulpen • tisu • apel";
     case 23:
-      return i ? "Hindari Melati" : "Sentuh kucing • " + m.points[0] + "/3";
+      return i !== m.seeker
+        ? "Hindari Melati"
+        : "Sentuh kucing • " + m.points[m.seeker] + "/3";
     case 24:
       return "Pos • " + name;
   }
@@ -444,8 +449,8 @@ export function playAdventure(
     }
   }
   if (g === 15 && t >= 15 && close) {
-    m.points[0]++;
-    win(0);
+    m.points[m.seeker]++;
+    win(m.seeker);
   }
   if (g === 16 && m.zoneTick < Math.floor(t)) {
     m.zoneTick = Math.floor(t);
@@ -517,9 +522,9 @@ export function playAdventure(
   }
   if (g === 23 && close && t > e.until) {
     e.until = t + 4;
-    m.points[0]++;
-    announce("Tertangkap • " + m.points[0] + "/3");
-    if (m.points[0] === 3) win(0);
+    m.points[m.seeker]++;
+    announce("Tertangkap • " + m.points[m.seeker] + "/3");
+    if (m.points[m.seeker] === 3) win(m.seeker);
   }
   if (g === 24)
     players.forEach((p, i) => {
@@ -531,8 +536,8 @@ export function playAdventure(
     });
   if (t >= limit && !m.done) {
     if (g === 15 || g === 23) {
-      m.points[1] = g === 15 ? 1 : 3;
-      win(1);
+      m.points[1 - m.seeker] = g === 15 ? 1 : 3;
+      win(1 - m.seeker);
     } else m.done = true;
   }
 }

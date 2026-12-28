@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 
@@ -59,6 +60,7 @@ const kinds = new Set([
   "loaded",
   "pause",
   "again",
+  "rematch",
   "search",
   "door",
   "empty",
@@ -77,8 +79,8 @@ const send = (ws, event) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ event }));
 };
 function shutdown(room) {
-  if (rooms.get(room.code) !== room) return;
-  rooms.delete(room.code);
+  if (rooms.get(room.key) !== room) return;
+  rooms.delete(room.key);
   changed();
   clearTimeout(room.expiry);
   for (const client of room.players)
@@ -188,12 +190,24 @@ wss.on("connection", (ws) => {
         !/^[a-f0-9]{32}$/.test(token)
       )
         return ws.close(1008);
-      const found = rooms.get(code);
-      if (msg.rejoining && !found?.players[host ? 0 : 1]) {
+      // A server restart can lose the public directory. Only the two saved
+      // browsers know the private rendezvous ID. Never advertise that ID.
+      const recovery =
+        msg.rejoining &&
+        typeof msg.recovery === "string" &&
+        /^[a-f0-9]{32}$/.test(msg.recovery)
+          ? msg.recovery
+          : "";
+      const key =
+        recovery && rooms.get(code)?.recovery !== recovery
+          ? code + "." + recovery
+          : code;
+      const found = rooms.get(key);
+      if (msg.rejoining && !recovery && !found?.players[host ? 0 : 1]) {
         send(ws, "missing");
         return ws.close(1000);
       }
-      if (!found && !host) {
+      if (!found && !host && !recovery) {
         send(ws, "missing");
         return ws.close(1000);
       }
@@ -206,18 +220,23 @@ wss.on("connection", (ws) => {
       clearTimeout(idle);
       room = found || {
         code,
+        key,
+        recovery: recovery || randomBytes(16).toString("hex"),
         players: [],
-        listed: msg.listed === true,
+        listed: !recovery && msg.listed === true,
         game: 0,
         iwing: false,
       };
       if (!room.players[1 - side]) clearTimeout(room.expiry);
       changed();
-      rooms.set(code, room);
+      rooms.set(key, room);
       const old = room.players[side]?.ws;
       room.players[side] = { ws, token };
-      old?.close(1000);
-      send(ws, "registered");
+      if (old) {
+        send(old, "replaced");
+        old.close(1000);
+      }
+      ws.send(JSON.stringify({ event: "registered", recovery: room.recovery }));
       const other = room.players[1 - side]?.ws;
       if (other?.readyState === WebSocket.OPEN) {
         clearTimeout(room.expiry);
@@ -271,13 +290,13 @@ wss.on("connection", (ws) => {
       } else release();
       return;
     }
-    if (!room || rooms.get(room.code) !== room || room.players[side].ws !== ws)
+    if (!room || rooms.get(room.key) !== room || room.players[side].ws !== ws)
       return;
     room.players[side].ws = null;
     changed();
     send(room.players[1 - side]?.ws, "waiting");
     clearTimeout(room.expiry);
-    room.expiry = setTimeout(() => shutdown(room), 125000);
+    room.expiry = setTimeout(() => shutdown(room), 605000);
     room.expiry.unref();
   });
 });

@@ -171,6 +171,9 @@ const initial = {
   route: "",
   ping: 0,
   recovering: false,
+  recoverUntil: 0,
+  wantsReplay: false,
+  otherReplay: false,
   listed: false,
   seek: defaults,
   proposal: -1,
@@ -224,6 +227,7 @@ function round() {
     zoneTick: 0,
     goal: 0,
     seeker: 0,
+    opener: 0,
     until: 3,
     seek: { ...defaults },
     clue: 0,
@@ -256,14 +260,32 @@ export const net = {
   hit: null as null | ((id: string) => void),
 };
 const seatKey = "lopi.duo.1";
+const resumeWindow = 600000;
+let recovery = "";
+function discardSnapshot() {
+  try {
+    sessionStorage.removeItem(seatKey);
+  } catch {}
+  try {
+    const item = localStorage.getItem(seatKey);
+    if (item && JSON.parse(item).token === seatToken)
+      localStorage.removeItem(seatKey);
+  } catch {}
+}
+function storeSnapshot(value: string) {
+  try {
+    sessionStorage.setItem(seatKey, value);
+  } catch {}
+  try {
+    localStorage.setItem(seatKey, value);
+  } catch {}
+}
 let seatToken = "",
   checkpointTimer = 0;
 function clearSeat() {
   clearInterval(checkpointTimer);
-  seatToken = "";
-  try {
-    sessionStorage.removeItem(seatKey);
-  } catch {}
+  discardSnapshot();
+  seatToken = recovery = "";
 }
 export function checkpoint() {
   const s = room.getState();
@@ -280,9 +302,9 @@ export function checkpoint() {
   const { code, host, game, serial, listed, iwing, seek } = s;
   const { x, y, z, yaw, crate } = d;
   try {
-    sessionStorage.setItem(
-      seatKey,
+    storeSnapshot(
       JSON.stringify({
+        recovery,
         time: Date.now(),
         token: seatToken,
         code,
@@ -302,6 +324,7 @@ export function checkpoint() {
   } catch {}
 }
 type Snapshot = {
+  recovery?: string;
   time: number;
   token: string;
   code: string;
@@ -317,33 +340,72 @@ type Snapshot = {
   match: typeof net.match;
   play: boolean;
 };
-export function recoverTab() {
+function readBackup(tab: boolean) {
   try {
-    const item = sessionStorage.getItem(seatKey);
+    const store = tab ? sessionStorage : localStorage;
+    const raw = store.getItem(seatKey);
+    if (!raw) return;
+    const b: Snapshot = JSON.parse(raw);
     if (
-      !item ||
-      performance
-        .getEntriesByType("navigation")
-        .some((n) => (n as PerformanceNavigationTiming).type !== "reload")
-    )
-      return false;
-    const backup: Snapshot = JSON.parse(item);
-    if (
-      Date.now() - backup.time > 120000 ||
-      !valid(backup.code) ||
-      !games[backup.game] ||
-      !backup.match ||
-      !backup.position ||
-      !backup.local ||
-      !backup.remote ||
-      !/^[0-9a-f]{32}$/.test(backup.token)
-    )
-      return false;
-    openRoom(backup.host, backup.code, backup.listed, backup);
-    return true;
+      !Number.isFinite(b.time) ||
+      Date.now() - b.time > resumeWindow ||
+      b.time > Date.now() + 5000 ||
+      !valid(b.code) ||
+      !Number.isInteger(b.game) ||
+      !games[b.game] ||
+      !Number.isInteger(b.serial) ||
+      typeof b.host !== "boolean" ||
+      typeof b.iwing !== "boolean" ||
+      !b.match ||
+      b.match.done ||
+      !b.position ||
+      ![
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.position.yaw,
+        b.match.time,
+      ].every(Number.isFinite) ||
+      !b.local ||
+      !b.remote ||
+      !Array.isArray(b.match.objects) ||
+      !Array.isArray(b.match.points) ||
+      !/^[0-9a-f]{32}$/.test(b.token)
+    ) {
+      store.removeItem(seatKey);
+      return;
+    }
+    return b;
   } catch {
-    return false;
+    return;
   }
+}
+export function savedMatch() {
+  const b = readBackup(false);
+  return b
+    ? {
+        game: games[b.game],
+        cat: b.iwing ? "Iwing" : "Lopi",
+        until: b.time + resumeWindow,
+      }
+    : null;
+}
+export function resumeMatch() {
+  const b = readBackup(false);
+  if (!b) return patch({ error: "Waktu untuk melanjutkan sudah habis." });
+  openRoom(b.host, b.code, b.listed, b);
+}
+export function recoverTab() {
+  if (
+    performance
+      .getEntriesByType("navigation")
+      .some((n) => (n as PerformanceNavigationTiming).type !== "reload")
+  )
+    return false;
+  const backup = readBackup(true);
+  if (!backup) return false;
+  openRoom(backup.host, backup.code, backup.listed, backup);
+  return true;
 }
 let probeTimer = 0;
 let server: ReturnType<typeof relay> | undefined;
@@ -411,14 +473,46 @@ export function propose(id: number) {
     patch({ proposal: id });
   }
 }
-export function switchGame(id: number, seek = room.getState().seek) {
+
+export function voteReplay() {
+  const s = room.getState();
+  if (!net.active || !net.match.done || s.recovering) return;
+  patch({ wantsReplay: !s.wantsReplay });
+  send("rematch", { serial: s.serial, ready: !s.wantsReplay });
+  checkReplay();
+}
+function checkReplay() {
+  const s = room.getState();
+  if (
+    net.host &&
+    net.match.done &&
+    s.wantsReplay &&
+    s.otherReplay &&
+    !s.recovering
+  )
+    switchGame(net.game, s.seek, true);
+}
+export const swapsRole = (id: number) => [0, 1, 15, 23].includes(id);
+export function switchGame(
+  id: number,
+  seek = room.getState().seek,
+  swap = false,
+) {
   if (!net.active || !Number.isInteger(id) || id < 0 || id >= games.length)
     return;
-  if (net.host) send("switch", { id, seek });
+  const s = room.getState();
+  const first = swap && swapsRole(id) ? 1 - (net.match.opener ?? 0) : undefined;
+  if (net.host) send("switch", { id, seek, swap, serial: s.serial });
   net.active = false;
   net.hit = null;
-  patch({ game: id, seek, proposal: -1, ready: true });
-  begin();
+  patch({
+    game: id,
+    seek,
+    proposal: -1,
+    ready: true,
+    iwing: swap && !swapsRole(id) ? !s.iwing : s.iwing,
+  });
+  begin(first);
 }
 export function begin(first?: number) {
   const s = room.getState();
@@ -427,13 +521,13 @@ export function begin(first?: number) {
   poses.length = 0;
   if (room.getState().page !== "playing") campaignDay = d.day;
   const seeker =
-    s.seek.first === 2
-      ? s.host
-        ? Math.floor(Math.random() * 2)
-        : first === 1
-          ? 1
-          : 0
-      : s.seek.first;
+    first === 0 || first === 1
+      ? first
+      : s.game !== 1
+        ? 0
+        : s.seek.first === 2
+          ? Math.floor(Math.random() * 2)
+          : s.seek.first;
   if (s.host) send("begin", seeker);
   Object.assign(net, {
     active: true,
@@ -455,7 +549,14 @@ export function begin(first?: number) {
       a: s.iwing ? -1.25 : 1.9,
     },
   });
-  patch({ page: "playing", proposal: -1, serial: s.serial + 1 });
+  patch({
+    page: "playing",
+    wantsReplay: false,
+    otherReplay: false,
+    proposal: -1,
+    serial: s.serial + 1,
+  });
+  if (swapsRole(s.game)) net.match.opener = net.match.seeker = seeker;
   enterOnline(s.iwing);
   net.match.extra.episode = Math.min(10, Math.max(1, campaignDay));
   if (s.game === 1) {
@@ -493,7 +594,10 @@ export function loadedScene() {
   if (!net.active) return;
   net.localReady = true;
   send("loaded");
-  if (net.otherReady) net.started = true;
+  if (net.otherReady) {
+    net.started = true;
+    checkpoint();
+  }
   const local = net.local;
   const retry = window.setInterval(() => {
     if (!net.active || local !== net.local || net.started) {
@@ -514,9 +618,7 @@ export function again() {
   resetLobby();
 }
 function resetLobby() {
-  try {
-    sessionStorage.removeItem(seatKey);
-  } catch {}
+  discardSnapshot();
   net.active = false;
   net.hit = null;
   exitOnline();
@@ -629,11 +731,18 @@ function incoming(type: string, v: any) {
     Number.isInteger(v?.game) &&
     games[v.game]
   ) {
-    if (net.active && (net.game !== v.game || s.serial !== v.serial))
-      switchGame(v.game, settings(v.seek));
-    if (!net.active) {
-      patch({ ready: true, game: v.game, seek: settings(v.seek) });
-      begin();
+    if (!Number.isSafeInteger(v.serial) || v.serial < 1) return;
+    if (!net.active || net.game !== v.game || s.serial !== v.serial) {
+      net.active = false;
+      net.hit = null;
+      patch({
+        serial: v.serial - 1,
+        ready: true,
+        game: v.game,
+        seek: settings(v.seek),
+        iwing: typeof v.iwing === "boolean" ? !v.iwing : s.iwing,
+      });
+      begin(v.opener);
     }
     if (!net.match.done) mode(v.play ? "play" : "pause");
     return;
@@ -666,12 +775,23 @@ function incoming(type: string, v: any) {
     type === "begin" &&
     !net.host &&
     !net.started &&
-    net.game === 1 &&
+    swapsRole(net.game) &&
     (v === 0 || v === 1)
   )
-    net.match.seeker = v;
+    net.match.opener = net.match.seeker = v;
+  if (
+    type === "rematch" &&
+    net.match.done &&
+    v?.serial === s.serial &&
+    typeof v.ready === "boolean"
+  ) {
+    patch({ otherReplay: v.ready });
+    checkReplay();
+    return;
+  }
   if (type === "switch" && !net.host) {
-    switchGame(v?.id, settings(v?.seek));
+    if (v?.serial === undefined || v.serial === s.serial)
+      switchGame(v?.id, settings(v?.seek), v?.swap === true && net.match.done);
     return;
   }
   if (type === "suggest" && net.host && Number.isInteger(v) && games[v])
@@ -686,7 +806,10 @@ function incoming(type: string, v: any) {
   if (type === "loaded") {
     if (!net.started && net.localReady) send("loaded");
     net.otherReady = true;
-    if (net.localReady) net.started = true;
+    if (net.localReady && !net.started) {
+      net.started = true;
+      checkpoint();
+    }
     return;
   }
   if (type === "pause" && typeof v === "boolean" && !net.match.done)
@@ -745,7 +868,12 @@ function incoming(type: string, v: any) {
     ].includes(v)
   )
     net.hit?.(v);
-  if (type !== "frame" || v?.game !== net.game) return;
+  if (
+    type !== "frame" ||
+    v?.game !== net.game ||
+    (v.serial !== undefined && v.serial !== s.serial)
+  )
+    return;
   const p = v?.p;
   if (
     !p ||
@@ -831,6 +959,8 @@ export function openRoom(
 ) {
   dispose();
   const id = epoch;
+  recovery = backup?.recovery ?? "";
+  if (backup) storeSnapshot(JSON.stringify(backup));
   if (host && !backup)
     code = Array.from(
       crypto.getRandomValues(new Uint8Array(7)),
@@ -843,6 +973,8 @@ export function openRoom(
     host,
     listed,
     page: "connecting",
+    recovering: !!backup,
+    recoverUntil: backup ? backup.time + resumeWindow : 0,
     status: backup
       ? "Memulihkan pertandingan…"
       : host
@@ -859,14 +991,21 @@ export function openRoom(
   const seat = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
   function waiting() {
     if (epoch !== id || room.getState().recovering) return;
+    checkpoint();
     recoveryStart = performance.now();
     resumePlay = ui.getState().mode === "play";
-    patch({ recovering: true, status: "Menyambung kembali…" });
+    patch({
+      recovering: true,
+      wantsReplay: false,
+      otherReplay: false,
+      recoverUntil: Date.now() + resumeWindow,
+      status: "Menyambung kembali…",
+    });
     if (net.active && !net.match.done) mode("pause");
   }
   function restore() {
     const s = room.getState();
-    patch({ recovering: false, status: "" });
+    patch({ recovering: false, recoverUntil: 0, status: "" });
     if (!net.active) {
       if (host) choose(s.game, s.iwing);
       return;
@@ -877,11 +1016,19 @@ export function openRoom(
         game: net.game,
         seek: s.seek,
         serial: s.serial,
+        iwing: s.iwing,
+        opener: net.match.opener,
         play: resumePlay && !net.match.done,
       });
     if (net.localReady) send("loaded");
-    if (host) send("frame", { game: net.game, p: net.local, m: net.match });
-    if (!net.match.done && resumePlay) mode("play");
+    if (host)
+      send("frame", {
+        serial: room.getState().serial,
+        game: net.game,
+        p: net.local,
+        m: net.match,
+      });
+    if (!net.match.done) mode(resumePlay ? "play" : "pause");
   }
   const showHost = () => {
     if (id !== epoch || !host || activeRoute) return;
@@ -950,11 +1097,8 @@ export function openRoom(
             if (id !== epoch) return;
             if (p.disconnected && !p.destroyed) p.reconnect();
             if (room.getState().recovering) {
-              if (performance.now() - recoveryStart > 120000)
-                return leave(
-                  "setup",
-                  "Teman tidak tersambung dalam dua menit.",
-                );
+              if (performance.now() - recoveryStart > resumeWindow)
+                return leave("setup", "Teman tidak tersambung dalam 10 menit.");
               if (link && !link.open && performance.now() - lastSeen > 8500)
                 directFail("");
               if (!host && !link && !p.disconnected) {
@@ -1008,10 +1152,18 @@ export function openRoom(
         directFail("Layanan room belum tersedia. Silakan coba lagi.");
     }
   }
-  timeout = window.setTimeout(() => {
-    if (id === epoch && !activeRoute)
-      leave("setup", "Room belum terhubung. Periksa kode atau buat room baru.");
-  }, 24000);
+  timeout = window.setTimeout(
+    () => {
+      if (id === epoch && !activeRoute)
+        leave(
+          "setup",
+          backup
+            ? "Waktu pemulihan habis."
+            : "Room belum terhubung. Periksa kode atau buat room baru.",
+        );
+    },
+    backup ? Math.max(1, backup.time + resumeWindow - Date.now()) : 24000,
+  );
   seatToken =
     backup?.token ??
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
@@ -1021,8 +1173,9 @@ export function openRoom(
     host,
     code,
     {
-      registered() {
+      registered(key) {
         if (id !== epoch) return;
+        recovery = key;
         registered = true;
         if (backup) return;
         if (host) {
@@ -1086,6 +1239,16 @@ export function openRoom(
         if (id !== epoch || activeRoute === "direct") return;
         server = undefined;
         registered = false;
+        if (reason === "replaced") {
+          seatToken = "";
+          dispose();
+          patch({
+            ...initial,
+            page: "setup",
+            error: "Pertandingan dilanjutkan di tab lain.",
+          });
+          return;
+        }
         if (backup)
           return leave(
             "setup",
@@ -1098,7 +1261,7 @@ export function openRoom(
         if (activeRoute)
           return leave(
             "setup",
-            "Sambungan terputus lebih dari dua menit. Buka kembali daftar room.",
+            "Sambungan terputus lebih dari 10 menit. Buka kembali daftar room.",
           );
         if (host && directReady) showHost();
         else direct();
@@ -1107,13 +1270,12 @@ export function openRoom(
     listed,
     seatToken,
     !!backup,
+    recovery,
   );
   if (host && !backup) direct();
 }
 function finishMatch() {
-  try {
-    sessionStorage.removeItem(seatKey);
-  } catch {}
+  discardSnapshot();
   if (!net.paid) {
     net.paid =
       20 +
@@ -1127,6 +1289,23 @@ function finishMatch() {
     const victory = cooperative(net.game)
       ? winTeam()
       : net.match.points[net.slot] > net.match.points[1 - net.slot];
+    const [a, b] = net.match.points;
+    profile.duoHistory.unshift({
+      game: net.game,
+      cat:
+        net.game === 23 && net.slot === net.match.seeker
+          ? "Melati"
+          : catName(net.slot),
+      result: victory
+        ? "Menang"
+        : !cooperative(net.game) && a === b
+          ? "Seri"
+          : cooperative(net.game)
+            ? "Gagal"
+            : "Kalah",
+      at: Date.now(),
+    });
+    profile.duoHistory.splice(10);
     profile.duoPlayed++;
     if (victory) profile.duoWins++;
     if (victory && !profile.duoCleared.includes(net.game)) {
@@ -1318,6 +1497,7 @@ export function tickRoom(dt: number, clear: boolean) {
   if (net.sent >= 1 / 24 || m.done) {
     net.sent %= 1 / 24;
     send("frame", {
+      serial: room.getState().serial,
       game: net.game,
       p: net.local,
       m: net.host ? m : undefined,

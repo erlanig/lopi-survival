@@ -513,7 +513,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
           Math.cos(Math.atan2(d.x - other.x, d.z - other.z) - angle),
         ) * 0.11;
     near = extras.prompt() || hidingPrompt() || near;
-    if (net.active && net.game === 15 && !net.host) near = "Ganti wujud";
+    if (net.active && net.game === 15 && net.slot !== net.match.seeker)
+      near = "Ganti wujud";
     if (net.active && net.game === 19) near = "Pukul bantal";
     const vase = !hidden() && (!net.active || !blind()) ? physics.prompt() : "";
     if (vase) near = vase;

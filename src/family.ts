@@ -122,7 +122,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       owner.wave(a.pet ? d.t : 0, a.phase * 0.53);
       owner.chore(a.pet ? "" : a.act, d.t);
     } else if (role === 14 || role === 18 || role === 23) {
-      const p = net.host ? net.local : net.remote;
+      const p = net.slot === net.match.seeker ? net.local : net.remote;
       const [x, y, z] = role === 23 ? [p.x, p.y, p.z] : patrol(d.t);
       owner.root.visible = shade.visible = true;
       owner.stand();
@@ -165,7 +165,10 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       );
       raw.root.rotation.x = (Math.PI / 2) * (p.climb || 0);
       raw.root.visible =
-        !((net.game === 15 && net.host) || (net.game === 23 && !net.host)) &&
+        !(
+          (net.game === 15 && net.slot === net.match.seeker) ||
+          (net.game === 23 && net.slot !== net.match.seeker)
+        ) &&
         (!p.hide || p.hide === 9) &&
         pos.distanceTo(camera.position) > (raw.root.visible ? 0.25 : 0.38);
       shadow.visible = raw.root.visible && !p.air && !p.climb;

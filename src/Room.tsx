@@ -2,8 +2,14 @@ import { group, openGroup, leaveGroup } from "./party";
 import { cooperative, red, marker, coins, trail, zoneAt } from "./activities";
 import { hint } from "./adventures";
 import { episode } from "./episodes";
-import { switchGame } from "./online";
-import { d, sofa } from "./day";
+import {
+  voteReplay,
+  swapsRole,
+  savedMatch,
+  resumeMatch,
+  switchGame,
+} from "./online";
+import { profile, d, sofa } from "./day";
 import { conceal } from "./online";
 import {
   Crosshair,
@@ -112,6 +118,66 @@ function SeekSettings() {
     </div>
   );
 }
+function Remaining({ until }: { until: number }) {
+  const [now, set] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => set(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  return (
+    <strong>
+      {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+    </strong>
+  );
+}
+function Recent() {
+  const [b, set] = useState(savedMatch);
+  useEffect(() => {
+    if (!b) return;
+    const timer = setTimeout(
+      () => set(savedMatch()),
+      Math.max(0, b.until - Date.now() + 1),
+    );
+    return () => clearTimeout(timer);
+  }, [b]);
+  return (
+    <>
+      {b && (
+        <div className="replay">
+          <button
+            className="daily"
+            onClick={() => {
+              audio();
+              resumeMatch();
+            }}
+          >
+            Lanjutkan pertandingan
+          </button>
+          <small>
+            {b.game} · {b.cat} · <Remaining until={b.until} />
+          </small>
+        </div>
+      )}
+      {profile.duoHistory.length > 0 && (
+        <details className="duoHistory">
+          <summary>
+            Riwayat berdua · {profile.duoWins} kemenangan dari{" "}
+            {profile.duoPlayed}
+          </summary>
+          {profile.duoHistory.map((h) => (
+            <div key={h.at}>
+              <span>
+                {games[h.game]} · {h.cat}
+              </span>
+              <b>{h.result}</b>
+            </div>
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
 function Directory() {
   const [rows, update] = useState<Listing[] | null>();
   useEffect(() => watchRooms(update), []);
@@ -180,8 +246,8 @@ export function Room() {
         <article>
           <h2>Menyambung kembali…</h2>
           <p>
-            Permainan dijeda. Kami mencoba lagi selama dua menit. Biarkan tab
-            ini terbuka.
+            Permainan dijeda. Menunggu kedua pemain ·{" "}
+            <Remaining until={s.recoverUntil} />
           </p>
           <button className="link" onClick={() => leave()}>
             Keluar room
@@ -194,7 +260,8 @@ export function Room() {
       team = cooperative(net.game),
       seek = net.game === 1;
     const title = games[net.game],
-      me = net.game === 23 && net.host ? "Melati" : catName(net.slot);
+      me =
+        net.game === 23 && net.slot === a.seeker ? "Melati" : catName(net.slot);
     const count = Math.max(0, Math.ceil(a.until - a.time)),
       left = seek && count ? count : remaining();
     const score =
@@ -229,7 +296,7 @@ export function Room() {
                       : net.game === 21
                         ? "Kucing diusir " + a.extra.stage + "/6"
                         : net.game === 23
-                          ? "Melati " + a.points[0] + "/3"
+                          ? "Melati " + a.points[a.seeker] + "/3"
                           : net.game === 8
                             ? "Tahap " + a.points[0] + " / 4"
                             : team
@@ -423,7 +490,7 @@ export function Room() {
                     ? "Misi gagal"
                     : "Waktu habis"
                 : net.game === 23
-                  ? a.extra.winner === 0
+                  ? a.extra.winner === a.seeker
                     ? "Melati menang!"
                     : "Kucing lolos!"
                   : a.points[0] === a.points[1]
@@ -434,6 +501,28 @@ export function Room() {
             {title} • {me}
           </p>
           <b>{score}</b>
+          {m === "finish" && (
+            <section className="replay">
+              <small>
+                {swapsRole(net.game) ? "Tukar peran awal" : "Tukar kucing"} ·{" "}
+                {Number(s.wantsReplay) + Number(s.otherReplay)}/2 siap
+              </small>
+              <button
+                className="daily"
+                aria-pressed={s.wantsReplay}
+                onClick={voteReplay}
+              >
+                {s.wantsReplay ? "Batalkan kesiapan" : "Siap tanding ulang"}
+              </button>
+              <small>
+                {s.otherReplay
+                  ? "Teman sudah siap"
+                  : s.wantsReplay
+                    ? "Menunggu teman…"
+                    : "Mulai otomatis saat keduanya siap"}
+              </small>
+            </section>
+          )}
           {m !== "pause" && net.game === 25 && winTeam() && (
             <p>
               Melati tersenyum. “Bunga kuning dari kebun kita! Terima kasih,
@@ -591,6 +680,7 @@ export function Room() {
           </>
         ) : s.page === "setup" ? (
           <>
+            <Recent />
             <Directory />
             <label className="visibility">
               <input

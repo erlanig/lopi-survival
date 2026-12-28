@@ -137,6 +137,61 @@ try {
       console.log("Reloaded", p === a ? "host" : "guest");
     }
   }
+  if (!live && process.argv.includes("--reunion")) {
+    await button(a, "Jeda");
+    await c.getByText("Jeda bersama", { exact: true }).waitFor();
+    for (const p of [c, a]) {
+      await p.waitForFunction(() => !!localStorage.getItem("lopi.duo.1"));
+      await p.goto("about:blank");
+      await p.goto(url);
+      await p.evaluate(() => {
+        const key = "lopi.duo.1";
+        sessionStorage.removeItem(key);
+        // Use a code with no live server record to simulate loss of relay memory.
+        const saved = JSON.parse(localStorage.getItem(key));
+        saved.code = "ABCDEF2";
+        localStorage.setItem(key, JSON.stringify(saved));
+      });
+    }
+    for (const p of [c, a]) {
+      await button(p, "Main online");
+      await button(p, "Lanjutkan pertandingan");
+    }
+    for (const p of [a, c])
+      await p.getByText("Jeda bersama", { exact: true }).waitFor();
+    await button(a, "Lanjutkan");
+    for (const p of [a, c]) {
+      await p.waitForSelector(".match");
+      await p.waitForSelector(".blind", { state: "detached" });
+    }
+    console.log("Restored both seats from local backups");
+    await a.evaluate(async () => {
+      const m = (await import("/src/online.ts")).net.match;
+      m.turn = m.seek.rounds - 1;
+      m.time = m.seek.rounds * (m.seek.hide + m.seek.search);
+    });
+    for (const p of [a, c]) await p.getByText("Siap tanding ulang").waitFor();
+    await button(c, "Siap tanding ulang");
+    await a.getByText("Teman sudah siap").waitFor();
+    await button(c, "Batalkan kesiapan");
+    await a.getByText("0/2 siap", { exact: false }).waitFor();
+    await button(a, "Siap tanding ulang");
+    await button(c, "Siap tanding ulang");
+    const next = seeker === a ? c : a;
+    await next.getByText("Tutup mata…").waitFor();
+    await button(seeker, "Sudah sembunyi");
+    await next.waitForSelector(".blind", { state: "detached" });
+    for (const p of [a, c])
+      assert.equal(
+        await p.evaluate(
+          async () => (await import("/src/day.ts")).profile.duoHistory.length,
+        ),
+        1,
+      );
+    console.log(
+      "Replay vote, cancellation, role reversal and single result OK",
+    );
+  }
   await c.getByLabel("Pesan cepat").selectOption("0");
   await a.locator(".notice").filter({ hasText: "Ikuti aku!" }).waitFor();
   await button(a, "Jeda");
@@ -221,6 +276,10 @@ try {
   await button(a, "Keluar room");
   await c.waitForSelector(".room .error");
   console.log("Vote and switches passed");
+} catch (e) {
+  for (const p of [a, c])
+    console.log((await p.locator("body").innerText()).slice(0, 255));
+  throw e;
 } finally {
   await b.close();
   await s?.close();
