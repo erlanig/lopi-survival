@@ -161,10 +161,9 @@ wss.on("connection", (ws) => {
         typeof host !== "boolean"
       )
         return ws.close(1008);
-      if (
-        (host && (groups.size >= 120 || groups.has(code))) ||
-        (!host && !groups.has(code))
-      )
+      if (!host && !groups.has(code))
+        return ws.close(4004, "group unavailable");
+      if (host && (groups.size >= 120 || groups.has(code)))
         return ws.close(1008);
       const g = groups.get(code) || {
         code,
@@ -172,7 +171,7 @@ wss.on("connection", (ws) => {
         seats: Array(4).fill(null),
       };
       if (!g.updateMembers) setupGroup(g, broadcast, changed);
-      if (g.locked && !msg.rejoin) return ws.close(1008);
+      if (g.locked && !msg.rejoin) return ws.close(4009, "round active");
       g.listed ??= msg.listed === true;
       g.tokens ??= Array(4).fill(null);
       g.timers ??= Array(4).fill(null);
@@ -183,6 +182,7 @@ wss.on("connection", (ws) => {
       side =
         msg.rejoin && token ? g.tokens.indexOf(token) : g.tokens.indexOf(null);
 
+      if (!msg.rejoin && side < 0) return ws.close(4003, "group full");
       if (side < 0 || (msg.rejoin && !token)) return ws.close(1008);
       clearTimeout(idle);
       group = g;

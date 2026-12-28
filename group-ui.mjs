@@ -26,6 +26,7 @@ p.on("pageerror", (e) => {
 });
 const press = (name) => p.getByRole("button", { name, exact: true }).tap();
 const clients = [];
+let closing = false;
 try {
   await p.goto(origin);
   await press("Main online");
@@ -34,11 +35,20 @@ try {
   const hud = p.locator(".groupButton");
   await hud.waitFor();
   const code = (await hud.innerText()).slice(0, 7);
-  for (let i = 1; i < 4; i++) {
+
+  function join(attempt = 0) {
+    if (closing) return;
     const ws = new WebSocket(origin.replace(/^http/, "ws") + "/api/room", {
       origin,
     });
     clients.push(ws);
+    ws.on("error", (err) => console.log(err.message));
+    ws.on("close", (code) => {
+      if (closing) return;
+      console.log("Guest closed", code);
+      if ([4004, 1006, 1013].includes(code) && attempt < 6)
+        setTimeout(() => join(attempt + 1), 300 * (attempt + 1));
+    });
     ws.on("open", () =>
       ws.send(JSON.stringify({ code, group: true, host: false })),
     );
@@ -51,6 +61,7 @@ try {
       }
     });
   }
+  for (let i = 0; i < 3; i++) join();
   await hud.filter({ hasText: "4/4" }).waitFor();
   await press("Permainan grup");
   await press("Buket untuk Melati");
@@ -79,6 +90,7 @@ try {
   await press("Saya siap");
   await hud.filter({ hasText: "Ambil di pintu taman" }).waitFor();
   await press("Permainan grup");
+  closing = true;
   await press("Menu utama");
   assert.deepEqual(errors, []);
   console.log("Touch mode switch and exit passed");
@@ -86,6 +98,7 @@ try {
   console.error((await p.locator("body").innerText()).slice(0, 380));
   throw e;
 } finally {
+  closing = true;
   for (const ws of clients) ws.close();
   await browser.close();
   await server?.close();

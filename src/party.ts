@@ -97,6 +97,8 @@ export function openGroup(code: string, connected: () => void, listed = false) {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
+  let attempts = 0;
+  const started = performance.now();
   let lostAt = 0,
     settled = -1;
   function dial() {
@@ -190,10 +192,21 @@ export function openGroup(code: string, connected: () => void, listed = false) {
         peers.set(msg.slot, msg.pose);
       if (msg.event === "doors") d.doors = msg.value;
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       clearTimeout(timeout);
       if (socket !== ws) return;
       const active = group.getState().slot >= 0;
+      if (
+        !active &&
+        !host &&
+        [4004, 1006, 1013].includes(e.code) &&
+        attempts < 6 &&
+        performance.now() - started < 12000
+      ) {
+        clearInterval(heartbeat);
+        retry = window.setTimeout(dial, 300 * ++attempts + Math.random() * 300);
+        return;
+      }
       if (active) {
         lostAt ||= performance.now();
         if (performance.now() - lostAt < 120000) {
@@ -204,7 +217,14 @@ export function openGroup(code: string, connected: () => void, listed = false) {
       }
       leaveGroup();
       group.setState({
-        error: "Grup penuh, tidak ditemukan, atau koneksi terputus.",
+        error:
+          e.code === 4003
+            ? "Grup sudah penuh."
+            : e.code === 4009
+              ? "Ronde sedang berlangsung. Tunggu sampai grup kembali ke jelajah bebas."
+              : e.code === 4004
+                ? "Grup tidak ditemukan. Periksa kode grup."
+                : "Koneksi grup terputus.",
       });
       if (active) {
         ui.setState({ notice: "Grup terputus" });
