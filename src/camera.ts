@@ -22,6 +22,10 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     dir = new T.Vector3(),
     hit = new T.Vector3(),
     ray = new T.Ray(focus, dir);
+  let boom = 1.32,
+    acceleration = 0;
+  const screenClearance = new T.Box3(),
+    previous = new T.Vector3();
   let social = 0,
     side = 1,
     pitch = 0.42,
@@ -46,6 +50,21 @@ export function follow(scene: T.Scene, camera: T.Camera) {
       cut.clear();
       return;
     }
+    const travel = player.distanceTo(previous);
+    if (!init || travel > 1.8) {
+      yaw = d.yaw;
+      boom = 1.32;
+      acceleration = 0;
+    }
+    acceleration = T.MathUtils.damp(
+      acceleration,
+      travel < 0.65
+        ? T.MathUtils.smoothstep(travel / Math.max(dt, 0.001), 1.24, 2.25)
+        : 0,
+      4,
+      dt,
+    );
+    previous.copy(player);
     const asleep = !!d.sleep;
     if (asleep && !lastSleep) {
       const delta = (d.y === 0.75 ? 0.49 : angle + 2.38) - d.yaw;
@@ -102,7 +121,11 @@ export function follow(scene: T.Scene, camera: T.Camera) {
           d.z > 4 && player.y < 0.4 ? -0.115 : 0.045,
           stick.pitch * (1 - sleep) + 0.31 * sleep,
         );
-    const reach = (low ? 0.86 : 1.32) - 0.38 * sleep + 0.12 * social;
+    const reach =
+      (low ? 0.86 : 1.32) -
+      0.38 * sleep +
+      0.12 * social +
+      (profile.steady || low ? 0 : 0.15 * acceleration);
     // Raise the boom over low furniture. A wall near the player calls for an overhead view.
     dir.set(sx, 0, sz);
     for (const { box, obj } of blockers) {
@@ -131,6 +154,25 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     pitch += (desired - pitch) * k;
     dist += (reach - dist) * k;
     dir.set(sx * Math.cos(pitch), Math.sin(pitch), sz * Math.cos(pitch));
+    // Contract the boom before the near plane crosses a wall, ease out after clearance.
+    let clearance = dist;
+    for (const { box, obj } of blockers) {
+      if (
+        !obj.parent?.visible ||
+        box.max.y < focus.y - 0.1 ||
+        box.min.y > focus.y + dist + 0.1
+      )
+        continue;
+      screenClearance.copy(box).expandByScalar(0.056);
+      if (
+        screenClearance.containsPoint(focus) ||
+        !ray.intersectBox(screenClearance, hit)
+      )
+        continue;
+      const distance = hit.distanceTo(focus);
+      if (distance > 0.86 && distance < clearance) clearance = distance;
+    }
+    boom = Math.min(clearance, T.MathUtils.damp(boom, clearance, 6, dt));
     // Keep a safe framing distance. Cut away only the actual pieces crossing the sight line.
     // Hide immediately on contact, but require clearance and a short stable interval to restore.
     for (const { obj, box } of blockers) {
@@ -144,7 +186,7 @@ export function follow(scene: T.Scene, camera: T.Camera) {
         bounds.max.y >= focus.y - 0.06 &&
         (bounds.containsPoint(focus) ||
           (ray.intersectBox(bounds, hit) &&
-            hit.distanceToSquared(focus) <= dist * dist))
+            hit.distanceToSquared(focus) <= boom * boom))
       ) {
         cut.set(obj, 0);
         obj.visible = false;
@@ -155,7 +197,7 @@ export function follow(scene: T.Scene, camera: T.Camera) {
         } else cut.set(obj, pending + dt);
       }
     }
-    camera.position.copy(focus).addScaledVector(dir, dist);
+    camera.position.copy(focus).addScaledVector(dir, boom);
     camera.lookAt(focus);
   };
 }

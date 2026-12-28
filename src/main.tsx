@@ -44,7 +44,7 @@ import {
 import { group, leaveGroup } from "./party";
 import { dailyActivity } from "./events";
 import { sunrise } from "./morning";
-import { beginSerial } from "./day";
+import { beginSerial, presets, setGraphics } from "./day";
 import { scenes, scene as serialScene, faceStory, decide } from "./serial";
 import { journal, endingLine } from "./story";
 import { invite, visit } from "./lan";
@@ -57,15 +57,25 @@ import { faceGoal, stage, away, driving, tripHint } from "./vet";
 import { game } from "./game";
 import "@fontsource-variable/nunito";
 import "./style.css";
-load().then(() => {
-  if (!recoverTab() && valid(invited)) lobby();
-});
+
+import { physicsReady } from "./physics";
+physicsReady
+  .then(() => load())
+  .then(() => {
+    if (!recoverTab() && valid(invited)) lobby();
+  })
+  .catch(() => set({ mode: "offline" }));
 function Scene() {
   const { scene, camera } = useThree();
   const loop = useRef<ReturnType<typeof game> | null>(null);
   useEffect(() => {
-    loop.current = game(scene, camera);
+    const update = game(scene, camera);
+    loop.current = update;
     set({ ready: true });
+    return () => {
+      loop.current = null;
+      update.dispose();
+    };
   }, []);
   useFrame((_, dt) => loop.current?.(dt));
   return null;
@@ -88,7 +98,7 @@ function App() {
     [full, fullscreen] = useState(false);
   const refresh = () => set({ tick: performance.now() });
   const play = m === "play",
-    menu = m === "menu",
+    menu = m === "menu" || m === "offline",
     resume = !!d.vet || d.morning || (d.t > 0 && d.t < 480);
   useEffect(() => {
     const resetInput = () => {
@@ -196,9 +206,7 @@ function App() {
       }
     };
   }, [panel, m, session.page]);
-  function toggle(
-    k: "music" | "sound" | "quality" | "invert" | "steady" | "follow",
-  ) {
+  function toggle(k: "music" | "sound" | "invert" | "steady" | "follow") {
     p[k] = !p[k];
     save();
     refresh();
@@ -399,7 +407,7 @@ function App() {
             key={session.serial + "-" + d.day}
             shadows="percentage"
             camera={{ fov: 54, near: 0.04, far: 32 }}
-            dpr={p.quality ? [1, 1.5] : 0.8}
+            dpr={[0.8, presets[p.graphics].dpr]}
             frameloop={
               play || m === "home" || m === "decision" || m === "serialEnd"
                 ? "always"
@@ -409,6 +417,17 @@ function App() {
           >
             <Scene />
           </Canvas>
+        </div>
+      )}
+      {m === "offline" && (
+        <div className="veil">
+          <article>
+            <h2>Mesin fisika belum termuat</h2>
+            <p>Periksa koneksi lalu coba lagi.</p>
+            <button className="primary" onClick={() => location.reload()}>
+              Muat ulang
+            </button>
+          </article>
         </div>
       )}
       {menu && (
@@ -778,21 +797,13 @@ function App() {
             {panel === "Pengaturan" && (
               <>
                 {(
-                  [
-                    "music",
-                    "sound",
-                    "quality",
-                    "steady",
-                    "invert",
-                    "follow",
-                  ] as const
+                  ["music", "sound", "steady", "invert", "follow"] as const
                 ).map((k, i) => (
                   <label key={k}>
                     {
                       [
                         "Musik",
                         "Efek suara",
-                        "Grafis tinggi",
                         "Kurangi gerak kamera",
                         "Balik sumbu Y",
                         "Ikuti arah gerak",
@@ -805,6 +816,25 @@ function App() {
                     />
                   </label>
                 ))}
+                <label>
+                  Grafis
+                  <select
+                    aria-label="Grafis"
+                    className="graphics"
+                    value={p.graphics}
+                    onChange={(e) => {
+                      setGraphics(Number(e.target.value));
+                      save();
+                      refresh();
+                    }}
+                  >
+                    {presets.map(({ name }, i) => (
+                      <option key={name} value={i}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label>
                   Sensitivitas
                   <input

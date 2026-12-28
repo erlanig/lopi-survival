@@ -35,6 +35,7 @@ import {
   keys,
   stick,
   profile,
+  presets,
   interact,
   mischief,
   tone,
@@ -113,7 +114,16 @@ export function game(scene: T.Scene, camera: T.Camera) {
     moveZ = 0;
   const sun = put(scene, new T.DirectionalLight("#ffe2bd", 2.2), 4, 6, 2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536);
+  function graphics() {
+    const size = presets[profile.graphics].shadow;
+    sun.castShadow = size > 0;
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.set(size, size);
+    }
+  }
+  graphics();
   Object.assign(sun.shadow.camera, { left: -6, right: 6, bottom: -6, top: 6 });
   sun.shadow.normalBias = 0.008;
   sun.shadow.bias = -0.00013;
@@ -621,7 +631,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
   }
   let closeup = 0;
   const focusPosition = new T.Vector3();
-  return (dt: number) => {
+  const frame = (dt: number) => {
     dt = Math.min(dt, 0.12);
     if (
       d.saga &&
@@ -801,6 +811,41 @@ export function game(scene: T.Scene, camera: T.Camera) {
       shadow.visible = true;
     }
     cat.root.scale.z = 1 - bump * 0.09;
+    const hour = ((300 + t) % 1440) / 60;
+    const night = seek
+      ? [0, 0.37, 1][seek.light]
+      : roaming()
+        ? 1 -
+          T.MathUtils.smoothstep(hour, 5, 7) +
+          T.MathUtils.smoothstep(hour, 17, 19)
+        : [6, 10, 15].includes(d.saga)
+          ? 0.57
+          : 0;
+    const wetWeather = stormy(t, roaming());
+    function exposure(
+      root: T.Group,
+      p: { x: number; y: number; z: number },
+      cover: boolean,
+    ) {
+      const outside =
+        p.z > 4.17 &&
+        !(
+          p.z > 34 &&
+          Math.abs(p.x - 2) > 2.8 &&
+          (Math.abs(p.z - 39) < 2.84 || Math.abs(p.z - 46) < 2.84)
+        ) &&
+        !(p.x > 4.5 && p.x < 6.8 && p.z > 6.5 && p.z < 10.75 && p.y < 1.5);
+      root.userData.raining = wetWeather && outside && !cover;
+      root.userData.darkness =
+        cover || d.morning || (torch && d.chapter < 4)
+          ? 0.96
+          : Math.min(
+              1,
+              night * 0.91 + (outside ? 0.05 : 0.32) + (wetWeather ? 0.27 : 0),
+            );
+    }
+    exposure(cat.root, d, !!spot);
+    if (net.active) exposure(friends.remote.cat, net.remote, !!net.remote.hide);
     cat.animate(
       d.morning ? d.minute : t,
       nesting > 0 && nesting < 1 ? 1 : Math.min(footSpeed, 2.25),
@@ -824,16 +869,6 @@ export function game(scene: T.Scene, camera: T.Camera) {
     );
     if (d.snuggle) shadow.visible = false;
     physics.render(dt);
-    const hour = ((300 + t) % 1440) / 60;
-    const night = seek
-      ? [0, 0.37, 1][seek.light]
-      : roaming()
-        ? 1 -
-          T.MathUtils.smoothstep(hour, 5, 7) +
-          T.MathUtils.smoothstep(hour, 17, 19)
-        : [6, 10, 15].includes(d.saga)
-          ? 0.57
-          : 0;
     daylight(
       seek
         ? 60 + 360 * night
@@ -882,7 +917,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
     // Snap the light in shadow-map space to keep stationary edges stable during movement.
     lightDir.set(4 - overcast * 5, 6, 2);
     lightBasis.lookAt(lightDir, lightOrigin, up);
-    const texels = sun.shadow.mapSize.x / 12;
+    graphics();
+    const texels = Math.max(768, sun.shadow.mapSize.x) / 12;
     sun.target.position
       .set(x, y, z)
       .applyMatrix4(lightBasis.transpose())
@@ -900,7 +936,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const flash = thunder && !profile.steady ? Math.exp(-phase * 5) * 0.68 : 0;
     if (thunder && phase >= 0.75 && phase - dt < 0.75) tone(84, 1.6, 32, 0.11);
     sun.intensity = 2.2 - 1.08 * overcast + flash;
-    sun.castShadow = profile.quality;
+
     const low = !free(x, y, z, 0.08, 0.65);
     followCamera(
       dt,
@@ -1033,4 +1069,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
       camera.quaternion.slerp(viewRotation, 1 - jump);
     }
   };
+  return Object.assign(frame, {
+    dispose() {
+      physics.dispose();
+      sun.shadow.dispose();
+    },
+  });
 }

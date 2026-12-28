@@ -1,7 +1,13 @@
 import { flowerRack, vases, vaseKey } from "./flowers";
 import { fruit } from "./orchard";
 import { put, cyl, egg } from "./model";
-import * as C from "cannon-es";
+let R: typeof import("@dimforge/rapier3d-compat").default;
+export const physicsReady = import("@dimforge/rapier3d-compat").then(
+  async (engine) => {
+    R = engine.default;
+    await R.init();
+  },
+);
 import * as T from "three";
 import type { house } from "./house";
 import { d, interact, tone, mischief, save } from "./day";
@@ -9,12 +15,10 @@ import { action, net, prank } from "./online";
 export function dynamics(room: ReturnType<typeof house>) {
   const flowers = flowerRack(room),
     first = 4 + fruit.length;
-  const sim = new C.World({
-    gravity: new C.Vec3(0, -9.81, 0),
-    allowSleep: true,
-  });
-  sim.defaultContactMaterial.friction = 0.35;
-  sim.defaultContactMaterial.restitution = 0.27;
+
+  const sim = new R.World({ x: 0, y: -9.81, z: 0 }),
+    events = new R.EventQueue(true);
+  sim.timestep = 1 / 120;
   function obstacle(
     x: number,
     y: number,
@@ -23,15 +27,14 @@ export function dynamics(room: ReturnType<typeof house>) {
     h: number,
     l: number,
   ) {
-    sim.addBody(
-      new C.Body({
-        shape: new C.Box(new C.Vec3(w / 2, h / 2, l / 2)),
-        position: new C.Vec3(x, y, z),
-      }),
-    );
+    if (w > 0 && l > 0 && h > 0)
+      sim.createCollider(
+        R.ColliderDesc.cuboid(w / 2, h / 2, l / 2)
+          .setTranslation(x, y, z)
+          .setFriction(0.45),
+      );
   }
-  obstacle(-1, -0.1, 10, 22, 0.2, 30);
-  sim.broadphase = new C.SAPBroadphase(sim);
+  obstacle(-1, -0.1, 25.5, 22, 0.2, 61);
   for (const { x, z, w, l, b, h } of room.walls)
     obstacle(x, (b + h) / 2, z, w, h - b, l);
   const ids = [
@@ -56,108 +59,152 @@ export function dynamics(room: ReturnType<typeof house>) {
     ...apples,
     ...flowers.map((f) => f.root),
   ];
+
   const shapes = [
-    new C.Cylinder(0.082, 0.062, 0.24, 14),
-    new C.Box(new C.Vec3(0.013, 0.013, 0.12)),
-    new C.Box(new C.Vec3(0.117, 0.075, 0.085)),
-    new C.Sphere(0.135),
-    ...fruit.map(() => new C.Sphere(0.09)),
-    ...flowers.map(() => new C.Cylinder(0.092, 0.084, 0.26, 12)),
+    R.ColliderDesc.cylinder(0.12, 0.078),
+    R.ColliderDesc.cuboid(0.013, 0.013, 0.12),
+    R.ColliderDesc.cuboid(0.117, 0.075, 0.085),
+    R.ColliderDesc.ball(0.135),
+    ...fruit.map(() => R.ColliderDesc.ball(0.09)),
+    ...flowers.map(() => R.ColliderDesc.cylinder(0.13, 0.088)),
   ];
   const outcome = objects.map(() => 0),
-    touched = objects.map(() => false);
+    touched = objects.map(() => false),
+    last = objects.map(() => -2);
+  const starts = objects.map((o) => o.position.clone());
+  const indexes = new Map<number, number>();
   const bodies = objects.map((o, i) => {
-    const p = o.position;
-    const body = new C.Body({
-      mass: [0.09, 0.025, 0.18, 0.21][i] ?? 0.115,
-      shape: shapes[i],
-      position: new C.Vec3(p.x, p.y, p.z),
-      linearDamping: i >= first ? 0.19 : i >= 4 ? 0.73 : i === 3 ? 0.92 : 0.34,
-      angularDamping: 0.76,
-      sleepTimeLimit: 0.45,
-      sleepSpeedLimit: 0.07,
+    const { x, y, z } = o.position;
+    const rb = sim.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(x, y, z)
+        .setCcdEnabled(true)
+        .setLinearDamping(
+          i >= first ? 0.21 : i >= 4 ? 1.31 : i === 3 ? 2.48 : 0.41,
+        )
+        .setAngularDamping(1.43),
+    );
+    const collider = sim.createCollider(
+      shapes[i]
+        .setMass([0.09, 0.025, 0.18, 0.21][i] ?? 0.115)
+        .setFriction(i === 3 ? 0.31 : 0.39)
+        .setRestitution(i === 3 ? 0.53 : i === 0 ? 0.16 : 0.22)
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+      rb,
+    );
+    indexes.set(collider.handle, i);
+    return rb;
+  });
+  const fragile = (i: number) => i === 0 || i >= first;
+  const velocities = objects.map(() => new T.Vector3());
+  function impact(handle: number, other: number) {
+    const i = indexes.get(handle);
+    if (i === undefined || outcome[i] === 2) return;
+    const b = bodies[i],
+      p = b.translation(),
+      j = indexes.get(other);
+    const v = velocities[i],
+      u = j === undefined ? undefined : velocities[j];
+    let speed = 0;
+    sim.contactPair(sim.getCollider(handle), sim.getCollider(other), (m) => {
+      const n = m.normal();
+      speed = Math.max(
+        speed,
+        Math.abs(
+          (v.x - (u?.x ?? 0)) * n.x +
+            (v.y - (u?.y ?? 0)) * n.y +
+            (v.z - (u?.z ?? 0)) * n.z,
+        ),
+      );
     });
-    sim.addBody(body);
-    let last = -2;
-    body.addEventListener("collide", (e: { contact: C.ContactEquation }) => {
-      const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
-      if (
-        i >= first &&
-        touched[i] &&
-        outcome[i] !== 2 &&
-        body.position.y < body.initPosition.y - 0.17
-      ) {
-        const onBed =
-          body.position.x < -1.49 &&
-          body.position.z > -3.65 &&
-          body.position.z < -0.65 &&
-          body.position.y > 3.5;
-        const broken = !onBed && v > 3.95;
-        if (broken || !outcome[i]) {
-          const previous = outcome[i];
-          outcome[i] = broken ? 2 : 1;
-          if (broken) {
-            body.collisionResponse = false;
-            body.collisionFilterMask = 0;
-            body.sleep();
-            tone(1620, 0.27, 890);
-            tone(2100, 0.43, 430);
-          }
-          if (!net.active)
+    if (fragile(i) && touched[i] && p.y < starts[i].y - 0.17) {
+      const soft =
+        (p.x < -1.49 && p.z > -3.65 && p.z < -0.65 && p.y > 3.5) ||
+        (p.y < 0.26 && Math.abs(p.x) < 1.83 && Math.abs(p.z - 1.35) < 1);
+      const broken = !soft && speed > (i === 0 ? 3.05 : 3.95);
+      const prev = outcome[i];
+      if (broken || !prev) {
+        outcome[i] = broken ? 2 : 1;
+        if (broken) {
+          b.setEnabled(false);
+          tone(1620, 0.27, 890);
+          tone(2100, 0.43, 430);
+        }
+        if (!net.active) {
+          if (i === 0) {
+            if (broken) mischief(5, "Gelas pecah!");
+          } else
             mischief(
-              broken ? (previous ? 10 : 15) : 5,
+              broken ? (prev ? 10 : 15) : 5,
               broken ? "Vas pecah!" : "Vas jatuh, masih utuh",
             );
         }
       }
-      if (v > 1 && clock - last > 0.12) {
-        last = clock;
-        tone(
-          [730, 920, 165, 205][i] ?? 264,
-          0.16,
-          120,
-          Math.min(0.08, v * 0.018),
-        );
+    }
+    if (speed > 1 && clock - last[i] > 0.12) {
+      last[i] = clock;
+      tone(
+        [730, 920, 165, 205][i] ?? 264,
+        0.16,
+        120,
+        Math.min(0.08, speed * 0.018),
+      );
+    }
+  }
+  function substep() {
+    bodies.forEach((b, i) => {
+      if (b.isEnabled() && !b.isSleeping()) {
+        const v = b.linvel();
+        velocities[i].set(v.x, v.y, v.z);
+      } else velocities[i].set(0, 0, 0);
+    });
+    sim.step(events);
+    events.drainCollisionEvents((a, b, start) => {
+      if (start) {
+        impact(a, b);
+        impact(b, a);
       }
     });
-    return body;
-  });
+  }
   const owners = objects.map(() => 0),
     next = objects.map(() => 0);
-  let session = d;
-  let clock = 0;
+  let session = d,
+    clock = 0;
+  const zero = { x: 0, y: 0, z: 0 };
   function reset() {
     session = d;
     clock = 0;
     bodies.forEach((b, i) => {
-      b.velocity.setZero();
-      b.angularVelocity.setZero();
-      b.position.copy(b.initPosition);
-      b.quaternion.copy(b.initQuaternion);
-      const data = d.objects[i];
-      if (data) {
-        b.position.set(data[0], data[1], data[2]);
-        b.quaternion.set(data[3], data[4], data[5], data[6]);
-      } else if (d.fallen.includes(ids[i])) {
-        b.position.z += 0.56;
-        b.position.y = 0.13;
+      const data = d.objects[i],
+        p = starts[i].clone();
+      if (data) p.fromArray(data);
+      else if (d.fallen.includes(ids[i])) {
+        p.z += 0.56;
+        p.y = 0.13;
       }
       outcome[i] = data?.[7] ?? 0;
       touched[i] =
         !!outcome[i] ||
-        (i >= first && !!data && Math.abs(data[1] - b.initPosition.y) > 0.035);
-      b.collisionResponse = outcome[i] !== 2;
-      b.collisionFilterMask = outcome[i] === 2 ? 0 : -1;
+        (fragile(i) && !!data && Math.abs(data[1] - starts[i].y) > 0.035);
+      b.setEnabled(outcome[i] !== 2);
+      b.setTranslation(p, true);
+      b.setRotation(
+        data
+          ? { x: data[3], y: data[4], z: data[5], w: data[6] }
+          : { ...zero, w: 1 },
+        true,
+      );
+      b.setLinvel(zero, true);
+      b.setAngvel(zero, true);
+      last[i] = -2;
       next[i] = 0;
-      if (outcome[i] === 2) b.sleep();
-      else b.wakeUp();
     });
   }
   reset();
   let lastGoal = -1;
   function tap(i: number, slot: number, manual: boolean, speed: number) {
     const b = bodies[i],
-      p = b.position;
+      p = b.translation();
     const actor = slot === 0 ? d : net.remote;
     const x = p.x - actor.x,
       z = p.z - actor.z,
@@ -183,10 +230,10 @@ export function dynamics(room: ReturnType<typeof house>) {
     const power =
       (manual ? 2.55 : Math.min(3.8, 1.42 + speed * 1.04)) *
       (i === 3 ? 1.53 : 1);
+
     b.wakeUp();
-    b.position.y += 0.006;
+    touched[i] = true;
     if (i >= first) {
-      touched[i] = true;
       if (manual) {
         dx = -1;
         dz = Math.max(-0.65, Math.min(0.65, z / Math.max(0.1, r)));
@@ -194,17 +241,26 @@ export function dynamics(room: ReturnType<typeof house>) {
       const f = manual
         ? 1.12 + Math.max(0, p.x - 0.32) * 3.4
         : Math.min(3.6, 0.49 + speed * 1.12);
-      b.velocity.set(dx * f, 0.16 * f, dz * f);
-      b.angularVelocity.set(dz * f * 2, 0, -dx * f * 2);
+      b.setLinvel({ x: dx * f, y: 0.16 * f, z: dz * f }, true);
+      b.setAngvel({ x: dz * f * 2, y: 0, z: -dx * f * 2 }, true);
     } else if (i >= 4) {
-      const impulse = (0.46 + Math.min(2.8, speed) * 0.82) * b.mass;
-      b.applyImpulse(
-        new C.Vec3(dx * impulse, 0.24 * impulse, dz * impulse),
-        new C.Vec3(-dz * 0.024, 0.037, dx * 0.024),
+      const impulse = (0.46 + Math.min(2.8, speed) * 0.82) * b.mass();
+      b.applyImpulseAtPoint(
+        { x: dx * impulse, y: 0.24 * impulse, z: dz * impulse },
+        { x: p.x - dz * 0.024, y: p.y + 0.037, z: p.z + dx * 0.024 },
+        true,
       );
-    } else b.velocity.set(dx * power, manual ? 1.04 : 0.49, dz * power);
-    if (i === 1) b.angularVelocity.set(dz * 2, 8, -dx * 11);
-    else if (i < 4) b.angularVelocity.set(dz * 10, dx * 2, -dx * 10);
+    } else {
+      const f =
+        i === 0 && !manual ? Math.min(power, 0.45 + speed * 1.33) : power;
+      b.setLinvel({ x: dx * f, y: manual ? 1.04 : 0.49, z: dz * f }, true);
+      b.setAngvel(
+        i === 1
+          ? { x: dz * 2, y: 8, z: -dx * 11 }
+          : { x: dz * 10, y: dx * 2, z: -dx * 10 },
+        true,
+      );
+    }
     owners[i] = slot;
     next[i] = clock + 0.32;
     tone(370, 0.08, 220);
@@ -227,7 +283,7 @@ export function dynamics(room: ReturnType<typeof house>) {
     clock += 1 / 60;
     if (net.active && net.game === 6) {
       const ball = bodies[3],
-        p = ball.position;
+        p = ball.translation();
       if (
         lastGoal !== net.match.goal ||
         p.x < -2 ||
@@ -237,9 +293,9 @@ export function dynamics(room: ReturnType<typeof house>) {
       ) {
         lastGoal = net.match.goal;
         ball.wakeUp();
-        p.set(0.84, 0.36, 8.55);
-        ball.velocity.setZero();
-        ball.angularVelocity.setZero();
+        ball.setTranslation({ x: 0.84, y: 0.36, z: 8.55 }, true);
+        ball.setLinvel(zero, true);
+        ball.setAngvel(zero, true);
       }
     }
     bodies.forEach((_, i) => {
@@ -247,25 +303,52 @@ export function dynamics(room: ReturnType<typeof house>) {
       tap(i, 0, false, speed);
       if (net.active) tap(i, 1, false, net.remote.v);
     });
-    sim.step(1 / 120);
-    sim.step(1 / 120);
+
+    substep();
+    substep();
     bodies.forEach((b, i) => {
-      const p = b.position,
-        q = b.quaternion;
+      if (
+        b.isSleeping() &&
+        d.objects[i] &&
+        d.objects[i].length === (fragile(i) ? 8 : 7)
+      )
+        return;
+      const p = b.translation(),
+        q = b.rotation();
       if (i < 3 && p.y < 0.54 && !d.fallen.includes(ids[i])) {
         if (net.active) {
           d.fallen.push(ids[i]);
           prank(ids[i], owners[i]);
         } else interact(ids[i]);
       }
-      const changed = i >= first && (d.objects[i]?.[7] ?? 0) !== outcome[i];
+      const changed = fragile(i) && (d.objects[i]?.[7] ?? 0) !== outcome[i];
       d.objects[i] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w];
-      if (i >= first) {
+      if (fragile(i)) {
         d.objects[i].push(outcome[i]);
         if (changed && !net.active) save();
       }
     });
   }
+  const shards = put(room.ball.parent!, new T.Group());
+  shards.visible = false;
+  shards.userData.dynamic = true;
+  const fragments = Array.from({ length: 15 }, (_, i) => {
+    const piece = put(
+      shards,
+      new T.Mesh(
+        new T.TetrahedronGeometry(0.026),
+        new T.MeshStandardMaterial({
+          color: i % 3 ? "#ed8c83" : "#ffceaa",
+          roughness: 0.21,
+        }),
+      ),
+    );
+    piece.scale.set(1.2, 0.21, 0.68);
+    piece.castShadow = true;
+    return piece;
+  });
+  let scatter = 0,
+    firstFrame = true;
   const temp = new T.Vector3(),
     rot = new T.Quaternion();
   function render(dt: number) {
@@ -277,6 +360,26 @@ export function dynamics(room: ReturnType<typeof house>) {
       if (!pose) return;
       o.position.lerp(temp.fromArray(pose), k);
       o.quaternion.slerp(rot.fromArray(pose, 3), k);
+      if (i === 0) {
+        const broken = pose[7] === 2;
+        o.visible = !broken;
+        shards.visible = broken && d.y < 2;
+        if (broken) {
+          scatter = firstFrame ? 1 : Math.min(1, scatter + dt * 1.86);
+          shards.position.set(pose[0], 0.009, pose[2]);
+          fragments.forEach((piece, j) => {
+            const a = j * 2.39996,
+              radius = (0.088 + 0.019 * j) * (1 - (1 - scatter) ** 3);
+            const hop =
+              Math.abs(Math.sin(Math.PI * scatter * 2)) *
+              (1 - scatter) *
+              (0.09 + j * 0.009);
+            piece.position.set(Math.cos(a) * radius, hop, Math.sin(a) * radius);
+            piece.rotation.set(hop * 18, a + scatter * (j % 4), hop * 14);
+          });
+          return;
+        } else scatter = 0;
+      }
       if (i >= first) {
         const { pieces } = flowers[i - first];
         o.visible = d.y > 1.9 && pose[7] !== 2;
@@ -309,6 +412,7 @@ export function dynamics(room: ReturnType<typeof house>) {
       item[2] = o.position.y - [0.12, 0.013, 0.075, 0.135][i];
       item[3] = o.position.z;
     });
+    firstFrame = false;
   }
   function prompt() {
     const state = net.active && !net.host ? net.match.objects : d.objects;
@@ -325,5 +429,14 @@ export function dynamics(room: ReturnType<typeof house>) {
     }
     return result;
   }
-  return { push, step, render, prompt };
+  return {
+    push,
+    step,
+    render,
+    prompt,
+    dispose() {
+      events.free();
+      sim.free();
+    },
+  };
 }

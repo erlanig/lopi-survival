@@ -1527,3 +1527,13 @@ h3 {
     bottom: 4%;
   }
 }
+
+.graphics {
+  font: inherit;
+  border: 1px solid #cd9f82;
+  border-radius: 12px;
+  color: #593339;
+  background: #fff9e1;
+  padding: 0.45em 0.9em;
+  cursor: pointer;
+}

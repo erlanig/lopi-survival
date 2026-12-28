@@ -1,4 +1,54 @@
 import * as T from "three";
+import { profile as prefs, presets } from "./day";
+
+// A shared set of bind poses keeps the hair roots on the deforming skin.
+function spine(
+  surface: T.BufferGeometry,
+  coat: T.BufferGeometry,
+  material: T.MeshStandardMaterial,
+  parent: T.Group,
+) {
+  const hips = new T.Bone(),
+    middle = new T.Bone(),
+    chest = new T.Bone();
+  hips.name = "Pelvis";
+  middle.name = "Spine";
+  chest.name = "Shoulders";
+  hips.position.z = 0.12;
+  middle.position.z = -0.12;
+  chest.position.z = -0.12;
+  hips.add(middle);
+  middle.add(chest);
+  function weighted(g: T.BufferGeometry) {
+    const p = g.attributes.position,
+      weights = new Float32Array(p.count * 4),
+      bones = new Uint16Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i);
+      const front = T.MathUtils.smoothstep(-z, 0, 0.14),
+        back = T.MathUtils.smoothstep(z, 0, 0.14);
+      weights.set([back, 1 - front - back, front, 0], i * 4);
+      bones.set([0, 1, 2, 0], i * 4);
+    }
+    g.setAttribute("skinIndex", new T.Uint16BufferAttribute(bones, 4));
+    g.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
+    const mesh = new T.SkinnedMesh(g, material);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+  const skin = weighted(surface),
+    fuzz = weighted(coat);
+  skin.add(hips);
+  parent.add(skin, fuzz);
+  skin.bind(new T.Skeleton([hips, middle, chest]));
+  fuzz.bind(skin.skeleton, skin.bindMatrix);
+  function bend(roll: number, arch: number, turn: number) {
+    hips.rotation.set(-arch * 0.32, turn * 0.38, roll * 0.58);
+    middle.rotation.set(arch, -turn * 0.84, -roll);
+    chest.rotation.set(-arch * 0.87, turn * 0.64, -roll * 0.63);
+  }
+  return { skin, fuzz, bend };
+}
 
 const tau = Math.PI * 2;
 type Part = "body" | "head" | "tail";
@@ -209,32 +259,38 @@ export function coat(
       roughness: 0.88,
       side: T.DoubleSide,
     });
-  const skin = new T.Mesh(g, mat);
-  skin.castShadow = skin.receiveShadow = true;
-  parent.add(skin);
+  let seed = cow ? 13 : 31;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const wetDelta: number[] = [];
+
   // Fine edge hairs share the coat UVs so even a close side view keeps the tabby pattern.
   const coords: number[] = [],
     normals: number[] = [],
     tex: number[] = [],
     normal = g.attributes.normal;
-  for (let k = 0; k < 15500; k++) {
-    const i = Math.floor(Math.random() * (pos.count - 82)),
+  for (let k = 0; k < 23000; k++) {
+    const i = Math.floor(rnd() * (pos.count - 82)),
       u = uv.getX(i),
       v = uv.getY(i);
     if (u < 0.08 || u > 0.95 || (!torso && u < 0.34)) continue;
     const p = new T.Vector3()
       .fromBufferAttribute(pos, i)
-      .lerp(new T.Vector3().fromBufferAttribute(pos, i + 1), Math.random());
+      .lerp(new T.Vector3().fromBufferAttribute(pos, i + 1), rnd());
     const n = new T.Vector3().fromBufferAttribute(normal, i);
     if (n.x * p.x + n.y * p.y < 0) n.negate();
     const tangent = new T.Vector3(-n.y, n.x, 0);
-    p.addScaledVector(tangent, (Math.random() - 0.5) * 0.009);
+    p.addScaledVector(tangent, (rnd() - 0.5) * 0.009);
     for (const j of [-1, 1, 0]) {
       const q = p.clone().addScaledVector(tangent, j * 0.00068);
       if (!j) {
-        q.addScaledVector(n, 0.001 + Math.random() * 0.004);
-        q.z += 0.003 + Math.random() * 0.006;
+        q.addScaledVector(n, 0.001 + rnd() * 0.004);
+        q.z += 0.003 + rnd() * 0.006;
       }
+      wetDelta.push(
+        (p.x - q.x) * 0.62,
+        (p.y - q.y) * 0.62 - (j ? 0 : 0.0016),
+        0,
+      );
       coords.push(q.x, q.y, q.z);
       normals.push(n.x, n.y, n.z);
       tex.push(u, v);
@@ -247,9 +303,25 @@ export function coat(
     ["uv", tex, 2],
   ] as const)
     hair.setAttribute(key, new T.Float32BufferAttribute(arr, size));
-  const fuzz = new T.Mesh(hair, mat);
-  parent.add(fuzz);
-  return fuzz;
+  hair.morphTargetsRelative = true;
+  hair.morphAttributes.position = [new T.Float32BufferAttribute(wetDelta, 3)];
+  const rig = torso ? spine(g, hair, mat, parent) : null;
+  const skin = rig?.skin ?? new T.Mesh(g, mat),
+    fuzz = rig?.fuzz ?? new T.Mesh(hair, mat);
+  if (!rig) parent.add(skin, fuzz);
+  skin.castShadow = skin.receiveShadow = true;
+  const count = Math.floor(coords.length / 9);
+  return {
+    bend: rig?.bend,
+    finish(wet: number) {
+      const amount = presets[prefs.graphics].fur;
+      fuzz.visible = amount > 0;
+      hair.setDrawRange(0, Math.floor(count * amount) * 3);
+      fuzz.morphTargetInfluences![0] = wet;
+      mat.color.setRGB(1 - 0.31 * wet, 1 - 0.28 * wet, 1 - 0.24 * wet);
+      mat.roughness = 0.88 - 0.53 * wet;
+    },
+  };
 }
 export function tail(body: T.Group, cow = false) {
   const g = new T.PlaneGeometry(1, 1, 40, 18),
@@ -276,7 +348,17 @@ export function tail(body: T.Group, cow = false) {
   const normal = g.attributes.normal;
   if (pos instanceof T.BufferAttribute) pos.setUsage(T.DynamicDrawUsage);
   if (normal instanceof T.BufferAttribute) normal.setUsage(T.DynamicDrawUsage);
-  return (t: number, low: number, speed: number, turn: number) => {
+  return (
+    t: number,
+    low: number,
+    speed: number,
+    turn: number,
+    wet: number,
+    sway: number,
+  ) => {
+    mesh.material.roughness = 0.91 - 0.51 * wet;
+    mesh.material.color.setScalar(1 - 0.28 * wet);
+    mesh.rotation.y = -sway * 0.38;
     const path = new T.CatmullRomCurve3([
       new T.Vector3(0, 0.023, 0.15),
       new T.Vector3(0.027, 0.064, 0.229),
@@ -305,6 +387,7 @@ export function tail(body: T.Group, cow = false) {
       across.crossVectors(up, tangent).normalize();
       const radius =
         (0.026 - (0.006 * i) / 40) *
+        (1 - 0.15 * wet) *
         Math.sqrt(1 - Math.max(0, (i - 37) / 3) ** 2);
       for (let j = 0; j <= 18; j++) {
         q.copy(across)

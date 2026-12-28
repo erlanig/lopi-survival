@@ -92,12 +92,23 @@ export const profile = {
   music: true,
   sound: true,
   quality: true,
+  graphics: 2,
   invert: false,
   follow: true,
   vetDay: 0,
   steady: false,
   sens: 1,
 };
+export const presets = [
+  { name: "Low", dpr: 0.8, shadow: 0, fur: 0 },
+  { name: "Medium", dpr: 1, shadow: 768, fur: 0.24 },
+  { name: "High", dpr: 1.5, shadow: 1536, fur: 0.67 },
+  { name: "Ultra", dpr: 2, shadow: 2048, fur: 1 },
+];
+export function setGraphics(level: number) {
+  profile.graphics = level;
+  profile.quality = level >= 2;
+}
 export function badge(name: string) {
   if (!profile.badges.includes(name)) {
     profile.badges.push(name);
@@ -164,6 +175,14 @@ export async function load() {
     const data = await db.get("save", "main");
     if (data?.profile.schema === 1) {
       Object.assign(profile, data.profile);
+      const level = data.profile.graphics;
+      setGraphics(
+        Number.isInteger(level) && level >= 0 && level < 4
+          ? level
+          : data.profile.quality
+            ? 2
+            : 0,
+      );
       d = { ...fresh(), ...data.d };
     }
   } catch {

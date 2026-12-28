@@ -26,10 +26,21 @@ export function relay(
     retry = 0,
     timer = 0,
     deadline = 0;
-  let heard = 0;
+  let heard = 0,
+    lastCheck = performance.now(),
+    probing = false;
   const heartbeat = window.setInterval(() => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    if (performance.now() - heard > 14000) {
+    const now = performance.now();
+    // A stalled tab can have a pong queued behind the timer. Probe again
+    // before assuming a dead socket after a long render or device sleep.
+    const delayed = now - lastCheck > 8000;
+    lastCheck = now;
+    if (delayed && !probing && now - heard > 14000) {
+      probing = true;
+      heard = now - 9500;
+    }
+    if (now - heard > 14000) {
       const stale = socket;
       socket = undefined;
       stale.close();
@@ -77,12 +88,14 @@ export function relay(
     }
     timer = window.setTimeout(() => ws.close(), 5200);
     ws.onopen = () => {
-      heard = performance.now();
+      probing = false;
+      heard = lastCheck = performance.now();
       if (!closed && socket === ws)
         ws.send(JSON.stringify({ host, code, token, listed, rejoining }));
     };
     ws.onmessage = (e) => {
       if (closed || ws !== socket) return;
+      probing = false;
       heard = performance.now();
       let msg;
       try {

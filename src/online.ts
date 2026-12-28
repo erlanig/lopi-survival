@@ -781,7 +781,8 @@ function incoming(type: string, v: any) {
       !m.objects.every(
         (a: unknown, i: number) =>
           Array.isArray(a) &&
-          a.length === (i >= 4 + fruit.length ? 8 : 7) &&
+          (a.length === (i >= 4 + fruit.length ? 8 : 7) ||
+            (i === 0 && a.length === 8)) &&
           a.every(Number.isFinite),
       ) ||
       !Array.isArray(m.fallen) ||

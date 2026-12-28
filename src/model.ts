@@ -101,6 +101,67 @@ export function label(
   );
 }
 
+// Rings from the shoulder or hip down to the wrist or hock. The lower
+// joint bends the same surface as the upper leg, including during climbing.
+function limb(leg: T.Bone, ankle: T.Bone, rear: boolean) {
+  const rings = rear
+    ? [
+        [0.058, 0.002, 0.002, 0],
+        [0.036, 0.039, 0.046, 0],
+        [-0.01, 0.048, 0.063, 0],
+        [-0.047, 0.046, 0.055, -0.014],
+        [-0.078, 0.037, 0.039, -0.023],
+        [-0.096, 0.032, 0.032, -0.013],
+        [-0.123, 0.025, 0.028, 0.005],
+        [-0.143, 0.022, 0.024, 0.005],
+        [-0.17, 0.021, 0.024, -0.011],
+        [-0.183, 0.001, 0.001, -0.018],
+      ]
+    : [
+        [0.058, 0.002, 0.002, 0],
+        [0.038, 0.03, 0.036, 0],
+        [-0.007, 0.037, 0.042, 0],
+        [-0.054, 0.033, 0.036, 0.005],
+        [-0.087, 0.029, 0.031, 0.008],
+        [-0.121, 0.023, 0.025, 0],
+        [-0.158, 0.021, 0.024, -0.005],
+        [-0.181, 0.002, 0.002, -0.01],
+      ];
+  const g = new T.PlaneGeometry(1, 1, 18, 22),
+    p = g.attributes.position;
+  const curve = new T.CatmullRomCurve3(
+    rings.map(([y, w, h]) => new T.Vector3(y, w, h)),
+  );
+  const line = new T.CatmullRomCurve3(
+    rings.map(([y, , , z]) => new T.Vector3(0, y, z)),
+  );
+  const weights = [],
+    ids = [];
+  for (let k = 0; k < p.count; k++) {
+    const u = 1 - g.attributes.uv.getY(k),
+      a = g.attributes.uv.getX(k) * Math.PI * 2;
+    const v = curve.getPoint(u),
+      blend = T.MathUtils.smoothstep(-v.x, 0.052, 0.132);
+    p.setXYZ(k, Math.sin(a) * v.y, v.x, Math.cos(a) * v.z + line.getPoint(u).z);
+    weights.push(1 - blend, blend, 0, 0);
+    ids.push(0, 1, 0, 0);
+  }
+  g.computeVertexNormals();
+  g.setAttribute("skinIndex", new T.Uint16BufferAttribute(ids, 4));
+  g.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
+  const material = new T.MeshStandardMaterial({
+    color: "#fff6eb",
+    roughness: 0.91,
+    side: T.DoubleSide,
+  });
+  const skin = put(leg, new T.SkinnedMesh(g, material));
+  skin.castShadow = true;
+  skin.receiveShadow = true;
+  skin.frustumCulled = false;
+  leg.updateWorldMatrix(true, true);
+  skin.bind(new T.Skeleton([leg, ankle]));
+  return material;
+}
 export function kitten(
   scene: T.Object3D,
   cow = false,
@@ -153,10 +214,13 @@ export function kitten(
     lopi ? 0.111 : 0.121,
     0.183,
   );
+  const pupils: T.Mesh[] = [],
+    sockets: T.Mesh[] = [];
   const eyes: T.Group[] = [],
     ears: T.Group[] = [],
-    legs: T.Group[] = [],
-    paws: T.Group[] = [];
+    legs: T.Bone[] = [],
+    paws: T.Bone[] = [],
+    limbs: T.MeshStandardMaterial[] = [];
   function strand(p: T.Object3D, c: string, points: number[][], r: number) {
     const curve = new T.CatmullRomCurve3(
       points.map((v) => new T.Vector3(...v)),
@@ -218,17 +282,12 @@ export function kitten(
       0.013,
     );
     iris.material.roughness = 0.19;
-    egg(eye, "#70502b", 0, 0, -0.008, 0.017, 0.021, 0.009);
-    egg(
-      eye,
-      "#180f0b",
-      0,
-      0.001,
-      -0.01,
-      0.013,
-      0.021,
-      0.009,
-    ).material.roughness = 0.12;
+    sockets.push(
+      egg(eye, cow ? "#5b833c" : "#916728", 0, 0, -0.008, 0.017, 0.021, 0.009),
+    );
+    const pupil = egg(eye, "#180f0b", 0, 0.001, -0.01, 0.013, 0.021, 0.009);
+    pupil.material.roughness = 0.12;
+    pupils.push(pupil);
     egg(
       eye,
       "#fffefa",
@@ -275,25 +334,15 @@ export function kitten(
     for (const j of [-1, 1]) {
       const leg = put(
         body,
-        new T.Group(),
+        new T.Bone(),
         side * (lopi ? 0.048 : 0.051),
         -0.012,
         j * 0.12,
       );
       legs.push(leg);
-      egg(
-        leg,
-        white,
-        0,
-        -0.033,
-        0,
-        j === 1 ? 0.049 : 0.037,
-        0.084,
-        j === 1 ? 0.069 : 0.041,
-      );
-      const ankle = put(leg, new T.Group(), 0, -0.092, j === 1 ? -0.015 : 0);
+      const ankle = put(leg, new T.Bone(), 0, -0.092, j === 1 ? -0.015 : 0);
       paws.push(ankle);
-      egg(ankle, white, 0, -0.032, 0.004, 0.027, 0.071, 0.031);
+      limbs.push(limb(leg, ankle, j === 1));
       egg(ankle, white, 0, -0.082, -0.011, 0.033, 0.023, 0.041);
       for (let l = -1; l <= 1; l++)
         egg(ankle, white, 0.014 * l, -0.085, -0.035, 0.013, 0.016, 0.017);
@@ -323,6 +372,9 @@ export function kitten(
     Math.PI;
   const toy = egg(head, "#8e8388", 0, -0.065, -0.14, 0.034, 0.025, 0.046);
   const support = [0, 0, 0, 0];
+  let wet = 0,
+    dilation = 0.48,
+    balance = 0;
   let idle = 0,
     sniff = 0;
   let phase = 0,
@@ -371,7 +423,36 @@ export function kitten(
       );
       shirt.visible = !other && !cow && profile.pink;
       toy.visible = !other && d.mouse === 1;
-      hair.forEach((o) => (o.visible = profile.quality));
+      const soaking = !!root.userData.raining;
+      wet = T.MathUtils.damp(wet, +soaking, soaking ? 0.68 : 0.083, dt);
+      const dark = root.userData.darkness ?? 0.18;
+      dilation = T.MathUtils.damp(
+        dilation,
+        T.MathUtils.clamp(
+          dark + motion * 0.08 + 0.06 * Math.sin(t * 0.83),
+          0,
+          1,
+        ),
+        3,
+        dt,
+      );
+      pupils.forEach((p, i) => {
+        p.scale.x = 0.004 + 0.015 * dilation;
+        p.scale.y = 0.019 + 0.002 * dilation;
+        sockets[i].scale.x = p.scale.x + 0.002;
+      });
+      balance = T.MathUtils.damp(balance, turn, 7, dt);
+      const swing = Math.sin(phase) * motion * (1 - climb);
+      hair[0].bend?.(
+        0.072 * swing,
+        0.135 * swing * gait + 0.16 * landing - 0.065 * aloft + 0.06 * sniff,
+        0.078 * swing + 0.17 * balance,
+      );
+      hair.forEach((h) => h.finish(wet));
+      limbs.forEach((m) => {
+        m.color.setRGB(1 - 0.31 * wet, 0.92 - 0.26 * wet, 0.83 - 0.2 * wet);
+        m.roughness = 0.91 - 0.5 * wet;
+      });
       body.position.y =
         0.207 -
         0.104 * rest +
@@ -406,7 +487,7 @@ export function kitten(
       head.rotation.y +=
         ((0.16 - 0.11 * motion) * Math.sin(t * 1.65) +
           0.34 * nap +
-          0.29 * turn -
+          0.29 * balance -
           head.rotation.y) *
         smooth;
       head.rotation.z = 0.045 * Math.cos(t * 1.92) + 0.18 * nap;
@@ -450,13 +531,17 @@ export function kitten(
           Math.sin(stride) < 0
             ? (Math.asin(Math.cos(stride)) * 2) / Math.PI
             : Math.cos(stride);
-        const bend = air
-          ? back
-            ? -0.67
-            : 0.72
-          : action && i === 0 && action !== "Tidur"
-            ? 0.93
-            : plant * extension;
+        const planted =
+          action && i === 0 && action !== "Tidur" ? 0.93 : plant * extension;
+        const bend = T.MathUtils.lerp(planted, back ? -0.67 : 0.72, aloft);
+        const reach =
+          (back ? -0.006 : 0.012) * Math.cos(stride) * motion * (1 - climb);
+        l.position.z = (back ? 0.12 : -0.12) - reach;
+        l.rotation.z =
+          (i < 2 ? -1 : 1) *
+          (0.04 * landing + 0.06 * lift * motion) *
+          (1 - climb);
+
         l.rotation.x +=
           (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - l.rotation.x) *
           (1 - Math.exp(-dt * 28));
@@ -518,7 +603,7 @@ export function kitten(
       });
       body.position.y *= size;
       body.scale.z *= size;
-      wag(t, rest, pace, turn);
+      wag(t, rest, pace, balance, wet, swing);
     },
   };
 }
