@@ -82,7 +82,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     lastSpot = 0;
   const port = new T.Vector3();
   net.peek = false;
-  const groupUpdate = groupCats(scene);
+  const groupUpdate = groupCats(scene, cat);
   const visitor =
     (net.active && ![12, 25].includes(net.game)) || groupUpdate
       ? null

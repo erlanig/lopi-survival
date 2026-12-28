@@ -386,6 +386,7 @@ export function kitten(
     lastAir = false;
   return {
     root,
+    head,
     animate(
       t: number,
       speed: number,

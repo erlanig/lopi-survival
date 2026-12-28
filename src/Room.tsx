@@ -726,8 +726,8 @@ export function Room() {
             <details>
               <summary>Jelajah grup · 2–4 pemain</summary>
               <p>
-                Gunakan kolom kode di atas untuk grup. Setiap pemain punya benda
-                sendiri. Posisi dan pintu dibagikan.
+                Main Rebut Mahkota atau siapkan buket bersama. Tekan kode grup
+                saat bermain untuk memilih permainan.
               </p>
               <button
                 className="daily"

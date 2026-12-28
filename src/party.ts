@@ -1,10 +1,30 @@
 import { create } from "zustand";
 import * as T from "three";
-import { d, roam, exitOnline, notify, ui } from "./day";
+import { d, roam, exitOnline, notify, ui, earn } from "./day";
 import { sunrise } from "./morning";
-import { kitten, label } from "./model";
+import { kitten, label, put, cyl, egg } from "./model";
 import { roostMotion } from "./orchard";
+type Place = [number, number, number, string];
+export type Round = {
+  id: number;
+  phase: "free" | "vote" | "count" | "play" | "done";
+  mode: "free" | "bouquet" | "crown";
+  ready: number[];
+  players: number[];
+  waiting: number[];
+  left: number;
+  score: number[];
+  holder: number;
+  items: number[];
+  flowers: Place[];
+  basket: Place;
+  door: Place;
+  together: number;
+  win?: boolean;
+};
 export const group = create(() => ({
+  round: null as Round | null,
+  seats: [] as number[],
   code: "",
   slot: -1,
   count: 0,
@@ -12,7 +32,27 @@ export const group = create(() => ({
   connecting: false,
   recovering: false,
 }));
-const names = ["Lopi", "Iwing", "Milo", "Mochi"];
+export const names = ["Lopi", "Iwing", "Milo", "Mochi"];
+export function action(
+  change:
+    { type: "select"; mode: Round["mode"] } | { type: "ready"; ready: boolean },
+) {
+  const { round, recovering } = group.getState();
+  if (round && !recovering && socket?.readyState === 1)
+    socket.send(JSON.stringify({ ...change, id: round.id }));
+}
+export function syncDoor(index: number, open: boolean) {
+  if (group.getState().slot >= 0 && socket?.readyState === 1)
+    socket.send(JSON.stringify({ type: "door", index, open }));
+}
+export function reward(s: Round, i: number) {
+  if (!s.win) return 0;
+  return s.mode === "bouquet"
+    ? 40
+    : s.score[i] === Math.max(...s.score)
+      ? 35
+      : 15;
+}
 const peers = new Map<number, number[]>();
 export function gardenDistance() {
   let range = Infinity;
@@ -34,6 +74,8 @@ export function leaveGroup() {
   peers.clear();
   group.setState({
     slot: -1,
+    round: null,
+    seats: [],
     code: "",
     count: 0,
     recovering: false,
@@ -55,7 +97,8 @@ export function openGroup(code: string, connected: () => void, listed = false) {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
-  let lostAt = 0;
+  let lostAt = 0,
+    settled = -1;
   function dial() {
     const rejoin = group.getState().slot >= 0;
     let ws: WebSocket;
@@ -113,11 +156,38 @@ export function openGroup(code: string, connected: () => void, listed = false) {
         notify(names[msg.slot] + " • Kode grup " + code);
       }
       if (msg.event === "members") {
-        group.setState({ count: msg.seats.length });
+        group.setState({ seats: msg.seats, count: msg.seats.length });
         for (const i of peers.keys())
           if (!msg.seats.includes(i)) peers.delete(i);
       }
-      if (msg.event === "pose") peers.set(msg.slot, msg.pose);
+      if (msg.event === "round") {
+        const s: Round = msg.round;
+        const { slot, round } = group.getState();
+        if (
+          s.phase === "done" &&
+          settled !== s.id &&
+          s.players.includes(slot)
+        ) {
+          settled = s.id;
+          const amount = reward(s, slot);
+          if (amount) earn(amount);
+          notify(
+            s.win
+              ? (s.mode === "bouquet"
+                  ? "Melati tersenyum menerima buket!"
+                  : "Ronde selesai") +
+                  " +" +
+                  amount +
+                  " koin"
+              : "Waktu habis",
+          );
+        }
+        if (s.phase === "vote" && round?.id !== s.id)
+          notify("Permainan baru • Tekan tombol grup untuk siap");
+        group.setState({ round: s });
+      }
+      if (msg.event === "pose" && msg.slot !== group.getState().slot)
+        peers.set(msg.slot, msg.pose);
       if (msg.event === "doors") d.doors = msg.value;
     };
     ws.onclose = () => {
@@ -144,7 +214,7 @@ export function openGroup(code: string, connected: () => void, listed = false) {
   }
   dial();
 }
-export function groupCats(scene: T.Scene) {
+export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
   const me = group.getState().slot;
   if (me < 0) return;
   const cats = names.map((name, i) => {
@@ -160,10 +230,53 @@ export function groupCats(scene: T.Scene) {
       i > 1 ? "#bb6740" : "#23695c",
       "#fff5dc",
     );
-    return { cat, tag, nest: roostMotion(), anchor: new T.Vector3() };
+    return {
+      cat,
+      tag,
+      speed: 0,
+      tilt: 0,
+      nest: roostMotion(),
+      anchor: new T.Vector3(),
+    };
   });
-  let timer = 0,
-    lastDoors = d.doors;
+
+  const crown = put(scene, new T.Group());
+  cyl(crown, "#ffa01d", 0, 0, 0, 0.125, 0.064);
+  for (let i = 0; i < 7; i++) {
+    const a = (i * 2 * Math.PI) / 7;
+    const x = 0.1 * Math.cos(a),
+      z = 0.1 * Math.sin(a);
+    egg(crown, "#ffcf33", x, 0.035, z, 0.033, 0.068, 0.033);
+    egg(crown, "#ec3660", x, 0.104, z, 0.018);
+  }
+  const blooms = ["#fd4375", "#ffab19", "#bd74fe", "#ff7099"].map((color) => {
+    const stem = put(scene, new T.Group());
+    cyl(stem, "#308055", 0, 0.115, 0, 0.011, 0.23);
+    egg(stem, "#3a9953", 0.04, 0.09, 0, 0.065, 0.026, 0.023).rotation.z = 0.48;
+    for (let j = 0; j < 6; j++) {
+      const a = (j * Math.PI) / 3;
+      egg(
+        stem,
+        color,
+        0.082 * Math.cos(a),
+        0.235 + 0.082 * Math.sin(a),
+        0,
+        0.063,
+        0.063,
+        0.035,
+      );
+    }
+    egg(stem, "#ffe05e", 0, 0.235, 0.027, 0.057);
+    return stem;
+  });
+  const vase = put(scene, new T.Group());
+  egg(vase, "#658f92", 0, 0.134, 0, 0.159, 0.17, 0.159);
+  cyl(vase, "#c8ede3", 0, 0.232, 0, 0.105, 0.09);
+  cyl(vase, "#f2bc6b", 0, 0.288, 0, 0.113, 0.025);
+  const goal = label(scene, "Buket untuk Melati", 0, 0, 0, 1.22);
+  const finish = label(scene, "Berkumpul di sini", 0, 0, 0, 1.3);
+  let timer = 0;
+
   return (dt: number, camera: T.Camera, a: number, v: number, tilt: number) => {
     timer += dt;
     if (
@@ -175,10 +288,8 @@ export function groupCats(scene: T.Scene) {
       socket.send(
         JSON.stringify({
           pose: [d.x, d.y, d.z, a, v, tilt, d.hidden],
-          doors: lastDoors !== d.doors ? d.doors : undefined,
         }),
       );
-      lastDoors = d.doors;
     }
     cats.forEach((c, i) => {
       if (!c) return;
@@ -196,13 +307,83 @@ export function groupCats(scene: T.Scene) {
           Math.sin(angle - o.rotation.y),
           Math.cos(angle - o.rotation.y),
         ) * k;
-      o.rotation.x = (climb * Math.PI) / 2;
+      c.speed += (speed - c.speed) * k;
+      c.tilt += (climb - c.tilt) * k;
+      o.rotation.x = (c.tilt * Math.PI) / 2;
       c.nest(o, h === 9, dt);
-      c.cat.animate(d.t, speed, dt, false, "", h === 9, 0, climb);
+      c.cat.animate(d.t, c.speed, dt, false, "", h === 9, 0, c.tilt);
       c.tag.visible = !h;
       c.tag.position.copy(o.position);
       c.tag.position.y += 0.6;
       c.tag.quaternion.copy(camera.quaternion);
+    });
+    const s = group.getState().round;
+    const playing = s?.phase === "play" || s?.phase === "count";
+    const mark = (o: T.Object3D, place: Place, h: number) => {
+      o.position.set(place[0], place[1] + h, place[2]);
+    };
+    function attach(o: T.Object3D, id: number) {
+      const owner = id === me ? local : cats[id]?.cat;
+      if (!owner) {
+        o.visible = false;
+        return;
+      }
+      if (o.parent !== owner.head) owner.head.add(o);
+      if (o === crown) {
+        o.position.set(0, 0.13, 0);
+        o.scale.setScalar(0.78);
+        o.rotation.set(0, 0, -0.1);
+      } else {
+        o.position.set(-0.04, -0.056, -0.139);
+        o.rotation.set(0, 0, -1.34);
+        o.scale.setScalar(0.83);
+      }
+    }
+    function ground(o: T.Object3D) {
+      if (o.parent !== scene) scene.add(o);
+      o.scale.setScalar(1);
+      o.rotation.set(0, 0, 0);
+    }
+    vase.visible = crown.visible = goal.visible = finish.visible = false;
+    for (const flower of blooms) flower.visible = false;
+    if (!playing || !s) return;
+    if (s.mode === "crown") {
+      crown.visible = true;
+      if (s.holder < 0) {
+        ground(crown);
+        mark(crown, s.door, 0.48);
+        crown.rotation.y = d.t * 2;
+      } else attach(crown, s.holder);
+      return;
+    }
+    const done = s.items.every((n) => n === -2);
+    vase.visible = true;
+    mark(vase, s.basket, 0);
+    goal.visible = !done;
+    finish.visible = done;
+    mark(goal, s.basket, 0.86);
+    mark(finish, s.door, 0.9);
+    goal.quaternion.copy(camera.quaternion);
+    finish.quaternion.copy(camera.quaternion);
+    blooms.forEach((flower, j) => {
+      flower.visible = true;
+      const id = s.items[j];
+      if (id >= 0) {
+        attach(flower, id);
+        return;
+      }
+      ground(flower);
+      if (id === -2) {
+        mark(flower, s.basket, 0.28);
+        flower.position.x += (j - 1.5) * 0.043;
+        flower.position.y += (j % 2) * 0.055;
+      } else if (id < 0)
+        mark(flower, s.flowers[j], 0.12 + 0.05 * Math.sin(d.t * 3 + j));
+
+      flower.quaternion.copy(camera.quaternion);
+      flower.rotateZ(
+        id === -2 ? (1.5 - j) * 0.39 : 0.16 * Math.sin(j * 3 + d.t * 2),
+      );
     });
   };
 }

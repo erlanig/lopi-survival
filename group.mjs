@@ -15,6 +15,7 @@ const code =
     { length: 3 },
     () => "ABCDEFGHJKMNPQRSTUVWXYZ"[Math.floor(Math.random() * 23)],
   ).join("");
+const tokens = Array.from({ length: 5 }, (_, i) => String(i + 1).repeat(32));
 const list = [],
   data = [];
 try {
@@ -28,7 +29,14 @@ try {
     const result = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(Error("timeout seat")), 9000);
       ws.once("open", () =>
-        ws.send(JSON.stringify({ group: true, host: i === 0, code })),
+        ws.send(
+          JSON.stringify({
+            group: true,
+            host: i === 0,
+            code,
+            token: tokens[i],
+          }),
+        ),
       );
       ws.once("message", (msg) => {
         clearTimeout(timeout);
@@ -54,6 +62,102 @@ try {
     assert(data[i].some((m) => m.event === "doors" && m.value === 32));
   }
   console.log("Four seats, capacity, movement and door sync OK");
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const send = (i, msg) => list[i].send(JSON.stringify(msg));
+  const latest = (i) => data[i].findLast((m) => m.event === "round")?.round;
+  async function until(ok, label) {
+    for (let n = 0; n < 150; n++) {
+      if (ok()) return;
+      await delay(70);
+    }
+    throw Error(label + " " + JSON.stringify(latest(0)));
+  }
+  const all = (ok) => [0, 1, 2, 3].every((i) => ok(latest(i)));
+  const pose = (i, p) => send(i, { pose: [...p.slice(0, 3), 0, 0, 0, 0] });
+  send(0, { type: "door", index: 0, open: true });
+  send(2, { type: "door", index: 2, open: true });
+  await until(
+    () =>
+      data
+        .slice(0, 4)
+        .every((q) => q.findLast((m) => m.event === "doors")?.value === 37),
+    "door merge",
+  );
+  async function start(mode) {
+    const prev = latest(0).id;
+    send(0, { type: "select", mode, id: prev });
+    await until(
+      () => all((s) => s?.mode === mode && s.phase === "vote"),
+      "vote",
+    );
+    const id = latest(0).id;
+    for (let i = 0; i < 4; i++) send(i, { type: "ready", ready: true, id });
+    await until(() => all((s) => s.phase === "play"), "play");
+    send(0, { type: "select", mode: "free", id: prev });
+  }
+  await start("bouquet");
+  const r = latest(0);
+  r.flowers.forEach((p, i) => pose(i, p));
+  await until(() => all((s) => s.items.join() === "0,1,2,3"), "collect");
+  list[2].close();
+  await until(() => latest(0).waiting.includes(2), "disconnect");
+  const left = latest(0).left;
+  await delay(650);
+  assert.equal(latest(0).left, left);
+  const again = (list[2] = new WebSocket(
+    origin.replace(/^http/, "ws") + "/api/room",
+    { origin },
+  ));
+  again.on("message", (buf) => data[2].push(JSON.parse(buf)));
+  again.on("open", () =>
+    send(2, { group: true, host: false, code, token: tokens[2], rejoin: true }),
+  );
+  await until(
+    () =>
+      data[2].filter((m) => m.event === "seat" && m.slot === 2).length === 2,
+    "rejoin",
+  );
+  for (let i = 0; i < 4; i++) pose(i, r.basket);
+  await until(() => all((s) => s.score.join() === "1,1,1,1"), "deliver");
+  for (let i = 0; i < 4; i++) pose(i, r.door);
+  await until(() => all((s) => s.phase === "done" && s.win), "finale");
+  console.log("Four-player bouquet, reconnect, frozen timer, shared result OK");
+  await start("crown");
+  for (let t = 0; t < 6; t++) {
+    pose(1, r.door);
+    await delay(420);
+  }
+  await until(() => all((s) => s.holder === 1), "crown");
+  pose(1, r.door);
+  pose(3, r.door);
+  await until(() => all((s) => s.holder === 3 && s.score[3] > 0), "tag");
+  send(0, { type: "select", mode: "free", id: latest(0).id });
+  await until(() => all((s) => s.phase === "free"), "free roam");
+  console.log(
+    "Mode change, crown steal, shared scores and return to free roam OK",
+  );
+  send(0, { type: "bye" });
+  await until(
+    () =>
+      data[1].findLast((m) => m.event === "members")?.seats.join() === "1,2,3",
+    "host left",
+  );
+  send(1, { type: "select", mode: "bouquet", id: latest(1).id });
+  await until(() => latest(1).phase === "vote", "new leader");
+  for (let i = 1; i < 4; i++)
+    send(i, { type: "ready", ready: true, id: latest(1).id });
+  await until(
+    () =>
+      [1, 2, 3].every(
+        (i) =>
+          latest(i).phase === "play" && latest(i).players.join() === "1,2,3",
+      ),
+    "three players",
+  );
+  console.log(
+    "Three players started a new mission after the original host left",
+  );
+  for (let i = 1; i < 4; i++) send(i, { type: "bye" });
 } finally {
   for (const ws of list) ws.close();
   await s?.close();

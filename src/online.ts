@@ -10,6 +10,7 @@ import {
   zoneAt,
   duration,
 } from "./activities";
+import { syncDoor } from "./party";
 import { vases, vaseKey } from "./flowers";
 import { atRoost, fruit } from "./orchard";
 import { adventure, catalog, playAdventure } from "./adventures";
@@ -99,6 +100,7 @@ export function doors() {
 }
 export function moveDoor(index: number, open: boolean) {
   if (index < 0 || index > 5) return;
+  if (!net.active) syncDoor(index, open);
   const obj = net.active ? net.match : d;
   if (net.active && !net.host) send("door", { index, open });
   obj.doors = open ? obj.doors | (1 << index) : obj.doors & ~(1 << index);

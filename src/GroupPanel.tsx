@@ -1,0 +1,158 @@
+import { action, group, names, reward, type Round } from "./party";
+import { mode, d } from "./day";
+
+const title = {
+  crown: "Rebut Mahkota",
+  bouquet: "Buket untuk Melati",
+  free: "Jelajah bebas",
+};
+function instruction(s: Round, i: number) {
+  if (s.phase === "free") return "Pilih permainan";
+  if (s.phase === "done") return s.win ? "Lihat hasil" : "Waktu habis";
+  if (s.waiting.length)
+    return "Menunggu " + s.waiting.map((n) => names[n]).join(", ");
+  if (s.phase === "vote")
+    return s.ready.includes(i) ? "Menunggu teman" : "Tekan untuk siap";
+  if (s.phase === "count") return "Mulai dalam " + Math.ceil(s.left / 1000);
+  if (s.mode === "crown")
+    return s.holder < 0
+      ? "Ambil di pintu taman"
+      : s.holder === i
+        ? "Lari! " + Math.floor(s.score[i] / 1000) + "/30 dtk"
+        : "Kejar " + names[s.holder];
+  if (s.items.every((n) => n === -2))
+    return "Pintu taman · " + s.together + "/" + s.players.length;
+  if (s.items.includes(i)) return "Bawa ke sofa";
+  const next = s.flowers
+    .filter((_, k) => s.items[k] === -1)
+    .sort(
+      (a, b) =>
+        Math.hypot(d.x - a[0], d.z - a[2], d.y - a[1]) -
+        Math.hypot(d.x - b[0], d.z - b[2], d.y - b[1]),
+    )[0];
+  return next ? "Bunga · " + next[3] : "Tunggu di pintu taman";
+}
+export function GroupButton({ open }: { open: () => void }) {
+  const { round: s, slot, count, code, recovering } = group();
+  return (
+    <button
+      className="where groupButton"
+      onClick={open}
+      aria-label="Permainan grup"
+    >
+      <b>
+        {!s || s.phase === "free"
+          ? code + " · " + count + "/4"
+          : title[s.mode] +
+            (s.phase === "play"
+              ? " · " + Math.ceil(s.left / 1000) + " dtk"
+              : "")}
+      </b>
+      <small>
+        {recovering ? "Menyambung kembali…" : s && instruction(s, slot)}
+      </small>
+    </button>
+  );
+}
+export function GroupPanel() {
+  const { round: s, slot, seats, code, recovering } = group();
+  if (!s || recovering) return <p>Menyambung ke grup…</p>;
+  const host = slot === seats[0],
+    ready = s.ready.includes(slot);
+  const active = s.phase === "play" || s.phase === "count";
+  const top = Math.max(...s.score);
+  return (
+    <section className="groupPanel">
+      <strong>
+        Grup {code} · {title[s.mode]}
+      </strong>
+      <p>
+        {s.phase === "done"
+          ? s.win
+            ? s.mode === "bouquet"
+              ? "Melati menerima buket kalian. “Kalian ingat bunga kesukaanku!”"
+              : "Juara · " +
+                s.players
+                  .filter((i) => s.score[i] === top)
+                  .map((i) => names[i])
+                  .join(" & ")
+            : "Waktu habis"
+          : s.mode === "bouquet"
+            ? "Lan ingin memberi Melati kejutan. Dekati bunga di kebun, rumput, depan Raize dan karpet atas. Antar satu per satu ke sofa, lalu berkumpul di pintu taman."
+            : s.mode === "crown"
+              ? "Ambil mahkota di pintu taman. Sentuh pemegangnya untuk merebut. Kumpulkan 30 detik atau unggul saat waktu habis. Jika bersembunyi, mahkota kembali ke pintu."
+              : "Ajak 2–4 pemain. Semua harus siap sebelum mulai."}
+      </p>
+      {seats.map((i) => (
+        <div className="groupMember" key={i}>
+          <b>
+            {names[i]}
+            {i === slot ? " (kamu)" : ""}
+            {i === seats[0] ? " ★" : ""}
+          </b>
+          <span>
+            {s.phase === "vote"
+              ? s.ready.includes(i)
+                ? "Siap"
+                : "Belum siap"
+              : s.mode === "crown"
+                ? (s.score[i] / 1000).toFixed(1) + " dtk"
+                : s.mode === "bouquet"
+                  ? s.items.includes(i)
+                    ? "Membawa bunga"
+                    : s.score[i] + " diantar"
+                  : ""}
+          </span>
+        </div>
+      ))}
+      {s.phase === "done" && s.win && <p>+{reward(s, slot)} koin</p>}
+      {active && (
+        <p>
+          {instruction(s, slot)} · {Math.ceil(s.left / 1000)} dtk
+        </p>
+      )}
+      {s.phase === "vote" && (
+        <button
+          className="primary"
+          disabled={seats.length < 2}
+          onClick={() => {
+            action({ type: "ready", ready: !ready });
+            if (!ready) mode("play");
+          }}
+        >
+          {ready
+            ? "Batal siap"
+            : seats.length < 2
+              ? "Menunggu teman"
+              : "Saya siap"}
+        </button>
+      )}
+      {host && !active && (
+        <div>
+          {(["crown", "bouquet"] as const).map((k) =>
+            s.phase === "vote" && s.mode === k ? null : (
+              <button
+                key={k}
+                className="daily"
+                onClick={() => action({ type: "select", mode: k })}
+              >
+                {s.phase === "done" && s.mode === k ? "Main lagi" : title[k]}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+      {host && s.phase !== "free" && (
+        <button
+          className="link"
+          onClick={() => action({ type: "select", mode: "free" })}
+        >
+          {active ? "Akhiri ronde · " : ""}Jelajah bebas
+        </button>
+      )}
+      {!host && s.phase === "free" && (
+        <small>{names[seats[0]]} memilih permainan</small>
+      )}
+    </section>
+  );
+}

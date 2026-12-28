@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { setupGroup } from "../groupRules.js";
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 
@@ -22,7 +23,7 @@ function list(ws) {
   }
   for (const [code, g] of groups) {
     const count = g.seats.filter(Boolean).length;
-    if (g.listed && count && g.tokens.includes(null))
+    if (g.listed && !g.locked && count && g.tokens.includes(null))
       entries.push({ code, game: 12, group: true, count });
   }
   ws.send(JSON.stringify({ event: "rooms", entries: entries.slice(-100) }));
@@ -41,6 +42,7 @@ function broadcast(g, data) {
       peer.send(JSON.stringify(data));
 }
 function members(g) {
+  g.updateMembers();
   broadcast(g, {
     event: "members",
     seats: g.seats.flatMap((p, i) => (p ? [i] : [])),
@@ -125,11 +127,25 @@ wss.on("connection", (ws) => {
       }
       if (msg?.type === "ping") return send(ws, "pong");
       if (
+        msg?.type === "door" &&
+        Number.isInteger(msg.index) &&
+        msg.index >= 0 &&
+        msg.index < 6 &&
+        typeof msg.open === "boolean"
+      ) {
+        const bit = 1 << msg.index;
+        group.doors = msg.open ? group.doors | bit : group.doors & ~bit;
+        return broadcast(group, { event: "doors", value: group.doors });
+      }
+      if (msg?.type === "select" || msg?.type === "ready")
+        return group.roundAction(side, msg);
+      if (
         !Array.isArray(msg?.pose) ||
         msg.pose.length !== 7 ||
         !msg.pose.every((v) => Number.isFinite(v) && Math.abs(v) < 10000)
       )
         return;
+      group.recordPose(side, msg.pose);
       broadcast(group, { event: "pose", slot: side, pose: msg.pose });
       if (Number.isInteger(msg.doors) && msg.doors >= 0 && msg.doors < 64) {
         group.doors = msg.doors;
@@ -155,6 +171,8 @@ wss.on("connection", (ws) => {
         doors: 0,
         seats: Array(4).fill(null),
       };
+      if (!g.updateMembers) setupGroup(g, broadcast, changed);
+      if (g.locked && !msg.rejoin) return ws.close(1008);
       g.listed ??= msg.listed === true;
       g.tokens ??= Array(4).fill(null);
       g.timers ??= Array(4).fill(null);
@@ -165,7 +183,7 @@ wss.on("connection", (ws) => {
       side =
         msg.rejoin && token ? g.tokens.indexOf(token) : g.tokens.indexOf(null);
 
-      if (side < 0) return ws.close(1008);
+      if (side < 0 || (msg.rejoin && !token)) return ws.close(1008);
       clearTimeout(idle);
       group = g;
       groups.set(code, g);
@@ -281,7 +299,10 @@ wss.on("connection", (ws) => {
       const release = () => {
         if (group.seats[side] || groups.get(group.code) !== group) return;
         group.tokens[side] = null;
-        if (!group.tokens.some(Boolean)) groups.delete(group.code);
+        if (!group.tokens.some(Boolean)) {
+          group.dispose();
+          groups.delete(group.code);
+        } else group.updateMembers();
         changed();
       };
       if (typeof group.tokens[side] === "string") {

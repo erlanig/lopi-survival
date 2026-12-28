@@ -1563,3 +1563,54 @@ h3 {
   padding: 5px 0;
   border-top: 1px solid #efcfaf;
 }
+
+.where.groupButton {
+  width: max-content;
+  max-width: 46vw;
+  white-space: normal;
+  pointer-events: auto;
+  display: grid;
+  gap: 1px;
+  top: 3%;
+  border: 2px solid #fff9e9;
+  padding: 7px 15px;
+  height: auto;
+  line-height: 1.25;
+  box-shadow: 0 4px 12px #58371a33;
+}
+.groupButton small {
+  color: #be2859;
+  font-size: 12px;
+}
+.groupPanel {
+  background: #fff0d9;
+  border-radius: 18px;
+  padding: 12px;
+  font-size: 14px;
+}
+.groupPanel p {
+  margin: 8px 0;
+}
+.groupMember {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #eaceb4;
+  padding: 5px;
+}
+.groupMember span {
+  color: #985034;
+}
+.groupPanel .daily {
+  margin: 5px;
+}
+@media (max-width: 620px) {
+  .where.groupButton {
+    top: 18%;
+    padding: 5px 10px;
+  }
+}
+
+.where.groupButton:hover:enabled,
+.where.groupButton:active {
+  transform: translateX(-50%);
+}

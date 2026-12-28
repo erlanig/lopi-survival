@@ -1,0 +1,92 @@
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+import { WebSocket } from "ws";
+import assert from "node:assert/strict";
+const live = process.argv.includes("--live");
+const server = live
+  ? null
+  : await createServer({ server: { host: "127.0.0.1", port: 5245 } });
+await server?.listen();
+const origin = live
+  ? "https://lopi-survival.vercel.app"
+  : new URL(server.resolvedUrls.local[0]).origin;
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--enable-unsafe-swiftshader"],
+});
+const p = await browser.newPage({
+  viewport: { width: 844, height: 390 },
+  hasTouch: true,
+});
+p.setDefaultTimeout(45000);
+const errors = [];
+p.on("pageerror", (e) => {
+  console.error(e.message);
+  errors.push(e.message);
+});
+const press = (name) => p.getByRole("button", { name, exact: true }).tap();
+const clients = [];
+try {
+  await p.goto(origin);
+  await press("Main online");
+  await p.getByText(/Jelajah grup ·/).click();
+  await press("Buat grup");
+  const hud = p.locator(".groupButton");
+  await hud.waitFor();
+  const code = (await hud.innerText()).slice(0, 7);
+  for (let i = 1; i < 4; i++) {
+    const ws = new WebSocket(origin.replace(/^http/, "ws") + "/api/room", {
+      origin,
+    });
+    clients.push(ws);
+    ws.on("open", () =>
+      ws.send(JSON.stringify({ code, group: true, host: false })),
+    );
+    let voted = 0;
+    ws.on("message", (msg) => {
+      const r = JSON.parse(msg).round;
+      if (r?.phase === "vote" && voted !== r.id) {
+        voted = r.id;
+        ws.send(JSON.stringify({ type: "ready", id: r.id, ready: true }));
+      }
+    });
+  }
+  await hud.filter({ hasText: "4/4" }).waitFor();
+  await press("Permainan grup");
+  await press("Buket untuk Melati");
+  await press("Saya siap");
+  await hud.filter({ hasText: "Bunga ·" }).waitFor();
+  console.log("Touch vote and shared mission started");
+  if (!live) {
+    await p.evaluate(async () => {
+      window.party = (await import("/src/party.ts")).group;
+      window.gameDay = await import("/src/day.ts");
+    });
+    const pos = await p.evaluate(
+      () => window.party.getState().round.flowers[1],
+    );
+    await p.evaluate(
+      ([x, y, z]) => Object.assign(window.gameDay.d, { x, y, z }),
+      pos,
+    );
+    await hud.filter({ hasText: "Bawa ke sofa" }).waitFor();
+    console.log("Browser pickup OK");
+  }
+  await p.screenshot({ path: process.env.TEMP + "/lopi-group-preview.png" });
+  await press("Permainan grup");
+  await p.getByText(/Akhiri ronde/).tap();
+  await press("Rebut Mahkota");
+  await press("Saya siap");
+  await hud.filter({ hasText: "Ambil di pintu taman" }).waitFor();
+  await press("Permainan grup");
+  await press("Menu utama");
+  assert.deepEqual(errors, []);
+  console.log("Touch mode switch and exit passed");
+} catch (e) {
+  console.error((await p.locator("body").innerText()).slice(0, 380));
+  throw e;
+} finally {
+  for (const ws of clients) ws.close();
+  await browser.close();
+  await server?.close();
+}

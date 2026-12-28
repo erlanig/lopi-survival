@@ -41,6 +41,7 @@ import {
   roam,
   exitOnline,
 } from "./day";
+import { GroupButton, GroupPanel } from "./GroupPanel";
 import { group, leaveGroup } from "./party";
 import { dailyActivity } from "./events";
 import { sunrise } from "./morning";
@@ -583,7 +584,9 @@ function App() {
               </span>
             </button>
           )}
-          {d.vet ? (
+          {party.slot >= 0 ? (
+            <GroupButton open={pause} />
+          ) : d.vet ? (
             <button
               type="button"
               className="where vetHint"
@@ -607,12 +610,7 @@ function App() {
             </button>
           ) : (
             <div className="where">
-              <Coins size={16} />{" "}
-              {party.slot >= 0
-                ? party.recovering
-                  ? "Menyambung kembali ke grup…"
-                  : party.code + " · " + party.count + "/4"
-                : p.coins + " · " + zoneName(d.x, d.y, d.z)}
+              <Coins size={16} /> {p.coins + " · " + zoneName(d.x, d.y, d.z)}
             </div>
           )}{" "}
           {!away() && alternate && (
@@ -756,7 +754,14 @@ function App() {
                 <X />
               </button>
             )}
-            <h2>{panel || (m === "pause" ? "Jeda" : "Pemilik pulang!")}</h2>
+            <h2>
+              {panel ||
+                (m === "pause"
+                  ? party.slot >= 0
+                    ? "Permainan grup"
+                    : "Jeda"
+                  : "Pemilik pulang!")}
+            </h2>
             {panel === "Kisah Lopi" && (
               <>
                 <p>15 episode · {p.serialChoices.length} selesai</p>
@@ -1063,6 +1068,7 @@ function App() {
             )}
             {!panel && m === "pause" && (
               <>
+                {party.slot >= 0 && <GroupPanel />}
                 <p>
                   {d.saga ? "Episode " + d.saga : "Hari " + d.day} • {p.coins}{" "}
                   koin
