@@ -97,10 +97,44 @@ try {
   }
   await start("bouquet");
   const r = latest(0);
+  const authority = () => data[0].findLast((m) => m.event === "authority");
+  pose(2, r.flowers[2]);
+  await until(() => authority()?.pilot === 2, "authority");
+  const objects = Array.from({ length: 16 }, (_, i) => [
+    0,
+    0.13,
+    0,
+    0,
+    0,
+    0,
+    1,
+    ...(i === 0 || i >= 10 ? [0] : []),
+  ]);
+  const velocity = objects.map(() => [1, 0, 0, 0, 0, 0]);
+  const frame = {
+    type: "world",
+    lease: authority().lease,
+    objects,
+    velocity,
+    fallen: [],
+  };
+  send(2, frame);
+  await until(() => data[0].some((m) => m.event === "world"), "physics");
+  send(3, { type: "pushProp", index: 1 });
+  await until(
+    () => data[2].some((m) => m.event === "pushProp" && m.slot === 3),
+    "push",
+  );
   r.flowers.forEach((p, i) => pose(i, p));
   await until(() => all((s) => s.items.join() === "0,1,2,3"), "collect");
   list[2].close();
   await until(() => latest(0).waiting.includes(2), "disconnect");
+  pose(0, r.flowers[0]);
+  await until(() => authority()?.pilot === 0, "handoff");
+  assert.deepEqual(authority().frame.velocity, velocity);
+  assert.deepEqual(authority().frame.objects, objects);
+  assert.notEqual(authority().lease, frame.lease);
+  console.log("Shared frame, push and handoff OK");
   const left = latest(0).left;
   await delay(650);
   assert.equal(latest(0).left, left);

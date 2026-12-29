@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { worldSync } from "../groupWorld.js";
 import { setupGroup } from "../groupRules.js";
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
@@ -126,6 +127,8 @@ wss.on("connection", (ws) => {
         return ws.close(1000);
       }
       if (msg?.type === "ping") return send(ws, "pong");
+      if (msg?.type === "world" || msg?.type === "pushProp")
+        return group.worldMessage(side, msg);
       if (
         msg?.type === "door" &&
         Number.isInteger(msg.index) &&
@@ -137,7 +140,7 @@ wss.on("connection", (ws) => {
         group.doors = msg.open ? group.doors | bit : group.doors & ~bit;
         return broadcast(group, { event: "doors", value: group.doors });
       }
-      if (msg?.type === "select" || msg?.type === "ready")
+      if (["select", "ready", "inspect", "hideTime"].includes(msg?.type))
         return group.roundAction(side, msg);
       if (
         !Array.isArray(msg?.pose) ||
@@ -146,7 +149,7 @@ wss.on("connection", (ws) => {
       )
         return;
       group.recordPose(side, msg.pose);
-      broadcast(group, { event: "pose", slot: side, pose: msg.pose });
+      group.worldPose(side, msg.pose, msg.crate, msg.air);
       if (Number.isInteger(msg.doors) && msg.doors >= 0 && msg.doors < 64) {
         group.doors = msg.doors;
         broadcast(group, { event: "doors", value: group.doors });
@@ -170,7 +173,10 @@ wss.on("connection", (ws) => {
         doors: 0,
         seats: Array(4).fill(null),
       };
-      if (!g.updateMembers) setupGroup(g, broadcast, changed);
+      if (!g.updateMembers) {
+        setupGroup(g, broadcast, changed);
+        worldSync(g, broadcast);
+      }
       if (g.locked && !msg.rejoin) return ws.close(4009, "round active");
       g.listed ??= msg.listed === true;
       g.tokens ??= Array(4).fill(null);
@@ -194,6 +200,7 @@ wss.on("connection", (ws) => {
       prev?.close(1000);
       changed();
       ws.send(JSON.stringify({ event: "seat", slot: side }));
+      g.worldJoin(side);
       members(g);
       ws.send(JSON.stringify({ event: "doors", value: g.doors }));
       return;

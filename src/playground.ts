@@ -1,3 +1,12 @@
+import {
+  group,
+  groupSeek,
+  groupHunter,
+  action as groupAction,
+  peers,
+  crates,
+  frozen,
+} from "./party";
 import { atRoost, treeClimb } from "./orchard";
 import { nook, nooks } from "./online";
 import { floodHeight, objective } from "./adventures";
@@ -40,7 +49,7 @@ function makeCrate(scene: T.Scene) {
   return g;
 }
 export function secondary() {
-  if (d.carried || d.sleep || (blind() && net.active)) return "";
+  if (frozen() || d.carried || d.sleep || (blind() && net.active)) return "";
   if (
     (hidden() === 9 || (!hidden() && atRoost(d))) &&
     (!net.active || net.game === 1 || net.game === 12)
@@ -141,6 +150,10 @@ export function playground(scene: T.Scene) {
   const keepsake = net.active ? null : keepsakes(scene);
   const local = makeCrate(scene),
     remote = makeCrate(scene);
+  const companions =
+    group.getState().slot >= 0
+      ? Array.from({ length: 4 }, () => makeCrate(scene))
+      : [];
   const renderCoins = coinField(scene);
   const ring = put(
     scene,
@@ -181,8 +194,13 @@ export function playground(scene: T.Scene) {
           0.016,
         );
     }
+  const inspect = (spot: number) =>
+    groupHunter()
+      ? groupAction({ type: "inspect", spot })
+      : searchVehicle(spot);
   const isHunter = () =>
-    net.active && net.game === 1 && net.match.seeker === net.slot;
+    groupHunter() ||
+    (net.active && net.game === 1 && net.match.seeker === net.slot);
   const visits: [number, number, string, string][] = [
     [
       -2.55,
@@ -206,6 +224,14 @@ export function playground(scene: T.Scene) {
       : -1;
   function prompt() {
     const index = stop();
+    if (
+      groupHunter() &&
+      [...peers.values()].some(
+        (p) =>
+          p[6] === 8 && Math.hypot(p[0] - d.x, p[1] - d.y, p[2] - d.z) < 0.94,
+      )
+    )
+      return "Cek kardus";
     if (index >= 0) return visits[index][2];
     if (net.active && blind()) return "";
     const h = hidden(),
@@ -213,8 +239,15 @@ export function playground(scene: T.Scene) {
     if (!h && d.saga && !d.vet && !d.morning && storyPrompt())
       return storyPrompt();
     if (h >= 10) return "Keluar persembunyian";
-    if (!h && net.active && net.game === 1 && nook(d) >= 0)
+    if (!h && (groupSeek() || (net.active && net.game === 1)) && nook(d) >= 0)
       return (isHunter() ? "Periksa " : "Sembunyi · ") + nooks[nook(d)][3];
+    if (
+      group.getState().slot >= 0 &&
+      !h &&
+      ["tag", "zones"].includes(group.getState().round?.mode ?? "") &&
+      group.getState().round?.phase === "play"
+    )
+      return !climb.prompt() ? "" : climb.prompt();
     if (h === 9) return "Keluar kandang";
     if (!h && atRoost(d) && (!net.active || net.game === 1 || net.game === 12))
       return isHunter() ? "Periksa kandang" : "Masuk kandang";
@@ -266,16 +299,21 @@ export function playground(scene: T.Scene) {
       conceal(0);
       return true;
     }
-    if (net.active && net.game === 1 && nook(d) >= 0 && !hidden()) {
+    if (
+      id !== "Cek kardus" &&
+      (groupSeek() || (net.active && net.game === 1)) &&
+      nook(d) >= 0 &&
+      !hidden()
+    ) {
       const spot = nook(d) + 10;
-      if (isHunter()) searchVehicle(spot);
+      if (isHunter()) inspect(spot);
       else conceal(spot);
       return true;
     }
     if (climb.begin(id)) return true;
     if (id === "Periksa kandang") {
       moveDoor(5, true);
-      searchVehicle(9);
+      inspect(9);
       return true;
     }
     if (id === "Masuk kandang" || id === "Keluar kandang") {
@@ -303,13 +341,13 @@ export function playground(scene: T.Scene) {
       return true;
     }
     if (id === "Cek kardus") {
-      searchVehicle(8);
+      inspect(8);
       return true;
     }
     if (idx >= 0) {
       if (isHunter()) {
         moveDoor(idx, true);
-        searchVehicle(idx + 3);
+        inspect(idx + 3);
       } else if (doors() & (1 << idx)) {
         conceal(idx + 3);
         moveDoor(idx, false);
@@ -332,11 +370,41 @@ export function playground(scene: T.Scene) {
         const x = d.x - 0.54 * Math.sin(angle),
           z = d.z - 0.54 * Math.cos(angle),
           y = floor(x, d.y + 0.07, z);
-        if (ground && free(x, y, z, 0.28, 0.414)) {
+        const stack = [...crates.values()].find(
+          (b) =>
+            !b[3] &&
+            Math.hypot(x - b[0], z - b[2]) < 0.32 &&
+            Math.abs(b[1] - d.y) < 0.14,
+        );
+        if (
+          ground &&
+          stack &&
+          free(stack[0], stack[1] + 0.41, stack[2], 0.29, 0.42)
+        ) {
+          d.crate.splice(0, 4, stack[0], stack[1] + 0.41, stack[2], 0);
+          tone(193, 0.2, 90);
+        } else if (
+          ground &&
+          free(x, y, z, 0.29, 0.42) &&
+          ![...peers.values()].some(
+            (p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) < 0.49,
+          )
+        ) {
           d.crate.splice(0, 4, x, y, z, 0);
           tone(168, 0.25, 80);
         } else notify("Cari ruang kosong untuk menaruh kardus.");
       } else {
+        if (
+          [...crates.values()].some(
+            (b) =>
+              !b[3] &&
+              b[1] > d.crate[1] + 0.3 &&
+              Math.hypot(b[0] - d.crate[0], b[2] - d.crate[2]) < 0.38,
+          )
+        ) {
+          notify("Angkat kardus atas dulu.");
+          return;
+        }
         d.crate[3] = 1;
         tone();
       }
@@ -400,6 +468,24 @@ export function playground(scene: T.Scene) {
       beacon.scale.set(r, net.game === 7 ? 0.09 : 1, r);
       if (net.game === 7) beacon.position.y = 0.07;
     }
+    companions.forEach((o, i) => {
+      const b = crates.get(i),
+        p = peers.get(i);
+      o.visible = !!(b && p && (!b[3] || !p[6] || p[6] === 8));
+      if (!b || !p || !o.visible) return;
+      const held = !!b[3],
+        covered = p[6] === 8,
+        r = covered ? 0 : 0.32;
+      o.scale.setScalar(!held ? 1 : covered ? 1.14 : 0.67);
+      o.rotation.y = held ? p[3] : 0;
+      if (held)
+        o.position.set(
+          p[0] - Math.sin(p[3]) * r,
+          p[1] + (covered ? 0 : 0.121),
+          p[2] - Math.cos(p[3]) * r,
+        );
+      else o.position.fromArray(b);
+    });
     for (const [i, crate] of [local, remote].entries()) {
       if (i && !net.active) {
         crate.visible = false;

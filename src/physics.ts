@@ -1,3 +1,4 @@
+import { group, shared, peers, freshPeer, worldSend, crates } from "./party";
 import { flowerRack, vases, vaseKey } from "./flowers";
 import { fruit } from "./orchard";
 import { put, cyl, egg } from "./model";
@@ -123,6 +124,38 @@ export function dynamics(room: ReturnType<typeof house>) {
     indexes.set(collider.handle, i);
     return rb;
   });
+  // Boxes are kinematic supports, so a prop can land on a stack.
+  const supports = Array.from({ length: 4 }, () =>
+    sim.createCollider(
+      R.ColliderDesc.cuboid(0.285, 0.205, 0.305).setEnabled(false),
+    ),
+  );
+  function updateBoxes() {
+    const me = group.getState().slot;
+    supports.forEach((collider, i) => {
+      const b =
+        me >= 0
+          ? i === me
+            ? d.crate
+            : crates.get(i)
+          : i === 0
+            ? d.crate
+            : i === 1 && net.active
+              ? net.remote.crate
+              : null;
+      const resting = !!b && b[3] === 0;
+      if (resting && b) {
+        const p = collider.translation();
+        if (
+          p.x !== Math.fround(b[0]) ||
+          p.z !== Math.fround(b[2]) ||
+          p.y !== Math.fround(b[1] + 0.205)
+        )
+          collider.setTranslation({ x: b[0], y: b[1] + 0.205, z: b[2] });
+      }
+      if (collider.isEnabled() !== resting) collider.setEnabled(resting);
+    });
+  }
   const fragile = (i: number) => i === 0 || i >= first;
   const velocities = objects.map(() => new T.Vector3());
   function impact(handle: number, other: number) {
@@ -233,7 +266,12 @@ export function dynamics(room: ReturnType<typeof house>) {
   function tap(i: number, slot: number, manual: boolean, speed: number) {
     const b = bodies[i],
       p = b.translation();
-    const actor = slot === 0 ? d : net.remote;
+    const peer = slot >= 2 ? peers.get(slot - 2) : null;
+    const actor = peer
+      ? { x: peer[0], y: peer[1], z: peer[2], a: peer[3] }
+      : slot === 0
+        ? d
+        : net.remote;
     const x = p.x - actor.x,
       z = p.z - actor.z,
       r = Math.hypot(x, z);
@@ -251,7 +289,7 @@ export function dynamics(room: ReturnType<typeof house>) {
     let dx = x / Math.max(0.01, r),
       dz = z / Math.max(0.01, r);
     if (manual || r < 0.04) {
-      const yaw = slot === 0 ? d.yaw : net.remote.a;
+      const yaw = slot === 0 ? d.yaw : (peer?.[3] ?? net.remote.a);
       dx = [-0.92, 0.22, 0.96, -Math.sin(yaw)][i] ?? -Math.sin(yaw);
       dz = [0.39, 0.97, 0.23, -Math.cos(yaw)][i] ?? -Math.cos(yaw);
     }
@@ -278,10 +316,23 @@ export function dynamics(room: ReturnType<typeof house>) {
         { x: p.x - dz * 0.024, y: p.y + 0.037, z: p.z + dx * 0.024 },
         true,
       );
+    } else if (!manual) {
+      // A glancing contact transfers less energy than running straight at a prop.
+      const a = peer?.[3] ?? (slot === 0 ? d.yaw : net.remote.a);
+      const approach = Math.max(0, -Math.sin(a) * dx - Math.cos(a) * dz);
+      const strength =
+        b.mass() *
+        Math.min(
+          4.8,
+          (0.18 + speed * (0.5 + 0.9 * approach)) * (i === 3 ? 1.55 : 1),
+        );
+      b.applyImpulseAtPoint(
+        { x: dx * strength, y: 0.12 * strength, z: dz * strength },
+        { x: p.x - dz * 0.026, y: p.y + top * 0.56, z: p.z + dx * 0.026 },
+        true,
+      );
     } else {
-      const f =
-        i === 0 && !manual ? Math.min(power, 0.45 + speed * 1.33) : power;
-      b.setLinvel({ x: dx * f, y: manual ? 1.04 : 0.49, z: dz * f }, true);
+      b.setLinvel({ x: dx * power, y: 1.04, z: dz * power }, true);
       b.setAngvel(
         i === 1
           ? { x: dz * 2, y: 8, z: -dx * 11 }
@@ -300,12 +351,29 @@ export function dynamics(room: ReturnType<typeof house>) {
   function push(id: string) {
     const i = ids.indexOf(id);
     if (i < 0) return false;
-    if (net.active && !net.host) action(id);
+    if (group.getState().slot >= 0 && shared.pilot !== group.getState().slot)
+      worldSend({ type: "pushProp", index: i });
+    else if (net.active && !net.host) action(id);
     else tap(i, 0, true, 0);
     if (i === 3 && !net.active) interact("Main");
     return true;
   }
+  let lease = -1,
+    frames = 0;
   function step(speed: number) {
+    const { slot } = group.getState();
+    if (slot >= 0) {
+      if (shared.pilot !== slot) return;
+      if (lease !== shared.lease) {
+        lease = shared.lease;
+        reset();
+        shared.velocity.forEach(([x, y, z, a, b, c], i) => {
+          bodies[i].setLinvel({ x, y, z }, true);
+          bodies[i].setAngvel({ x: a, y: b, z: c }, true);
+        });
+      }
+    }
+    updateBoxes();
     if (net.active && !net.host) return;
     if (session !== d) reset();
     clock += 1 / 60;
@@ -332,6 +400,17 @@ export function dynamics(room: ReturnType<typeof house>) {
       if (net.active) tap(i, 1, false, net.remote.v);
     });
 
+    if (slot >= 0) {
+      for (const [id, p] of peers) {
+        if (!freshPeer(id) || p[6]) continue;
+        const push = shared.pushes.get(id);
+        if (push !== undefined) tap(push, id + 2, true, 0);
+        bodies.forEach((_, i) => {
+          if (i !== push) tap(i, id + 2, false, Math.min(3, p[4]));
+        });
+      }
+      shared.pushes.clear();
+    }
     substep();
     substep();
     bodies.forEach((b, i) => {
@@ -356,6 +435,24 @@ export function dynamics(room: ReturnType<typeof house>) {
         if (changed && !net.active) save();
       }
     });
+    if (slot >= 0 && ++frames % 4 === 0) {
+      const velocity = bodies.map((b) => {
+        const v = b.linvel(),
+          w = b.angvel();
+        return [v.x, v.y, v.z, w.x, w.y, w.z].map(
+          (n) => Math.round(n * 1000) / 1000,
+        );
+      });
+      worldSend({
+        type: "world",
+        lease,
+        objects: d.objects.map((row) =>
+          row.map((n) => Math.round(n * 100000) / 100000),
+        ),
+        fallen: d.fallen.filter((n) => ["gelas", "pulpen", "tisu"].includes(n)),
+        velocity,
+      });
+    }
   }
   const shards = put(room.ball.parent!, new T.Group());
   shards.visible = false;
@@ -382,7 +479,15 @@ export function dynamics(room: ReturnType<typeof house>) {
   function render(dt: number) {
     const guest = net.active && !net.host;
     const state = guest ? net.match.objects : d.objects;
-    const k = 1 - Math.exp(-dt * (guest ? 24 : 55));
+    const k =
+      1 -
+      Math.exp(
+        -dt *
+          (guest ||
+          (group.getState().slot >= 0 && shared.pilot !== group.getState().slot)
+            ? 24
+            : 55),
+      );
     objects.forEach((o, i) => {
       const pose = state[i];
       if (!pose) return;

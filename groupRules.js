@@ -1,3 +1,4 @@
+import { prepare, playMatch } from "./groupMatches.js";
 // One simulation per room. Positions come from the clients, but only the
 // server assigns shared objects, advances the clock and settles the score.
 const flowers = [
@@ -21,6 +22,13 @@ export function setupGroup(g, broadcast, changed) {
     mode: "free",
     phase: "free",
     ready: [],
+    hideTime: 30000,
+    grace: 0,
+    seeker: -1,
+    turn: 0,
+    caught: [],
+    clue: "",
+    control: -1,
     players: [],
     score: [0, 0, 0, 0],
     left: 0,
@@ -47,6 +55,7 @@ export function setupGroup(g, broadcast, changed) {
   const finish = (win) => {
     clearInterval(timer);
     state.phase = "done";
+    state.grace = 0;
     state.win = win;
     state.left = 0;
     send();
@@ -66,7 +75,8 @@ export function setupGroup(g, broadcast, changed) {
       s.left -= dt;
       if (s.left <= 0) {
         s.phase = "play";
-        s.left = s.mode === "crown" ? 90000 : 180000;
+        s.left =
+          s.mode === "bouquet" ? 180000 : s.mode === "seek" ? 75000 : 90000;
       }
       send();
       return;
@@ -77,7 +87,10 @@ export function setupGroup(g, broadcast, changed) {
     );
     const pos = (i) => poses[i].p;
     s.left = Math.max(0, s.left - dt);
-    if (s.mode === "crown") {
+    if (["zones", "tag", "seek"].includes(s.mode)) {
+      playMatch(s, dt, poses, finish);
+      if (s.phase === "done") return;
+    } else if (s.mode === "crown") {
       if (!valid.includes(s.holder)) s.holder = -1;
       if (s.holder < 0) {
         const i = valid.find((i) => near(pos(i), door, 0.8));
@@ -128,10 +141,34 @@ export function setupGroup(g, broadcast, changed) {
     const s = state,
       players = active();
     if (msg.id !== s.id) return;
+    if (
+      msg.type === "inspect" &&
+      s.phase === "play" &&
+      s.mode === "seek" &&
+      !s.grace &&
+      s.seeker === i &&
+      Number.isInteger(msg.spot) &&
+      !s.waiting.length
+    ) {
+      s.inspect = msg.spot;
+      return;
+    }
+    if (
+      msg.type === "hideTime" &&
+      i === players[0] &&
+      s.phase === "vote" &&
+      s.mode === "seek" &&
+      [20000, 30000, 60000].includes(msg.value)
+    ) {
+      s.hideTime = msg.value;
+      s.ready = [];
+      send();
+      return;
+    }
     if (msg.type === "select" && i === players[0]) {
       if (msg.mode === "free") return reset();
       if (
-        !["crown", "bouquet"].includes(msg.mode) ||
+        !["crown", "bouquet", "seek", "tag", "zones"].includes(msg.mode) ||
         !["free", "done", "vote"].includes(s.phase)
       )
         return;
@@ -143,12 +180,13 @@ export function setupGroup(g, broadcast, changed) {
       s.ready = s.ready.filter((n) => n !== i);
       if (msg.ready === true) s.ready.push(i);
       if (
-        players.length >= 2 &&
+        players.length >= (s.mode === "zones" ? 4 : 2) &&
         players.every((n) => s.ready.includes(n)) &&
         g.tokens.filter(Boolean).length === players.length
       ) {
         s.phase = "count";
         s.players = players;
+        prepare(s);
         s.left = 3000;
         g.locked = true;
         changed();

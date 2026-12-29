@@ -2,7 +2,15 @@ import { vaseKey } from "./flowers";
 import { storyPrompt } from "./story";
 import { district } from "./district";
 import { lan, askLan, down, visit } from "./lan";
-import { groupCats, group, gardenDistance } from "./party";
+import {
+  groupCats,
+  group,
+  gardenDistance,
+  frozen,
+  groupContact,
+  crates,
+  groupHunter,
+} from "./party";
 import { eventModels, roaming } from "./events";
 import { tickMorning, morningPrompt, snuggle, morningCamera } from "./morning";
 import { playground } from "./playground";
@@ -78,7 +86,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
   loadedScene();
   const climbFocus = new T.Vector3();
   const first = nooks.length - shelters.length + 10;
-  const animateHide = seek ? furniture(scene, world.walls, first) : null;
+  const animateHide =
+    seek || group.getState().slot >= 0
+      ? furniture(scene, world.walls, first)
+      : null;
   let peek = 0,
     origin = 0,
     lastSpot = 0;
@@ -170,6 +181,30 @@ export function game(scene: T.Scene, camera: T.Camera) {
     flight = 0,
     vx = 0,
     vz = 0;
+  // Keep player colliders separate from the fixed map used by Rapier.
+  const cartons = Array.from({ length: 4 }, () => ({
+    x: 0,
+    z: 0,
+    w: 0.57,
+    l: 0.61,
+    b: 0,
+    h: 0,
+  }));
+  const placed: typeof cartons = [];
+  function updateCrates() {
+    placed.length = 0;
+    if (!groupUpdate) return;
+    for (let i = 0; i < 4; i++) {
+      const b = i === group.getState().slot ? d.crate : crates.get(i);
+      if (!b || b[3] !== 0) continue;
+      const c = cartons[i];
+      c.x = b[0];
+      c.z = b[2];
+      c.b = b[1];
+      c.h = c.b + 0.41;
+      placed.push(c);
+    }
+  }
   const inside = (
     o: (typeof world.walls)[number],
     x: number,
@@ -177,13 +212,17 @@ export function game(scene: T.Scene, camera: T.Camera) {
     r = 0.13,
   ) => Math.abs(x - o.x) < o.w / 2 + r && Math.abs(z - o.z) < o.l / 2 + r;
   const free = (x: number, y: number, z: number, r = 0.13, h = 0.262) =>
+    !placed.some((o) => inside(o, x, z, r) && o.b < y + h && o.h > y + 0.001) &&
     !world.walls.some(
       (o) => inside(o, x, z, r) && o.b < y + h && o.h > y + 0.001,
     );
   const floor = (x: number, y: number, z: number) =>
     world.walls.reduce(
       (v, o) => (inside(o, x, z) && o.h <= y + 0.002 ? Math.max(o.h, v) : v),
-      0,
+      placed.reduce(
+        (v, o) => (inside(o, x, z) && o.h <= y + 0.002 ? Math.max(v, o.h) : v),
+        0,
+      ),
     );
 
   function recover() {
@@ -241,6 +280,22 @@ export function game(scene: T.Scene, camera: T.Camera) {
         hold = false;
         return;
       }
+    }
+    updateCrates();
+    if (groupUpdate && frozen()) {
+      if (
+        groupHunter() &&
+        !group.getState().recovering &&
+        !group.getState().round?.waiting.length
+      )
+        physics.step(0);
+      moveX = moveZ = footSpeed = 0;
+      hold = false;
+      if (ui.getState().prompt) set({ prompt: "" });
+      keys.delete("JumpTap");
+      keys.delete("KeyE");
+      keys.delete("KeyQ");
+      return;
     }
     visitor?.sync();
     if (
@@ -406,6 +461,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       if (
         (seek?.area === 1 && z > 3.82) ||
         (seek?.area === 2 && z < 4.23) ||
+        (groupUpdate && !groupContact(x, d.y, z)) ||
         !pass(x, z)
       )
         return;
@@ -543,6 +599,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (mission) near = mission;
     const tripPrompt = atHome();
     if (tripPrompt) near = tripPrompt;
+    if (groupHunter() && extras.prompt()) near = extras.prompt();
     if (biting()) near = "";
     if (climbing || (nesting > 0 && nesting < 1)) near = "";
     const tease = keys.delete("KeyG");
@@ -1064,7 +1121,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         camera.quaternion.slerp(viewRotation, 1 - peek);
       }
     }
-    groupUpdate?.(dt, camera, angle, footSpeed, tilt);
+    groupUpdate?.(dt, camera, angle, footSpeed, tilt, !ground, floor);
     if (progress > 0) {
       const i = boarding;
       carView.copy(camera.position);

@@ -8,7 +8,16 @@ type Place = [number, number, number, string];
 export type Round = {
   id: number;
   phase: "free" | "vote" | "count" | "play" | "done";
-  mode: "free" | "bouquet" | "crown";
+  mode: "free" | "bouquet" | "crown" | "seek" | "tag" | "zones";
+  hideTime: number;
+  grace: number;
+  seeker: number;
+  turn: number;
+  caught: number[];
+  clue: string;
+  zone?: Place;
+  control: number;
+  cooldown: number;
   ready: number[];
   players: number[];
   waiting: number[];
@@ -35,7 +44,10 @@ export const group = create(() => ({
 export const names = ["Lopi", "Iwing", "Milo", "Mochi"];
 export function action(
   change:
-    { type: "select"; mode: Round["mode"] } | { type: "ready"; ready: boolean },
+    | { type: "inspect"; spot: number }
+    | { type: "hideTime"; value: number }
+    | { type: "select"; mode: Round["mode"] }
+    | { type: "ready"; ready: boolean },
 ) {
   const { round, recovering } = group.getState();
   if (round && !recovering && socket?.readyState === 1)
@@ -53,7 +65,59 @@ export function reward(s: Round, i: number) {
       ? 35
       : 15;
 }
-const peers = new Map<number, number[]>();
+
+export const peers = new Map<number, number[]>(),
+  crates = new Map<number, number[]>(),
+  airborne = new Set<number>();
+const received = new Map<number, number>();
+export function freshPeer(i: number) {
+  return performance.now() - (received.get(i) ?? -1e5) < 1200;
+}
+export const shared = {
+  pilot: -1,
+  lease: 0,
+  velocity: [] as number[][],
+  pushes: new Map<number, number>(),
+};
+export function worldSend(msg: object) {
+  if (socket?.readyState === 1 && socket.bufferedAmount < 24000)
+    socket.send(JSON.stringify(msg));
+}
+export function groupSeek() {
+  const { round: s } = group.getState();
+  return s?.mode === "seek" && s.phase === "play" ? s : null;
+}
+export function groupHunter() {
+  return groupSeek()?.seeker === group.getState().slot;
+}
+export function frozen() {
+  const { round: s, slot, recovering } = group.getState();
+  return (
+    slot >= 0 &&
+    (recovering ||
+      !!s?.waiting.length ||
+      s?.phase === "count" ||
+      (s?.phase === "play" &&
+        s.mode === "seek" &&
+        s.grace > 0 &&
+        s.seeker === slot))
+  );
+}
+export function groupContact(x: number, y: number, z: number) {
+  const seek = groupSeek();
+  if (seek?.caught.includes(group.getState().slot)) return true;
+  for (const [i, p] of peers) {
+    if (seek?.caught.includes(i)) continue;
+    if (!freshPeer(i) || p[6] || Math.abs(y - p[1]) > 0.3) continue;
+    if (
+      Math.hypot(x - p[0], z - p[2]) <
+      Math.min(0.325, Math.hypot(d.x - p[0], d.z - p[2]))
+    )
+      return false;
+  }
+  return true;
+}
+
 export function gardenDistance() {
   let range = Infinity;
   for (const [x, y, z] of peers.values())
@@ -72,6 +136,13 @@ export function leaveGroup() {
   if (old?.readyState === 1) old.send(JSON.stringify({ type: "bye" }));
   old?.close();
   peers.clear();
+  crates.clear();
+  received.clear();
+  airborne.clear();
+  shared.pushes.clear();
+  shared.pilot = -1;
+  shared.lease = 0;
+  shared.velocity = [];
   group.setState({
     slot: -1,
     round: null,
@@ -154,13 +225,25 @@ export function openGroup(code: string, connected: () => void, listed = false) {
         sunrise();
         d.x = -1.38 + 0.82 * msg.slot;
         d.z = 0.59;
+        d.crate = [
+          [-1.4, -0.52, 1.32, 2.28][msg.slot],
+          msg.slot === 3 ? 0 : 0.031,
+          1.39,
+          0,
+        ];
         d.y = 0;
         notify(names[msg.slot] + " • Kode grup " + code);
       }
       if (msg.event === "members") {
         group.setState({ seats: msg.seats, count: msg.seats.length });
         for (const i of peers.keys())
-          if (!msg.seats.includes(i)) peers.delete(i);
+          if (!msg.seats.includes(i)) {
+            peers.delete(i);
+            crates.delete(i);
+            airborne.delete(i);
+            received.delete(i);
+            shared.pushes.delete(i);
+          }
       }
       if (msg.event === "round") {
         const s: Round = msg.round;
@@ -186,10 +269,62 @@ export function openGroup(code: string, connected: () => void, listed = false) {
         }
         if (s.phase === "vote" && round?.id !== s.id)
           notify("Permainan baru • Tekan tombol grup untuk siap");
+        if (
+          s.phase === "play" &&
+          (round?.phase !== "play" ||
+            (s.mode === "seek" && s.turn !== round.turn))
+        ) {
+          d.hidden = 0;
+          d.sleep = 0;
+          d.carried = false;
+          if (s.mode === "seek")
+            notify(
+              names[s.seeker] +
+                " jadi pencari • " +
+                (s.turn + 1) +
+                "/" +
+                s.players.length,
+            );
+        }
+        if (
+          s.phase === "play" &&
+          s.mode === "seek" &&
+          s.caught.includes(slot) &&
+          !round?.caught.includes(slot)
+        ) {
+          d.hidden = 0;
+          notify("Kamu ditemukan! Tunggu giliran berikutnya.");
+        }
+        if (
+          s.phase === "play" &&
+          s.mode === "tag" &&
+          s.seeker !== round?.seeker
+        )
+          notify(names[s.seeker] + " mengejar!");
         group.setState({ round: s });
       }
-      if (msg.event === "pose" && msg.slot !== group.getState().slot)
+      if (msg.event === "authority") {
+        shared.pilot = msg.pilot;
+        shared.lease = msg.lease;
+        shared.pushes.clear();
+      }
+      if (
+        (msg.event === "authority" ||
+          (msg.event === "world" && msg.lease === shared.lease)) &&
+        msg.frame
+      ) {
+        d.objects = msg.frame.objects;
+        d.fallen = msg.frame.fallen;
+        shared.velocity = msg.frame.velocity;
+      }
+      if (msg.event === "pushProp") shared.pushes.set(msg.slot, msg.index);
+      if (msg.event === "pose" && msg.slot !== group.getState().slot) {
         peers.set(msg.slot, msg.pose);
+        received.set(msg.slot, performance.now());
+        if (msg.crate) crates.set(msg.slot, msg.crate);
+        if (msg.air) airborne.add(msg.slot);
+        else airborne.delete(msg.slot);
+      }
       if (msg.event === "doors") d.doors = msg.value;
     };
     ws.onclose = (e) => {
@@ -295,9 +430,26 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
   cyl(vase, "#f2bc6b", 0, 0.288, 0, 0.113, 0.025);
   const goal = label(scene, "Buket untuk Melati", 0, 0, 0, 1.22);
   const finish = label(scene, "Berkumpul di sini", 0, 0, 0, 1.3);
+  const zone = put(
+    scene,
+    new T.Mesh(
+      new T.RingGeometry(1.18, 1.28, 56),
+      new T.MeshBasicMaterial({ side: T.DoubleSide, color: "#ffe789" }),
+    ),
+  );
+  zone.rotation.x = -Math.PI / 2;
+  zone.visible = false;
   let timer = 0;
 
-  return (dt: number, camera: T.Camera, a: number, v: number, tilt: number) => {
+  return (
+    dt: number,
+    camera: T.Camera,
+    a: number,
+    v: number,
+    tilt: number,
+    air: boolean,
+    floor: (x: number, y: number, z: number) => number,
+  ) => {
     timer += dt;
     if (
       timer >= 0.064 &&
@@ -308,6 +460,8 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
       socket.send(
         JSON.stringify({
           pose: [d.x, d.y, d.z, a, v, tilt, d.hidden],
+          crate: d.crate,
+          air,
         }),
       );
     }
@@ -315,7 +469,8 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
       if (!c) return;
       const p = peers.get(i),
         o = c.cat.root;
-      c.tag.visible = o.visible = !!p && (!p[6] || p[6] === 9);
+      c.tag.visible = o.visible =
+        !!p && (!p[6] || p[6] === 9) && !groupSeek()?.caught.includes(i);
       if (!p || !o.visible) return;
       const [x, y, z, angle, speed, climb, h] = p;
       const dest = new T.Vector3(x, y, z),
@@ -331,8 +486,18 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
       c.tilt += (climb - c.tilt) * k;
       o.rotation.x = (c.tilt * Math.PI) / 2;
       c.nest(o, h === 9, dt);
-      c.cat.animate(d.t, c.speed, dt, false, "", h === 9, 0, c.tilt);
-      c.tag.visible = !h;
+      c.cat.animate(
+        d.t,
+        c.speed,
+        dt,
+        airborne.has(i),
+        "",
+        h === 9,
+        0,
+        c.tilt,
+        floor,
+      );
+      c.tag.visible = !h && !groupSeek();
       c.tag.position.copy(o.position);
       c.tag.position.y += 0.6;
       c.tag.quaternion.copy(camera.quaternion);
@@ -366,7 +531,24 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
     }
     vase.visible = crown.visible = goal.visible = finish.visible = false;
     for (const flower of blooms) flower.visible = false;
+    zone.visible = false;
     if (!playing || !s) return;
+    if (s.mode === "zones" && s.zone) {
+      zone.visible = true;
+      mark(zone, s.zone, 0.052);
+      zone.material.color.set(
+        s.control === 0 ? "#ff3464" : s.control === 1 ? "#30bdff" : "#ffcf43",
+      );
+      return;
+    }
+    if (s.mode === "tag") {
+      if (s.seeker >= 0) {
+        crown.visible = true;
+        attach(crown, s.seeker);
+      }
+      return;
+    }
+    if (s.mode === "seek") return;
     if (s.mode === "crown") {
       crown.visible = true;
       if (s.holder < 0) {

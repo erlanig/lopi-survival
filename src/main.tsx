@@ -792,7 +792,17 @@ function App() {
       )}
       <Room />
       {!net.active && (panel || m === "pause" || m === "result") && (
-        <div className="veil">
+        <div
+          className="veil"
+          style={
+            party.round?.mode === "seek" &&
+            party.round.phase === "play" &&
+            party.round.grace > 0 &&
+            party.round.seeker === party.slot
+              ? { background: "#462439" }
+              : undefined
+          }
+        >
           <article>
             {panel && (
               <button
@@ -1152,6 +1162,10 @@ function App() {
                 </button>
                 <div className="row">{tools}</div>
                 <button
+                  disabled={
+                    party.round?.phase === "play" ||
+                    party.round?.phase === "count"
+                  }
                   className="link"
                   onClick={() => {
                     if (d.saga === 8 && away()) stage(5);

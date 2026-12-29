@@ -18,7 +18,7 @@ const p = await browser.newPage({
   viewport: { width: 844, height: 390 },
   hasTouch: true,
 });
-p.setDefaultTimeout(45000);
+p.setDefaultTimeout(live ? 120000 : 45000);
 const errors = [];
 p.on("pageerror", (e) => {
   console.error(e.message);
@@ -26,6 +26,7 @@ p.on("pageerror", (e) => {
 });
 const press = (name) => p.getByRole("button", { name, exact: true }).tap();
 const clients = [];
+let sharedFrame;
 let closing = false;
 try {
   await p.goto(origin);
@@ -54,9 +55,11 @@ try {
     );
     let voted = 0;
     ws.on("message", (msg) => {
-      const r = JSON.parse(msg).round;
-      if (r?.phase === "vote" && voted !== r.id) {
-        voted = r.id;
+      const { round: r, event, frame } = JSON.parse(msg);
+      if (event === "world") sharedFrame = frame;
+      const key = r?.id + "-" + r?.hideTime;
+      if (r?.phase === "vote" && voted !== key) {
+        voted = key;
         ws.send(JSON.stringify({ type: "ready", id: r.id, ready: true }));
       }
     });
@@ -90,6 +93,32 @@ try {
   await press("Saya siap");
   await hud.filter({ hasText: "Ambil di pintu taman" }).waitFor();
   await press("Permainan grup");
+  assert.equal(sharedFrame?.objects.length, 16);
+  assert.equal(sharedFrame.velocity.length, 16);
+  for (const name of [
+    "Rebut Zona 2 vs 2",
+    "Kejar Estafet",
+    "Petak Umpet Pro",
+  ]) {
+    await p.getByText(/Akhiri ronde/).tap();
+    await press(name);
+    if (name === "Petak Umpet Pro")
+      await p.getByLabel("Waktu sembunyi").selectOption("20000");
+    await press("Saya siap");
+    if (name === "Petak Umpet Pro") {
+      await p.locator(".blind h2").waitFor();
+      await press("Menu grup");
+    } else {
+      await hud
+        .filter({
+          hasText:
+            name === "Kejar Estafet" ? "Kejar teman" : "Karpet ruang keluarga",
+        })
+        .waitFor();
+      await press("Permainan grup");
+    }
+    console.log(name, "OK");
+  }
   closing = true;
   await press("Menu utama");
   assert.deepEqual(errors, []);

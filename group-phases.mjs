@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { setupGroup } from "./groupRules.js";
+let now = 10000,
+  tick,
+  s;
+const g = { seats: [1, 1, 1, 1], tokens: [1, 1, 1, 1] };
+const interval = global.setInterval,
+  clock = Date.now;
+try {
+  global.setInterval = (fn) => {
+    tick = fn;
+    return { unref() {} };
+  };
+  Date.now = () => now;
+  setupGroup(
+    g,
+    (_, m) => (s = m.round),
+    () => {},
+  );
+  g.updateMembers();
+  const act = (i, type, params = {}) =>
+    g.roundAction(i, { type, id: s.id, ...params });
+  let positions = [0, 1, 2, 3].map((i) => [i * 3, 0, 0, 0, 0, 0, 0]);
+  function advance(ms) {
+    for (let n = 0; n < ms; n += 125) {
+      now += 125;
+      positions.forEach((p, i) => g.recordPose(i, p));
+      tick();
+    }
+  }
+  function start(mode) {
+    act(0, "select", { mode: "free" });
+    act(0, "select", { mode });
+    if (mode === "seek") act(0, "hideTime", { value: 20000 });
+    for (let i = 0; i < 4; i++) act(i, "ready", { ready: true });
+    assert.equal(s.phase, "count");
+    advance(3000);
+    assert.equal(s.phase, "play");
+  }
+  start("seek");
+  positions[1] = [0.6, 0, 0, 0, 0, 0, 8];
+  advance(20000);
+  assert.equal(s.left, 75000);
+  act(2, "inspect", { spot: 8 });
+  advance(125);
+  assert.deepEqual(s.caught, []);
+  act(0, "inspect", { spot: 8 });
+  advance(125);
+  assert.deepEqual(s.caught, [1]);
+  advance(74750);
+  assert.deepEqual(s.score, [10, 0, 10, 10]);
+  for (let i = 1; i < 4; i++) {
+    assert.equal(s.seeker, i);
+    advance(95000);
+  }
+  assert.equal(s.phase, "done");
+  positions[1] = [0.4, 0, 0, 0, 0, 0, 0];
+  start("tag");
+  advance(125);
+  assert.equal(s.seeker, 1);
+  advance(2250);
+  assert.equal(s.seeker, 1);
+  advance(125);
+  assert.equal(s.seeker, 0);
+  advance(20000);
+  assert.equal(s.phase, "done");
+  assert.equal(s.score[0], 5);
+  start("zones");
+  positions[0] = [0, 0, 1.35];
+  advance(1000);
+  assert.deepEqual(s.score, [1000, 0, 1000, 0]);
+  positions[1] = [0, 0, 1.35];
+  advance(29000);
+  assert.deepEqual(s.score, [1000, 0, 1000, 0]);
+  assert.equal(s.zone[3], "Jalan taman");
+  advance(60000);
+  assert.equal(s.phase, "done");
+  console.log(
+    "Grace, inspection, turns, cooldown, team scoring and contested zones OK",
+  );
+} finally {
+  global.setInterval = interval;
+  Date.now = clock;
+  g.dispose?.();
+}

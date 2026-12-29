@@ -371,7 +371,8 @@ export function kitten(
   label(medal, cow ? "Rawing" : "Lopi", 0, -0.02, -0.014, 0.034).rotation.y =
     Math.PI;
   const toy = egg(head, "#8e8388", 0, -0.065, -0.14, 0.034, 0.025, 0.046);
-  const support = [0, 0, 0, 0];
+  const support = [0, 0, 0, 0],
+    strideAngle = [0, 0, 0, 0];
   let wet = 0,
     dilation = 0.48,
     balance = 0;
@@ -516,6 +517,25 @@ export function kitten(
         body.position.y = T.MathUtils.lerp(body.position.y, 0.207, climb);
         head.rotation.x = T.MathUtils.lerp(head.rotation.x, -0.42, climb);
       }
+      const slopePitch = Math.atan2(
+        (support[0] + support[2] - support[1] - support[3]) * 0.5,
+        0.24,
+      );
+      const shoulderRoll = Math.atan2(
+        (support[2] + support[3] - support[0] - support[1]) * 0.5,
+        0.12,
+      );
+      const lean = (1 - rest) * (1 - aloft) * (1 - climb);
+      body.rotation.z +=
+        lean * T.MathUtils.clamp(shoulderRoll * 0.32, -0.105, 0.105);
+      body.position.y +=
+        lean *
+        T.MathUtils.clamp(
+          (support[0] + support[1] + support[2] + support[3]) * 0.15,
+          -0.026,
+          0.048,
+        );
+      head.rotation.x -= lean * 0.013 * slopePitch;
       legs.forEach((l, i) => {
         const stride =
             phase +
@@ -543,9 +563,11 @@ export function kitten(
           (0.04 * landing + 0.06 * lift * motion) *
           (1 - climb);
 
-        l.rotation.x +=
-          (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - l.rotation.x) *
+        // Keep the gait independent from the previous frame's IK correction.
+        strideAngle[i] +=
+          (bend * (1 - rest) + rest * (back ? 0.81 : 1.26) - strideAngle[i]) *
           (1 - Math.exp(-dt * 28));
+        l.rotation.x = strideAngle[i];
         l.scale.set(
           (lopi ? 0.94 : 1) * (1 - 0.27 * rest),
           1 - 0.24 * rest - 0.15 * landing,
@@ -556,7 +578,7 @@ export function kitten(
           lift * Math.min(0.65, pace * 0.31) * (1 - rest) +
           rest * (back ? -1.95 : 0.29);
         let rise = 0;
-        if (floor && !air && !climb && !aim && pace > 0.015) {
+        if (floor && !air && !climb && !aim && !action) {
           const a = root.rotation.y,
             s = Math.sin(a),
             c = Math.cos(a);
@@ -565,8 +587,8 @@ export function kitten(
           const p = root.position;
           const diff =
             floor(p.x + x * c + z * s, p.y + 0.14, p.z + z * c - x * s) - p.y;
-          if (Math.abs(diff) < 0.145)
-            rise = T.MathUtils.clamp(diff / size, -0.055, 0.085);
+          if (Math.abs(diff) < 0.153)
+            rise = T.MathUtils.clamp(diff / size, -0.077, 0.122);
         }
         support[i] += (rise - support[i]) * (1 - Math.exp(-dt * 20));
         l.position.y =
@@ -575,6 +597,51 @@ export function kitten(
           lift * 0.031 * motion -
           0.107 * (1 - Math.cos(l.rotation.x)) * motion +
           rest * (back ? 0.026 : 0);
+        // Solve hip and hock against the ground under each paw during stance.
+        if (floor && !air && !aim && !climb && !action) {
+          const offset = back ? Math.atan2(0.015, 0.092) : 0;
+          const upper = Math.hypot(0.092, back ? 0.015 : 0),
+            lower = Math.hypot(0.082, 0.011);
+          const toe = Math.atan2(0.011, 0.082);
+          const forward =
+            upper * Math.sin(l.rotation.x + offset) +
+            lower * Math.sin(l.rotation.x + paws[i].rotation.x + toe);
+          const shoulder =
+            body.position.y -
+            body.rotation.x * l.position.z +
+            body.rotation.z * l.position.x;
+          const vertical =
+            shoulder +
+            l.position.y -
+            support[i] -
+            0.023 -
+            lift * 0.031 * motion;
+          const length = T.MathUtils.clamp(
+            Math.hypot(forward, vertical),
+            0.115,
+            upper + lower - 0.0001,
+          );
+          const knee =
+            (back ? 1 : -1) *
+            Math.acos(
+              T.MathUtils.clamp(
+                (length * length - upper * upper - lower * lower) /
+                  (2 * upper * lower),
+                -1,
+                1,
+              ),
+            );
+          const hip =
+            Math.atan2(forward, vertical) -
+            Math.atan2(lower * Math.sin(knee), upper + lower * Math.cos(knee));
+          const weight = lean * (1 - lift * motion) * 0.87;
+          l.rotation.x = T.MathUtils.lerp(l.rotation.x, hip - offset, weight);
+          paws[i].rotation.x = T.MathUtils.lerp(
+            paws[i].rotation.x,
+            knee + offset - toe,
+            weight,
+          );
+        }
         if (climb) {
           // Alternate diagonal pairs. During stance the toes stay on a fixed rung.
           const travel = (root.position.y - 0.394) / 0.254;
