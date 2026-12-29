@@ -60,12 +60,66 @@ import "@fontsource-variable/nunito";
 import "./style.css";
 
 import { physicsReady } from "./physics";
-Promise.all([load(), physicsReady])
-  .then(() => {
-    set({ loaded: true });
-    if (!recoverTab() && valid(invited)) lobby();
-  })
-  .catch(() => set({ mode: "offline" }));
+// Profile reads protect existing saves. Only the 3D world needs Rapier.
+physicsReady.then(
+  () => set({ engine: "ready" }),
+  () => set({ engine: "failed" }),
+);
+load().then(() => {
+  set({ loaded: true });
+  if (!recoverTab() && valid(invited)) lobby();
+});
+function Startup({ profileOnly = false }: { profileOnly?: boolean }) {
+  const failed = ui((s) => s.engine === "failed") && !profileOnly;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const handle = setTimeout(() => setSlow(true), 12000);
+    return () => clearTimeout(handle);
+  }, []);
+  function back() {
+    if (group.getState().slot >= 0) leaveGroup();
+    else if (net.active) leave();
+    else exitOnline();
+  }
+  return (
+    <div className="cover">
+      <div className="veil">
+        <article role="status" aria-live="polite">
+          <h2>
+            {profileOnly
+              ? "Membaca progres…"
+              : failed
+                ? "Game belum bisa dimuat"
+                : "Menyiapkan permainan…"}
+          </h2>
+          {!failed && <progress aria-label="Memuat" />}
+          {!profileOnly && !failed && (
+            <p>Mesin fisika sedang dimuat. Permainan akan terbuka otomatis.</p>
+          )}
+          {(failed || slow) && (
+            <>
+              <p>
+                {profileOnly
+                  ? "Penyimpanan browser belum merespons."
+                  : failed
+                    ? "Mesin fisika gagal dimuat. Periksa koneksi lalu coba lagi."
+                    : "Unduhan masih berjalan. Kamu bisa menunggu atau mencoba lagi."}
+              </p>
+              <button className="primary" onClick={() => location.reload()}>
+                Muat ulang
+              </button>
+            </>
+          )}
+          {!profileOnly && (
+            <button className="link" onClick={back}>
+              Kembali ke menu
+            </button>
+          )}
+        </article>
+      </div>
+    </div>
+  );
+}
 function Scene() {
   const { scene, camera } = useThree();
   const loop = useRef<ReturnType<typeof game> | null>(null);
@@ -89,7 +143,7 @@ function Scene() {
 let stickOwner: number | null = null;
 const press = (key: string) => keys.add(key);
 function pause() {
-  if (ui.getState().mode === "play") {
+  if (ui.getState().mode === "play" && ui.getState().engine === "ready") {
     if (net.active) pauseRoom(true);
     else mode("pause");
   }
@@ -99,12 +153,12 @@ function App() {
   const session = room();
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const alternate = d.carried ? "" : secondary();
-  const { mode: m, notice, prompt, error, ready, loaded } = ui();
+  const { mode: m, notice, prompt, error, ready, loaded, engine } = ui();
   const [panel, show] = useState(""),
     [full, fullscreen] = useState(false);
   const refresh = () => set({ tick: performance.now() });
   const play = m === "play",
-    menu = m === "menu" || m === "offline",
+    menu = m === "menu",
     resume = !!d.vet || d.morning || (d.t > 0 && d.t < 480);
   useEffect(() => {
     const resetInput = () => {
@@ -222,7 +276,6 @@ function App() {
   }
   const sound = (
     <button
-      disabled={!loaded}
       aria-label="Efek suara"
       title="Efek suara"
       onClick={() => toggle("sound")}
@@ -240,7 +293,6 @@ function App() {
         <BookOpen />
       </button>
       <button
-        disabled={!loaded}
         aria-label="Pakaian"
         title="Pakaian"
         onClick={() => show("Pakaian")}
@@ -248,7 +300,6 @@ function App() {
         <Shirt />
       </button>
       <button
-        disabled={!loaded}
         aria-label="Pengaturan"
         title="Pengaturan"
         onClick={() => show("Pengaturan")}
@@ -379,6 +430,8 @@ function App() {
           ))}
       </section>
     );
+  if (!loaded) return <Startup profileOnly />;
+  if (!menu && engine !== "ready") return <Startup />;
   return (
     <main>
       {!menu && (
@@ -430,17 +483,6 @@ function App() {
           </Canvas>
         </div>
       )}
-      {m === "offline" && (
-        <div className="veil">
-          <article>
-            <h2>Mesin fisika belum termuat</h2>
-            <p>Periksa koneksi lalu coba lagi.</p>
-            <button className="primary" onClick={() => location.reload()}>
-              Muat ulang
-            </button>
-          </article>
-        </div>
-      )}
       {menu && (
         <div className="cover">
           <div className="glints">
@@ -474,24 +516,24 @@ function App() {
           <div className="menu">
             <button
               className="primary hero"
-              disabled={!loaded}
+
               onClick={() => start(!resume)}
             >
               <Play fill="currentColor" />
               {resume ? "Lanjutkan" : "Mulai"}
             </button>
-            <button className="online" disabled={!loaded} onClick={lobby}>
+            <button className="online" onClick={lobby}>
               <Cat /> Main online
             </button>
             <button
               className="online serial"
-              disabled={!loaded}
+
               onClick={() => show("Kisah Lopi")}
             >
               <BookOpen />
               Kisah Lopi
             </button>
-            <button className="online roam" disabled={!loaded} onClick={roam}>
+            <button className="online roam" onClick={roam}>
               <House />
               Free Roam
             </button>

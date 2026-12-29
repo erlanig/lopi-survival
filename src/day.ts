@@ -160,6 +160,7 @@ export function roam() {
 export const ui = create(() => ({
   mode: "menu",
   loaded: false,
+  engine: "loading" as "loading" | "ready" | "failed",
   error: false,
   tick: 0,
   notice: "",
@@ -224,9 +225,13 @@ export function tone(
 }
 export function audio() {
   if (window.AudioContext) {
-    ac ??= new AudioContext();
-    ac.resume();
-    tone(760, 0.28, 1120);
+    try {
+      ac ??= new AudioContext();
+      void ac.resume().catch(() => {});
+      tone(760, 0.28, 1120);
+    } catch {
+      /* Audio may be unavailable on this device. */
+    }
   }
 }
 export function notify(notice: string) {
