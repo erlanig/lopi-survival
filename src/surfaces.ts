@@ -214,7 +214,7 @@ export function finish(scene: T.Scene) {
  float edge=min(4.-abs(p.x),4.5-abs(p.z+.5));
  float ao=.64+.36*smoothstep(0.,.55,edge+floorShade*.43);
  float distanceToWindow=3.9-p.x;
- vec2 pane=vec2(p.z-1.72+.19*distanceToWindow,p.y+.41*distanceToWindow-1.53);
+ vec2 pane=vec2(p.z-.36-.29*distanceToWindow,p.y+.41*distanceToWindow-1.53);
  float blur=.024+.011*distanceToWindow;
  vec2 beam=smoothstep(vec2(.03-blur),vec2(.04+blur),abs(pane))*(1.-smoothstep(vec2(.92,.7)-blur,vec2(.92,.7)+blur,abs(pane)));
  float warmth=beam.x*beam.y*daylight;
@@ -277,9 +277,21 @@ export function finish(scene: T.Scene) {
   ])
     contact(scene, x, 0.011, z, w, l);
   contact(scene, 0.93, 0.033, 1.7, 0.48, 0.38);
-  return (t: number) => {
+  const windows = [...materials.values()].filter((m) => m.emissiveMap);
+  const warm = new T.Color("#fff4cf"),
+    dusk = new T.Color("#526085");
+  return (level: number) => {
     updateRelief();
-    light.value = 1 - T.MathUtils.smoothstep(t, 345, 365) * 0.9;
+    light.value = level;
+    for (const pane of windows) {
+      pane.emissive.copy(dusk).lerp(warm, level);
+      pane.color.setRGB(
+        0.075 + 0.925 * level,
+        0.1 + 0.72 * level,
+        0.19 + 0.29 * level,
+      );
+      pane.emissiveIntensity = 0.38 + level * 0.78;
+    }
     for (const mat of materials.values())
       if (mat.lightMap) mat.lightMapIntensity = 1.18 * light.value;
   };

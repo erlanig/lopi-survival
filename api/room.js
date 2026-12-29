@@ -119,7 +119,11 @@ wss.on("connection", (ws) => {
       list(ws);
       return;
     }
-    if (directory.has(ws)) return;
+    // A listing and its seat reservation must reach the same running instance.
+    if (directory.has(ws)) {
+      if (msg?.host !== false || typeof msg.code !== "string") return;
+      directory.delete(ws);
+    }
     if (group) {
       if (group.seats[side] !== ws) return;
       if (msg?.type === "bye") {

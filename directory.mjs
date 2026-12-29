@@ -38,7 +38,11 @@ try {
   await request(a, { ...host, listed: true });
   assert.deepEqual(await list(), [{ code: host.code, game: 0, iwing: false }]);
   const c = await connect();
-  await request(c, guest);
+  assert.equal(
+    (await request(c, { directory: true })).entries[0].code,
+    host.code,
+  );
+  assert.equal((await request(c, guest)).event, "registered");
   assert.deepEqual(await list(), []);
   const suspended = once(a, "message");
   c.close();
@@ -57,6 +61,10 @@ try {
   assert.equal(slot, 0);
   assert.equal((await list())[0].count, 1);
   const member = await connect();
+  assert.equal(
+    (await request(member, { directory: true })).entries[0].code,
+    info.code,
+  );
   const join = { ...info, host: false, token: guest.token };
   assert.equal((await request(member, join)).slot, 1);
   member.close();

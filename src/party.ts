@@ -154,7 +154,12 @@ export function leaveGroup() {
   });
   if (was) exitOnline();
 }
-export function openGroup(code: string, connected: () => void, listed = false) {
+export function openGroup(
+  code: string,
+  connected: () => void,
+  listed = false,
+  listing?: WebSocket,
+) {
   leaveGroup();
   const host = !code;
   if (host)
@@ -176,7 +181,8 @@ export function openGroup(code: string, connected: () => void, listed = false) {
     const rejoin = group.getState().slot >= 0;
     let ws: WebSocket;
     try {
-      ws = socket = new WebSocket(url);
+      ws = socket = listing?.readyState === 1 ? listing : new WebSocket(url);
+      listing = undefined;
     } catch {
       if (rejoin && performance.now() - lostAt < 120000) {
         retry = window.setTimeout(dial, 1300);
@@ -196,7 +202,7 @@ export function openGroup(code: string, connected: () => void, listed = false) {
     const timeout = setTimeout(() => {
       ws.close();
     }, 10000);
-    ws.onopen = () =>
+    const join = () =>
       ws.send(
         JSON.stringify({
           group: true,
@@ -207,6 +213,8 @@ export function openGroup(code: string, connected: () => void, listed = false) {
           listed,
         }),
       );
+    if (ws.readyState === 1) join();
+    else ws.onopen = join;
     ws.onmessage = (e) => {
       if (ws !== socket) return;
       seen = performance.now();

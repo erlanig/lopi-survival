@@ -119,7 +119,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       owner.stand();
       owner.root.position.set(a.x, 0, a.z);
       owner.root.rotation.y = a.heading;
-      owner.wave(a.pet ? d.t : 0, a.phase * 0.53);
+      owner.wave(a.pet ? d.t : 0, a.phase / 2.24, a.stride);
       owner.chore(a.pet ? "" : a.act, d.t);
     } else if (role === 14 || role === 18 || role === 23) {
       const p = net.slot === net.match.seeker ? net.local : net.remote;
@@ -750,7 +750,9 @@ export function woman(s: T.Object3D, doctor = false) {
       blanket.visible = true;
       root.rotation.set(Math.PI / 2, Math.PI, 0, "YXZ");
       root.position.set(-2.15, 3.817, -1.59);
-      torso.rotation.x = 0;
+      torso.rotation.set(0, 0, 0);
+      torso.position.y = 0.927;
+      arms[1].rotation.x = 0;
       torso.position.z = -breath(t);
       legs.forEach((l) => {
         l.rotation.x = -0.051;
@@ -774,14 +776,26 @@ export function woman(s: T.Object3D, doctor = false) {
       torso.position.z = 0;
       arms[0].children[1].rotation.set(0, 0, 0);
     },
-    wave(t: number, progress: number) {
+    wave(t: number, progress: number, walking = 1) {
+      const cycle = progress * Math.PI * 4,
+        swing = Math.sin(cycle) * walking;
+      const breathCycle = Math.sin(d.t * 2.33);
+      torso.position.y = 0.927 + 0.004 * breathCycle + 0.012 * swing * swing;
+      torso.rotation.y = 0.062 * swing;
+      torso.rotation.z =
+        0.023 * Math.cos(cycle) * walking * Math.min(1, Math.abs(progress) * 8);
+      arms[0].rotation.x = 0.22 * swing;
+      arms[1].rotation.x = -0.22 * swing;
       const f = T.MathUtils.smootherstep(t, 0.6, 1.8);
       torso.rotation.x = -0.06 * f;
-      head.rotation.x = -0.24 * f;
+      head.rotation.x = -0.24 * f - 0.018 * breathCycle;
       head.rotation.y = 0.16 * Math.sin(t * 1.7);
       eyes.forEach(
         (o) =>
-          (o.scale.y = Math.max(0.05, Math.min(1, Math.abs((t % 3) - 2) * 10))),
+          (o.scale.y = Math.max(
+            0.05,
+            Math.min(1, Math.abs((d.t % 3.61) - 2) * 11),
+          )),
       );
       arms[0].rotation.z = -0.16;
       arms[1].rotation.z = 0.19 + f * 0.73;
@@ -790,11 +804,7 @@ export function woman(s: T.Object3D, doctor = false) {
         0,
         f * (1.86 + 0.29 * Math.sin(t * 7)),
       );
-      legs.forEach(
-        (o, i) =>
-          (o.rotation.x =
-            (i ? -1 : 1) * Math.sin(progress * Math.PI * 4) * 0.146),
-      );
+      legs.forEach((o, i) => (o.rotation.x = (i ? 1 : -1) * swing * 0.285));
     },
   };
 }

@@ -149,7 +149,19 @@ export function game(scene: T.Scene, camera: T.Camera) {
     lightOrigin = new T.Vector3(),
     lightDir = new T.Vector3(),
     up = new T.Vector3(0, 1, 0);
-  scene.add(new T.HemisphereLight("#fff5ed", "#f8c4ba", 1.94));
+  const fill = new T.HemisphereLight("#fff5ed", "#f8c4ba", 1.94);
+  scene.add(fill);
+  const skyDay = new T.Color("#fff7ef"),
+    skyNight = new T.Color("#a4b9eb"),
+    floorDay = new T.Color("#f0bb99"),
+    floorNight = new T.Color("#c88672");
+  const windowLight = put(
+    scene,
+    new T.PointLight("#ffdc9f", 0, 3.68, 1.65),
+    3.52,
+    1.83,
+    0.36,
+  );
   put(scene, new T.PointLight("#ff95ba", 0.22, 2), 2.34, 1, -3.8);
   const torch =
     !net.active && !d.free && d.day === 9
@@ -936,15 +948,6 @@ export function game(scene: T.Scene, camera: T.Camera) {
     );
     if (d.snuggle) shadow.visible = false;
     physics.render(dt);
-    daylight(
-      seek
-        ? 60 + 360 * night
-        : d.morning
-          ? 420
-          : roaming() || d.saga
-            ? 60 + 360 * night
-            : t,
-    );
     const surface = (x: number, z: number) =>
       z > 4 && z < 19 && Math.abs(x - 1.97) < 0.91
         ? 0.031
@@ -1069,6 +1072,24 @@ export function game(scene: T.Scene, camera: T.Camera) {
       sun.intensity = T.MathUtils.lerp(sun.intensity, 0.19, night);
       (scene.background as T.Color).lerp(midnight, night);
     }
+    const weatherLight = T.MathUtils.clamp(
+      (sun.intensity - flash - 0.19) / 2.01,
+      0,
+      1,
+    );
+    const lightLevel = d.morning
+      ? 0.36
+      : Math.min(
+          weatherLight,
+          roaming() || seek || d.saga
+            ? 1
+            : 1 - 0.9 * T.MathUtils.smoothstep(t, 345, 365),
+        );
+    daylight(lightLevel);
+    fill.color.copy(skyNight).lerp(skyDay, lightLevel);
+    fill.groundColor.copy(floorNight).lerp(floorDay, lightLevel);
+    fill.intensity = 1.17 + 0.69 * lightLevel;
+    windowLight.intensity = profile.graphics === 0 ? 0 : 1.15 * lightLevel;
     friends.update(dt, camera);
     visitor?.render(dt, cat.root, camera, shadow, footSpeed, friends.remote);
     if (net.active && net.game === 25 && net.match.extra.celebration >= 0) {

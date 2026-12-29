@@ -33,6 +33,7 @@ export type Listing = {
   iwing: boolean;
   group?: boolean;
   count?: number;
+  take?: () => WebSocket | undefined;
 };
 export function watchRooms(onList: (rows: Listing[] | null) => void) {
   let ws: WebSocket | undefined,
@@ -58,10 +59,28 @@ export function watchRooms(onList: (rows: Listing[] | null) => void) {
       if (msg.event === "rooms" && Array.isArray(msg.entries)) {
         heard = performance.now();
         onList(
-          msg.entries.filter(
-            (r: Listing) =>
-              /^[A-Z2-9]{7}$/.test(r?.code) && Number.isInteger(r.game),
-          ),
+          msg.entries
+            .filter(
+              (r: Listing) =>
+                /^[A-Z2-9]{7}$/.test(r?.code) && Number.isInteger(r.game),
+            )
+            .map((row: Listing) => ({
+              ...row,
+              take() {
+                if (
+                  closed ||
+                  ws !== socket ||
+                  socket.readyState !== WebSocket.OPEN
+                )
+                  return;
+                closed = true;
+                clearInterval(poll);
+                clearTimeout(timer);
+                ws = undefined;
+                socket.onmessage = socket.onopen = socket.onclose = null;
+                return socket;
+              },
+            })),
         );
       }
     };

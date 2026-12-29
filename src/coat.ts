@@ -189,6 +189,43 @@ function furMap(part: Part, cow = false) {
   textures.set(key, map);
   return map;
 }
+// Seamless fine ridges follow the long axis of the coat. Mip levels filter
+// individual fibres at a distance instead of sparkling as the camera turns.
+let grain: T.DataTexture | undefined;
+function furNormals() {
+  if (grain) return grain;
+  const n = 256,
+    data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const u = (tau * x) / n,
+        v = (tau * y) / n;
+      const a =
+        39 * v +
+        1.25 * Math.sin(3 * u + 4 * v) +
+        0.52 * Math.sin(8 * u - 7 * v);
+      const b =
+        79 * v + 2 * Math.sin(5 * u + v) + 0.7 * Math.cos(11 * u - 6 * v);
+      const dy =
+        0.42 * Math.sin(a) +
+        0.33 * Math.sin(b) +
+        0.1 * Math.cos(19 * v + 5 * u);
+      const dx = 0.1 * Math.sin(a + u) + 0.055 * Math.cos(b - 3 * u);
+      const i = (y * n + x) * 4;
+      data[i] = 128 + 126 * dx;
+      data[i + 1] = 128 + 126 * dy;
+      data[i + 2] = 128 + 126 * Math.sqrt(1 - dy * dy - dx * dx);
+      data[i + 3] = 255;
+    }
+  grain = new T.DataTexture(data, n, n);
+  grain.wrapS = grain.wrapT = T.RepeatWrapping;
+  grain.generateMipmaps = true;
+  grain.minFilter = T.LinearMipmapLinearFilter;
+  grain.magFilter = T.LinearFilter;
+  grain.anisotropy = 4;
+  grain.needsUpdate = true;
+  return grain;
+}
 export function coat(
   parent: T.Group,
   part: "body" | "head",
@@ -309,6 +346,23 @@ export function coat(
   const skin = rig?.skin ?? new T.Mesh(g, mat),
     fuzz = rig?.fuzz ?? new T.Mesh(hair, mat);
   if (!rig) parent.add(skin, fuzz);
+  // The normals on both sides of a hair point away from the skin. Flipping
+  // them with the triangle winding creates tiny black flashes on white fur.
+  const fibre = mat.clone();
+  fibre.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      T.ShaderChunk.normal_fragment_begin.replace(
+        "normal *= faceDirection;",
+        "",
+      ),
+    );
+  };
+  fuzz.material = fibre;
+  if (prefs.graphics > 0) {
+    mat.normalMap = furNormals();
+    mat.normalScale.setScalar(0.25);
+  }
   skin.castShadow = skin.receiveShadow = true;
   const count = Math.floor(coords.length / 9);
   return {
@@ -320,6 +374,8 @@ export function coat(
       fuzz.morphTargetInfluences![0] = wet;
       mat.color.setRGB(1 - 0.31 * wet, 1 - 0.28 * wet, 1 - 0.24 * wet);
       mat.roughness = 0.88 - 0.53 * wet;
+      fibre.color.copy(mat.color);
+      fibre.roughness = 0.94 - 0.38 * wet;
     },
   };
 }
@@ -330,6 +386,8 @@ export function tail(body: T.Group, cow = false) {
     g,
     new T.MeshStandardMaterial({
       map: furMap("tail", cow),
+      normalMap: prefs.graphics > 0 ? furNormals() : null,
+      normalScale: new T.Vector2(0.21, 0.21),
       side: T.DoubleSide,
     }),
   );

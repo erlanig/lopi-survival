@@ -25,7 +25,9 @@ export function dailyRoute() {
     last = -20,
     seen = 0,
     target = [x, z],
-    phase = 0;
+    phase = 0,
+    stride = 0,
+    heading = 0;
   return (dt: number) => {
     const act = dailyActivity(d.t);
     if (seen < d.fallen.length) {
@@ -58,7 +60,8 @@ export function dailyRoute() {
       k = Math.min(1, (dt * 1.1) / Math.max(0.001, len));
     x += dx * k;
     z += dz * k;
-    phase += Math.min(1, len * 5) * dt;
+    phase += len * k;
+    stride = T.MathUtils.damp(stride, Math.min(1, len * 5), 10, dt);
     const near = Math.hypot(d.x - x, d.z - z) < 1.55 && d.y < 0.48;
     const pet = near && d.t - last < 3;
     if (
@@ -72,13 +75,20 @@ export function dailyRoute() {
       relationship(0, 1);
       notify("Melati • Sini, sayang!");
     }
+    if (pet || len > 0.015) {
+      const aim = pet ? Math.atan2(x - d.x, z - d.z) : Math.atan2(-dx, -dz);
+      heading +=
+        Math.atan2(Math.sin(aim - heading), Math.cos(aim - heading)) *
+        (1 - Math.exp(-dt * 8));
+    }
     return {
       x,
       z,
       act,
       phase,
       pet,
-      heading: pet ? Math.atan2(x - d.x, z - d.z) : Math.atan2(-dx, -dz),
+      heading,
+      stride,
     };
   };
 }

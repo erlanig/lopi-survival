@@ -18,6 +18,7 @@ export function relay(
   ).join(""),
   rejoining = false,
   recovery = "",
+  listing?: WebSocket,
 ) {
   let socket: WebSocket | undefined,
     closed = false,
@@ -53,6 +54,7 @@ export function relay(
   }, 4000);
   function stop() {
     clearInterval(heartbeat);
+    listing?.close();
     closed = true;
     clearTimeout(timer);
     clearTimeout(retry);
@@ -77,7 +79,8 @@ export function relay(
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     let ws: WebSocket;
     try {
-      ws = new WebSocket(url);
+      ws = listing?.readyState === 1 ? listing : new WebSocket(url);
+      listing = undefined;
       socket = ws;
     } catch {
       if (paired || rejoining) {
@@ -88,7 +91,7 @@ export function relay(
       return fail("offline");
     }
     timer = window.setTimeout(() => ws.close(), 5200);
-    ws.onopen = () => {
+    const join = () => {
       probing = false;
       heard = lastCheck = performance.now();
       if (!closed && socket === ws)
@@ -103,6 +106,8 @@ export function relay(
           }),
         );
     };
+    if (ws.readyState === 1) join();
+    else ws.onopen = join;
     ws.onmessage = (e) => {
       if (closed || ws !== socket) return;
       probing = false;

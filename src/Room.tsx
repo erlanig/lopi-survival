@@ -190,8 +190,8 @@ function Directory() {
             key={(r.group ? "group" : "duo") + r.code}
             onClick={() => {
               audio();
-              if (r.group) openGroup(r.code, () => leave());
-              else openRoom(false, r.code);
+              if (r.group) openGroup(r.code, () => leave(), false, r.take?.());
+              else openRoom(false, r.code, false, undefined, r.take?.());
             }}
           >
             <span>

@@ -345,17 +345,42 @@ export function lan(scene: T.Scene) {
         : 0;
     root.position.set(1.97 - 1.28 * f, 0, 3.72 - 1.19 * f + 0.6 * birthday);
     root.rotation.y = 0.78 * (1 - f) - 0.68 * birthday;
-    const sway = 0.012 * Math.sin(2.6 * d.t) * armsUp;
+    // Advance the walk from distance travelled, so slowing down also slows the feet.
+    const cycle = f * Math.PI * 3.2;
+    const swing =
+      Math.sin(cycle) * T.MathUtils.smoothstep(1 - f, 0, 0.17) * (1 - armsUp);
+    const sway =
+      (0.004 + 0.008 * armsUp) * Math.sin(2.6 * d.t) + 0.013 * swing * swing;
+    body.rotation.y = 0.065 * swing;
+    body.rotation.z = 0.022 * swing + 0.018 * armsUp * Math.sin(2.6 * d.t);
+    const gaze = T.MathUtils.clamp(
+      Math.atan2(root.position.x - d.x, root.position.z - d.z) -
+        root.rotation.y,
+      -0.52,
+      0.52,
+    );
+    const interest =
+      f *
+      (1 - armsUp) *
+      (1 -
+        T.MathUtils.smoothstep(
+          Math.hypot(root.position.x - d.x, root.position.z - d.z),
+          0.8,
+          2,
+        ));
     body.position.y = 1 + sway;
     head.rotation.x = -0.08 - 0.28 * armsUp;
-    head.rotation.y = 0.12 * Math.sin(d.t * 1.58);
+    head.rotation.y = T.MathUtils.damp(
+      head.rotation.y,
+      T.MathUtils.lerp(0.12 * Math.sin(d.t * 1.58), gaze, interest),
+      6,
+      dt,
+    );
+    head.rotation.x -= interest * 0.24;
     eyes.forEach(
       (e) => (e.scale.y = 0.015 * Math.min(1, Math.abs((d.t % 3.7) - 2) * 12)),
     );
-    legs.forEach(
-      (l, i) =>
-        (l.rotation.x = (i ? 1 : -1) * Math.sin(elapsed * 7) * 0.39 * (1 - f)),
-    );
+    legs.forEach((l, i) => (l.rotation.x = (i ? 1 : -1) * swing * 0.31));
     arms.forEach((o, i) => {
       o.rotation.x = 0.09 + 0.43 * armsUp - legs[i].rotation.x;
       o.rotation.z = (i ? 1 : -1) * 0.096;

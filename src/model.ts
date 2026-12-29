@@ -230,43 +230,48 @@ export function kitten(
   for (const side of [-1, 1]) {
     const ear = put(head, new T.Group(), side * 0.072, 0.06, 0.005);
     ears.push(ear);
-    // Curved pinnae and pale rims
+    // Both surfaces meet at the rim. No overlapping inset patch as the ears turn.
     for (const inner of [false, true]) {
-      const geo = new T.PlaneGeometry(1, 1, 16, 16),
-        pos = geo.attributes.position;
+      const geo = new T.PlaneGeometry(1, 1, 24, 22);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const rim = new T.Color(cow ? "#fff1dc" : "#d9ae8b");
+      const base = new T.Color(inner ? "#bd6965" : cow ? white : "#513b32");
+      const tip = new T.Color(inner ? "#ffbdad" : cow ? "#ffe8dc" : "#94705b");
+      const rgb = new T.Color();
       for (let k = 0; k < pos.count; k++) {
-        const v = geo.attributes.uv.getY(k),
-          u = geo.attributes.uv.getX(k) * 2 - 1;
-        const w = (inner ? 0.04 : 0.054) * (1 - v) ** 0.68;
+        const v = geo.attributes.uv.getY(k);
+        const u = (geo.attributes.uv.getX(k) * 2 - 1) * (inner ? -1 : 1);
+        const width = 0.054 * (1 - v) ** 0.65;
+        const arch = (1 - u * u) * (1 - v);
+        const fold = Math.sin(Math.PI * v) * (1 - u * u);
         pos.setXYZ(
           k,
-          u * w + side * 0.021 * v,
-          (inner ? 0.012 : 0) + v * (inner ? 0.088 : 0.11) - 0.016 * (1 - v),
-          0.061 * (1 - u * u) * (1 - v) - 0.022 - (inner ? 0.003 : 0),
+          u * width + side * 0.021 * v,
+          0.126 * v - 0.016,
+          -0.022 +
+            0.053 * arch +
+            (inner ? -0.006 : 0.012) * fold +
+            0.003 * Math.sin(v * Math.PI) * u * side,
         );
+        const border = T.MathUtils.smoothstep(Math.abs(u), 0.76, 0.99);
+        rgb
+          .copy(base)
+          .lerp(tip, Math.min(1, v + 0.12 * Math.sin(8 * u + 3 * v) ** 2))
+          .lerp(rim, Math.max(border, T.MathUtils.smoothstep(v, 0.89, 1)));
+        rgb.toArray(colors, 3 * k);
       }
+      geo.setAttribute("color", new T.BufferAttribute(colors, 3));
       geo.computeVertexNormals();
-      const outer = mesh(
+      const shell = put(
         ear,
-        geo,
-        inner ? "#ee9a97" : cow ? white : "#695045",
-        0,
-        0,
-        0,
+        new T.Mesh(
+          geo,
+          new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.91 }),
+        ),
       );
-      outer.material.side = T.DoubleSide;
+      shell.castShadow = shell.receiveShadow = true;
     }
-    for (const i of [-1, 1])
-      strand(
-        ear,
-        "#e2c7ac",
-        [
-          [i * 0.051, -0.011, -0.023],
-          [i * 0.032 + side * 0.009, 0.045, -0.023],
-          [side * 0.021, 0.11, -0.023],
-        ],
-        0.003,
-      );
     const eye = put(head, new T.Group(), side * 0.052, 0.004, -0.095);
     eye.rotation.y = -side * 0.37;
     eyes.push(eye);

@@ -959,6 +959,7 @@ export function openRoom(
   code = "",
   listed = false,
   backup?: Snapshot,
+  listing?: WebSocket,
 ) {
   dispose();
   const id = epoch;
@@ -1281,6 +1282,7 @@ export function openRoom(
     seatToken,
     !!backup,
     recovery,
+    listing,
   );
   if (host && !backup) direct();
 }

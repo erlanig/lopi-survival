@@ -59,8 +59,16 @@ try {
   if (random) await a.getByLabel("Pencari pertama").selectOption("2");
   await c.goto(url);
   await button(c, "Main online");
-  await c.locator(".roomList button").filter({ hasText: code }).click();
+  const entry = c.locator(".roomList button").filter({ hasText: code });
+  await entry.waitFor();
+  const directorySocket = await c.evaluateHandle(() => window.roomSocket);
+  await entry.click();
   await button(c, "Saya siap");
+  assert(
+    await c.evaluate((ws) => window.roomSocket === ws, directorySocket),
+    "Directory socket was replaced",
+  );
+  await directorySocket.dispose();
   assert.equal(await c.getByLabel("Sembunyi").inputValue(), "90");
   assert.equal(
     await c.getByLabel("Area", { exact: true }).inputValue(),
