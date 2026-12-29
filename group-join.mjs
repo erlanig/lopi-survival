@@ -66,6 +66,76 @@ try {
     }
     console.log("Guest received desktop movement");
   }
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
+  await button(host, "Permainan grup").click();
+  await button(host, "Kejar Estafet").click();
+  await button(host, "Saya siap").click();
+  await button(guest, "Permainan grup").tap();
+  await button(guest, "Saya siap").tap();
+  const hud = host.locator(".groupButton");
+  await hud.filter({ hasText: /Kejar teman|Hindari/ }).waitFor();
+  const hidden = async (value) =>
+    guest.evaluate((value) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, value);
+  const paused = hud.filter({ hasText: "Menunggu Iwing" });
+  const playing = hud.filter({ hasText: /Kejar teman|Hindari/ });
+  await hidden(true);
+  await paused.waitFor();
+  const clock = await hud.innerText();
+  await host.waitForTimeout(1250);
+  assert.equal(await hud.innerText(), clock);
+  await hidden(false);
+  await playing.waitFor();
+  console.log("App visibility pause and resume OK");
+  await guest.context().setOffline(true);
+  await paused.waitFor();
+  await guest.context().setOffline(false);
+  await playing.waitFor();
+  await guest
+    .locator(".groupButton")
+    .filter({ hasText: /Kejar teman|Hindari/ })
+    .waitFor();
+  console.log("Both players resumed after network loss");
+  if (!live) {
+    await host.waitForFunction(() => party.peers.has(1));
+    const pos = await host.evaluate(() => party.peers.get(1).slice(0, 3));
+    const stick = await guest.locator(".stick").boundingBox();
+    const cdp = await guest.context().newCDPSession(guest);
+    const touch = (type, offset) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints:
+          type === "touchEnd"
+            ? []
+            : [
+                {
+                  x: stick.x + stick.width / 2 + offset,
+                  y: stick.y + stick.height / 2,
+                },
+              ],
+      });
+    await touch("touchStart", 0);
+    await touch("touchMove", 32);
+    try {
+      await host.waitForFunction(
+        ([x, , z]) => {
+          const p = party.peers.get(1);
+          return p && Math.hypot(p[0] - x, p[2] - z) > 0.12;
+        },
+        pos,
+        { timeout: 12000 },
+      );
+    } finally {
+      await touch("touchEnd", 0);
+    }
+    await guest.waitForFunction(() => day.stick.x === 0 && day.stick.z === 0);
+    console.log("Offline recovery and real touch joystick movement OK");
+  }
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

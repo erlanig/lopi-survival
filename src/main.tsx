@@ -176,6 +176,13 @@ function App() {
         document.querySelector(".stick div")?.removeAttribute("style");
       }
     };
+    const unsubscribe = group.subscribe((next, previous) => {
+      if (
+        next.recovering !== previous.recovering ||
+        !!next.round?.waiting.length !== !!previous.round?.waiting.length
+      )
+        resetInput();
+    });
     window.addEventListener("pointerup", endStick, true);
     window.addEventListener("pointercancel", endStick, true);
     window.addEventListener("resize", resetInput);
@@ -185,16 +192,16 @@ function App() {
       if (document.hidden) {
         resetInput();
         checkpoint();
-        pause();
+        if (group.getState().slot < 0) pause();
       }
     };
     window.onblur = () => {
       resetInput();
-      if (!net.active) pause();
+      if (!net.active && group.getState().slot < 0) pause();
     };
     window.onpagehide = () => {
       if (net.active) checkpoint();
-      else pause();
+      else if (group.getState().slot < 0) pause();
       save();
     };
     window.onkeyup = (e) => {
@@ -206,6 +213,7 @@ function App() {
       if (ui.getState().mode === "play") refresh();
     }, 125);
     return () => {
+      unsubscribe();
       clearInterval(timer);
       window.removeEventListener("pointerup", endStick, true);
       window.removeEventListener("pointercancel", endStick, true);

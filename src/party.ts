@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import * as T from "three";
-import { d, roam, exitOnline, notify, ui, earn } from "./day";
+import { d, roam, exitOnline, notify, earn } from "./day";
 import { sunrise } from "./morning";
 import { kitten, label, put, cyl, egg } from "./model";
 import { roostMotion } from "./orchard";
@@ -127,10 +127,12 @@ export function gardenDistance() {
 let socket: WebSocket | undefined,
   retry = 0,
   heartbeat = 0;
+let unlisten = () => {};
 export function leaveGroup() {
   const was = group.getState().slot >= 0;
   const old = socket;
   socket = undefined;
+  unlisten();
   clearTimeout(retry);
   clearInterval(heartbeat);
   if (old?.readyState === 1) old.send(JSON.stringify({ type: "bye" }));
@@ -177,6 +179,46 @@ export function openGroup(
   const started = performance.now();
   let lostAt = 0,
     settled = -1;
+  let probe = 0,
+    seen = 0;
+  function presence() {
+    const ws = socket;
+    if (ws?.readyState !== 1 || group.getState().slot < 0) return;
+    ws.send(JSON.stringify({ type: "presence", hidden: document.hidden }));
+    clearTimeout(probe);
+    if (!document.hidden) {
+      seen = performance.now();
+      ws.send(JSON.stringify({ type: "ping" }));
+      probe = window.setTimeout(() => {
+        if (socket === ws) ws.close();
+      }, 4000);
+    }
+  }
+  function offline() {
+    if (group.getState().slot >= 0) {
+      group.setState({ recovering: true });
+      socket?.close();
+    }
+  }
+  function online() {
+    if (group.getState().recovering && socket?.readyState === 2) {
+      clearTimeout(retry);
+      dial();
+    } else if (socket?.readyState === 1) presence();
+    else if (group.getState().recovering && socket?.readyState === 3) {
+      clearTimeout(retry);
+      dial();
+    }
+  }
+  window.addEventListener("online", online);
+  window.addEventListener("offline", offline);
+  document.addEventListener("visibilitychange", presence);
+  unlisten = () => {
+    clearTimeout(probe);
+    window.removeEventListener("online", online);
+    window.removeEventListener("offline", offline);
+    document.removeEventListener("visibilitychange", presence);
+  };
   function dial() {
     const rejoin = group.getState().slot >= 0;
     let ws: WebSocket;
@@ -192,10 +234,10 @@ export function openGroup(
       group.setState({ error: "Server grup tidak tersedia." });
       return;
     }
-    let seen = performance.now();
+    seen = performance.now();
     clearInterval(heartbeat);
     heartbeat = window.setInterval(() => {
-      if (ws.readyState !== 1) return;
+      if (ws.readyState !== 1 || document.hidden) return;
       if (performance.now() - seen > 15000) ws.close();
       else ws.send(JSON.stringify({ type: "ping" }));
     }, 4000);
@@ -217,11 +259,13 @@ export function openGroup(
     else ws.onopen = join;
     ws.onmessage = (e) => {
       if (ws !== socket) return;
+      clearTimeout(probe);
       seen = performance.now();
       const msg = JSON.parse(e.data);
       if (msg.event === "seat") {
         clearTimeout(timeout);
         group.setState({ slot: msg.slot, code, connecting: false });
+        if (document.hidden) presence();
         if (rejoin) {
           lostAt = 0;
           group.setState({ recovering: false });
@@ -350,7 +394,7 @@ export function openGroup(
         retry = window.setTimeout(dial, 300 * ++attempts + Math.random() * 300);
         return;
       }
-      if (active) {
+      if (active && e.code !== 4010 && e.code !== 1008) {
         lostAt ||= performance.now();
         if (performance.now() - lostAt < 120000) {
           group.setState({ recovering: true });
@@ -361,17 +405,19 @@ export function openGroup(
       leaveGroup();
       group.setState({
         error:
-          e.code === 4003
-            ? "Grup sudah penuh."
-            : e.code === 4009
-              ? "Ronde sedang berlangsung. Tunggu sampai grup kembali ke jelajah bebas."
-              : e.code === 4004
-                ? "Grup tidak ditemukan. Periksa kode grup."
-                : "Koneksi grup terputus.",
+          e.code === 4010
+            ? "Waktu menunggu habis. Masuk lagi lewat daftar grup."
+            : e.code === 4003
+              ? "Grup sudah penuh."
+              : e.code === 4009
+                ? "Ronde sedang berlangsung. Tunggu sampai grup kembali ke jelajah bebas."
+                : e.code === 4004
+                  ? "Grup tidak ditemukan. Periksa kode grup."
+                  : "Koneksi grup terputus.",
       });
       if (active) {
-        ui.setState({ notice: "Grup terputus" });
         connected();
+        notify(group.getState().error);
       }
     };
   }

@@ -28,6 +28,10 @@ const press = (name) => p.getByRole("button", { name, exact: true }).tap();
 const clients = [];
 let sharedFrame;
 let closing = false;
+const keepalive = setInterval(() => {
+  for (const ws of clients)
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping" }));
+}, 4000);
 try {
   await p.goto(origin);
   await press("Main online");
@@ -127,6 +131,7 @@ try {
   console.error((await p.locator("body").innerText()).slice(0, 380));
   throw e;
 } finally {
+  clearInterval(keepalive);
   closing = true;
   for (const ws of clients) ws.close();
   await browser.close();

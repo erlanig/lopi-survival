@@ -96,6 +96,8 @@ wss.on("connection", (ws) => {
   let group,
     room,
     side,
+    awayTimer,
+    silentTimer,
     budget = 80,
     period = Date.now();
   const idle = setTimeout(() => ws.terminate(), 8000);
@@ -126,11 +128,28 @@ wss.on("connection", (ws) => {
     }
     if (group) {
       if (group.seats[side] !== ws) return;
+      silentTimer.refresh();
       if (msg?.type === "bye") {
         group.tokens[side] = true;
         return ws.close(1000);
       }
       if (msg?.type === "ping") return send(ws, "pong");
+      if (msg?.type === "presence" && typeof msg.hidden === "boolean") {
+        if (!!ws.away === msg.hidden) return;
+        ws.away = msg.hidden;
+        clearTimeout(awayTimer);
+        if (ws.away) {
+          awayTimer = setTimeout(() => {
+            if (group.seats[side] !== ws) return;
+            group.tokens[side] = true;
+            ws.close(4010, "away timeout");
+          }, 120000);
+          awayTimer.unref();
+        }
+        group.updateMembers();
+        return;
+      }
+      if (ws.away) return;
       if (msg?.type === "world" || msg?.type === "pushProp")
         return group.worldMessage(side, msg);
       if (
@@ -200,6 +219,11 @@ wss.on("connection", (ws) => {
       clearTimeout(g.timers[side]);
       const prev = g.seats[side];
       g.seats[side] = ws;
+      // A half-open socket can outlive a mobile network change.
+      silentTimer = setTimeout(() => {
+        if (!ws.away && g.seats[side] === ws) ws.terminate();
+      }, 20000);
+      silentTimer.unref();
       g.tokens[side] = token ?? true;
       prev?.close(1000);
       changed();
@@ -301,6 +325,8 @@ wss.on("connection", (ws) => {
   });
   ws.on("close", () => {
     clearTimeout(idle);
+    clearTimeout(awayTimer);
+    clearTimeout(silentTimer);
     directory.delete(ws);
     if (group) {
       if (group.seats[side] !== ws) return;

@@ -44,7 +44,7 @@ function instruction(s: Round, i: number) {
   if (s.phase === "free") return "Pilih permainan";
   if (s.phase === "done") return s.win ? "Lihat hasil" : "Waktu habis";
   if (s.waiting.length)
-    return "Menunggu " + s.waiting.map((n) => names[n]).join(", ");
+    return "Jeda · Menunggu " + s.waiting.map((n) => names[n]).join(", ");
   if (s.phase === "vote")
     return s.ready.includes(i) ? "Menunggu teman" : "Tekan untuk siap";
   if (s.phase === "count") return "Mulai dalam " + Math.ceil(s.left / 1000);
@@ -107,7 +107,11 @@ export function GroupButton({ open }: { open: () => void }) {
           <h2>Tutup mata…</h2>
           <strong>{Math.ceil(s.grace / 1000)}</strong>
           <p>
-            {s.waiting.length ? "Menunggu teman" : "Teman sedang bersembunyi"}
+            {recovering
+              ? "Menyambung kembali…"
+              : s.waiting.length
+                ? instruction(s, slot)
+                : "Teman sedang bersembunyi"}
           </p>
           <button className="link" onClick={open}>
             Menu grup

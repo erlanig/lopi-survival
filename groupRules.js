@@ -181,7 +181,7 @@ export function setupGroup(g, broadcast, changed) {
       if (msg.ready === true) s.ready.push(i);
       if (
         players.length >= (s.mode === "zones" ? 4 : 2) &&
-        players.every((n) => s.ready.includes(n)) &&
+        players.every((n) => !g.seats[n]?.away && s.ready.includes(n)) &&
         g.tokens.filter(Boolean).length === players.length
       ) {
         s.phase = "count";
@@ -202,10 +202,17 @@ export function setupGroup(g, broadcast, changed) {
   };
   g.updateMembers = () => {
     const players = active();
-    for (let i = 0; i < 4; i++) if (!players.includes(i)) poses[i] = undefined;
+    for (let i = 0; i < 4; i++)
+      if (!players.includes(i) || g.seats[i]?.away) poses[i] = undefined;
     if (state.waiting.length) resumeBy = Date.now() + 2500;
-    state.ready = state.ready.filter((i) => players.includes(i));
-    state.waiting = state.players.filter((i) => !players.includes(i));
+    state.ready = state.ready.filter(
+      (i) => players.includes(i) && !g.seats[i]?.away,
+    );
+    state.waiting = state.players.filter(
+      (i) =>
+        !players.includes(i) ||
+        (["play", "count"].includes(state.phase) && g.seats[i]?.away),
+    );
     if (state.waiting.some((i) => !g.tokens[i])) return reset();
     if (state.phase === "vote" && state.ready.length === players.length)
       state.ready = [];

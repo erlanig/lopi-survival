@@ -18,6 +18,10 @@ const code =
 const tokens = Array.from({ length: 5 }, (_, i) => String(i + 1).repeat(32));
 const list = [],
   data = [];
+const keepalive = setInterval(() => {
+  for (const ws of list)
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping" }));
+}, 4000);
 try {
   for (let i = 0; i < 5; i++) {
     const ws = new WebSocket(origin.replace(/^http/, "ws") + "/api/room", {
@@ -127,6 +131,18 @@ try {
   );
   r.flowers.forEach((p, i) => pose(i, p));
   await until(() => all((s) => s.items.join() === "0,1,2,3"), "collect");
+  send(1, { type: "presence", hidden: true });
+  await until(() => all((s) => s.waiting.includes(1)), "away");
+  const paused = latest(0).left;
+  await delay(550);
+  assert.equal(latest(0).left, paused);
+  send(1, { type: "presence", hidden: false });
+  pose(1, r.flowers[1]);
+  await until(
+    () => all((s) => !s.waiting.length && s.left < paused),
+    "foreground",
+  );
+  console.log("Group clock paused in background and resumed");
   list[2].close();
   await until(() => latest(0).waiting.includes(2), "disconnect");
   pose(0, r.flowers[0]);
@@ -193,6 +209,7 @@ try {
   );
   for (let i = 1; i < 4; i++) send(i, { type: "bye" });
 } finally {
+  clearInterval(keepalive);
   for (const ws of list) ws.close();
   await s?.close();
 }
