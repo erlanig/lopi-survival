@@ -73,7 +73,7 @@ export function estate(scene: T.Scene, walls: Wall[]) {
       6,
       -0.05,
       -4.875 + i * 0.25,
-      4.15,
+      4,
       0.1,
       0.249,
     );
@@ -83,8 +83,10 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   for (let j = 0; j < 24; j++) {
     const z = 2.5 - (j + 0.5) * 0.22,
       h = (j + 1) * 0.125;
-    block(east, wood, 6.95, z, 1.57, 0.22, h, 0);
-    box(east, oak, 6.95, h - 0.014, z, 1.61, 0.03, 0.238, 0.009);
+    // Keep the collider at the tread surface, with the riser below the cap.
+    walls.push({ x: 6.95, z, w: 1.57, l: 0.22, b: 0, h });
+    box(east, wood, 6.95, (h - 0.03) / 2, z, 1.57, h - 0.03, 0.22);
+    box(east, oak, 6.95, h - 0.015, z, 1.61, 0.03, 0.22, 0.006);
     if (j % 2 === 0)
       for (const x of [6.15, 7.76])
         box(east, milk, x, h + 0.405, z, 0.055, 0.81, 0.055);
@@ -123,10 +125,23 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   );
   ceiling.rotation.x = Math.PI / 2;
   ceiling.userData.dynamic = true;
-  surface(block(upper, oak, 1.05, -0.5, 10.1, 9, 3, 2.87), "wood", 3, 7, 0.012);
-  block(upper, oak, 7.05, -3.89, 1.9, 2.22, 3, 2.87);
-  block(upper, oak, 7.05, 3.25, 1.9, 1.5, 3, 2.87);
-  block(upper, milk, 7.89, -0.14, 0.22, 5.28, 3, 2.87);
+  const structure = put(scene, new T.Group());
+  surface(
+    block(structure, oak, 1.05, -0.5, 10.1, 9, 3, 2.87),
+    "wood",
+    3,
+    7,
+    0.012,
+  );
+  block(structure, oak, 7.05, -3.89, 1.9, 2.22, 3, 2.87);
+  block(structure, oak, 7.05, 3.25, 1.9, 1.5, 3, 2.87);
+  block(structure, milk, 7.89, -0.14, 0.22, 5.28, 3, 2.87);
+  structure.traverse((o) => {
+    if (o instanceof T.Mesh) {
+      o.castShadow = false;
+      o.userData.above = true;
+    }
+  });
   block(upper, wood, 6.96, 2.56, 1.7, 0.075, 3.88, 3);
   for (const x of [-4.04, 8.04])
     block(upper, "#f1d4bf", x, -0.5, 0.14, 9, 5.96, 2.96);

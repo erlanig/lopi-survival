@@ -35,6 +35,34 @@ export function dynamics(room: ReturnType<typeof house>) {
       );
   }
   obstacle(-1, -0.1, 25.5, 22, 0.2, 61);
+  // Props rest on the finished surface instead of sinking below rugs and tiles.
+  const finishes = [
+    [0, 1.35, 3.95, 2.25, 0, 0.031],
+    [-2, -2.84, 3.91, 4.26, 0, 0.006],
+    [3.4, -0.15, 4.1, 3.2, 3, 0.022],
+    [5.67, 9.61, 3.71, 8.72, 0, 0.022],
+  ];
+  for (const [x, z, w, l, b, h] of finishes) obstacle(x, b + h / 2, z, w, h, l);
+  function support(p: number[]) {
+    let y = 0;
+    for (const w of room.walls) {
+      if (
+        w.h <= p[1] + 0.03 &&
+        Math.abs(p[0] - w.x) <= w.w / 2 &&
+        Math.abs(p[2] - w.z) <= w.l / 2
+      )
+        y = Math.max(y, w.h);
+    }
+    for (const [x, z, w, l, b, h] of finishes) {
+      if (
+        b + h <= p[1] + 0.03 &&
+        Math.abs(p[0] - x) <= w / 2 &&
+        Math.abs(p[2] - z) <= l / 2
+      )
+        y = Math.max(y, b + h);
+    }
+    return y;
+  }
   for (const { x, z, w, l, b, h } of room.walls)
     obstacle(x, (b + h) / 2, z, w, h - b, l);
   const ids = [
@@ -363,10 +391,10 @@ export function dynamics(room: ReturnType<typeof house>) {
       if (i === 0) {
         const broken = pose[7] === 2;
         o.visible = !broken;
-        shards.visible = broken && d.y < 2;
+        shards.visible = broken;
         if (broken) {
           scatter = firstFrame ? 1 : Math.min(1, scatter + dt * 1.86);
-          shards.position.set(pose[0], 0.009, pose[2]);
+          shards.position.set(pose[0], support(pose) + 0.009, pose[2]);
           fragments.forEach((piece, j) => {
             const a = j * 2.39996,
               radius = (0.088 + 0.019 * j) * (1 - (1 - scatter) ** 3);
@@ -382,31 +410,16 @@ export function dynamics(room: ReturnType<typeof house>) {
       }
       if (i >= first) {
         const { pieces } = flowers[i - first];
-        o.visible = d.y > 1.9 && pose[7] !== 2;
+        o.visible = pose[7] !== 2;
         if (pose[7] !== 2) pieces.scale.setScalar(0.15);
-        pieces.visible = d.y > 1.9 && pose[7] === 2;
+        pieces.visible = pose[7] === 2;
         if (pieces.visible)
           pieces.scale.setScalar(T.MathUtils.damp(pieces.scale.x, 1, 10, dt));
         if (pieces.visible)
-          pieces.position.set(
-            pose[0],
-            room.walls.reduce(
-              (top, w) =>
-                Math.abs(pose[0] - w.x) <= w.w / 2 &&
-                Math.abs(pose[2] - w.z) <= w.l / 2 &&
-                w.h < pose[1] + 0.03
-                  ? Math.max(top, w.h)
-                  : top,
-              3,
-            ) + 0.004,
-            pose[2],
-          );
+          pieces.position.set(pose[0], support(pose) + 0.004, pose[2]);
         return;
       }
-      if (i >= 4) {
-        o.visible = d.z > 4;
-        return;
-      }
+      if (i >= 4) return;
       const item = room.items[i === 3 ? 2 : i + 6];
       item[1] = o.position.x;
       item[2] = o.position.y - [0.12, 0.013, 0.075, 0.135][i];

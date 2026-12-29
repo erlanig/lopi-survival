@@ -4,19 +4,21 @@ import { d, stick, profile, keys } from "./day";
 // Geometry bounds include cushions, foliage and trim, even without game colliders.
 export function follow(scene: T.Scene, camera: T.Camera) {
   scene.updateMatrixWorld(true);
-  const blockers: { obj: T.Mesh; box: T.Box3 }[] = [];
+  const blockers: { obj: T.Mesh; box: T.Box3; padding: T.Box3 }[] = [];
   scene.traverse((obj) => {
     if (
       obj.userData.dynamic ||
       obj.parent?.userData.dynamic ||
+      obj instanceof T.InstancedMesh ||
       !(obj instanceof T.Mesh) ||
       !obj.visible ||
       obj.material.transparent
     )
       return;
     const box = new T.Box3().setFromObject(obj);
-    if (box.max.y < 0.06 || box.min.y > 5.9) return;
-    blockers.push({ obj, box: box.expandByScalar(0.046) });
+    if (box.max.y < 0.001 || box.min.y > 8.5) return;
+    // Keep the real bounds separate: padding alone must never trap the focus.
+    blockers.push({ obj, box, padding: box.clone().expandByScalar(0.078) });
   });
   const focus = new T.Vector3(),
     dir = new T.Vector3(),
@@ -24,8 +26,25 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     ray = new T.Ray(focus, dir);
   let boom = 1.32,
     acceleration = 0;
-  const screenClearance = new T.Box3(),
-    previous = new T.Vector3();
+  const previous = new T.Vector3();
+  const nearby: typeof blockers = [];
+  const localBox = new T.Box3();
+  let orbit = 0;
+  function direction(a: number, p: number) {
+    dir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
+  }
+  function allowed(limit: number) {
+    let safe = limit;
+    for (const { box, padding } of nearby) {
+      // If the pivot touches a cushion or tread, allow the camera to move away.
+      if (box.containsPoint(focus)) continue;
+      const bounds = padding.containsPoint(focus) ? box : padding;
+      if (!ray.intersectBox(bounds, hit)) continue;
+      const gap = hit.distanceTo(focus) - (bounds === box ? 0.025 : 0.002);
+      safe = Math.min(safe, Math.max(0.012, gap));
+    }
+    return safe;
+  }
   let social = 0,
     side = 1,
     pitch = 0.42,
@@ -35,8 +54,6 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     dist = 1.27,
     init = false,
     yaw = 0;
-  const cut = new Map<T.Mesh, number>();
-  const releaseBox = new T.Box3();
   return (
     dt: number,
     low: boolean,
@@ -46,12 +63,13 @@ export function follow(scene: T.Scene, camera: T.Camera) {
     home = false,
   ) => {
     if (home) {
-      for (const mesh of cut.keys()) mesh.visible = true;
-      cut.clear();
+      init = false;
       return;
     }
     const travel = player.distanceTo(previous);
     if (!init || travel > 1.8) {
+      orbit = 0;
+      init = false;
       yaw = d.yaw;
       boom = 1.32;
       acceleration = 0;
@@ -113,8 +131,7 @@ export function follow(scene: T.Scene, camera: T.Camera) {
       T.MathUtils.lerp(player.z, friend.z, social * 0.44),
     );
     init = true;
-    const sx = Math.sin(heading),
-      sz = Math.cos(heading);
+
     let desired = low
       ? 0.025
       : Math.max(
@@ -126,78 +143,67 @@ export function follow(scene: T.Scene, camera: T.Camera) {
       0.38 * sleep +
       0.12 * social +
       (profile.steady || low ? 0 : 0.15 * acceleration);
-    // Raise the boom over low furniture. A wall near the player calls for an overhead view.
-    dir.set(sx, 0, sz);
-    for (const { box, obj } of blockers) {
-      if (!obj.parent?.visible) continue;
-      if (
-        low ||
-        box.max.y < focus.y ||
-        box.min.y > focus.y + 0.46 ||
-        !ray.intersectBox(box, hit)
-      )
-        continue;
-      const r = hit.distanceTo(focus);
-      if (r > reach || box.containsPoint(focus)) continue;
-      if (box.max.y > focus.y + 1.13)
-        desired = Math.max(
-          desired,
-          Math.acos(Math.min(1, Math.max(0.09, r - 0.03) / reach)),
-        );
-      else if (box.max.y < focus.y + 1)
-        desired = Math.max(
-          desired,
-          Math.atan2(box.max.y - focus.y + 0.025, Math.max(0.12, r)),
-        );
+    // A short broad phase keeps the extra camera probes local to the player.
+    nearby.length = 0;
+    localBox.min.copy(focus).addScalar(-1.85);
+    localBox.max.copy(focus).addScalar(1.85);
+    for (const b of blockers) {
+      if (!localBox.intersectsBox(b.padding) || !b.obj.visible) continue;
+      let parent = b.obj.parent;
+      while (parent?.visible) parent = parent.parent;
+      if (!parent) nearby.push(b);
     }
-    desired = Math.min(desired, 1.48);
-    pitch += (desired - pitch) * k;
+    // Look over furniture or along the underside of a shelf. No world mesh
+    // is ever hidden by the camera, including merged meshes and stair landings.
     dist += (reach - dist) * k;
-    dir.set(sx * Math.cos(pitch), Math.sin(pitch), sz * Math.cos(pitch));
-    // Contract the boom before the near plane crosses a wall, ease out after clearance.
-    let clearance = dist;
-    for (const { box, obj } of blockers) {
-      if (
-        !obj.parent?.visible ||
-        box.max.y < focus.y - 0.1 ||
-        box.min.y > focus.y + dist + 0.1
-      )
-        continue;
-      screenClearance.copy(box).expandByScalar(0.056);
-      if (
-        screenClearance.containsPoint(focus) ||
-        !ray.intersectBox(screenClearance, hit)
-      )
-        continue;
-      const distance = hit.distanceTo(focus);
-      if (distance > 0.86 && distance < clearance) clearance = distance;
+    const wanted = desired;
+    let best = -Infinity,
+      targetYaw = 0;
+    function probe(delta: number, elevation: number) {
+      direction(heading + delta, elevation);
+      const length = allowed(dist);
+      const value =
+        Math.min(length, 1.13) -
+        0.18 * Math.abs(elevation - wanted) -
+        0.26 * Math.abs(delta) -
+        0.1 * Math.abs(delta - orbit) -
+        0.09 * Math.abs(elevation - pitch);
+      if (value > best) {
+        best = value;
+        desired = elevation;
+        targetYaw = delta;
+      }
+      return length;
     }
-    boom = Math.min(clearance, T.MathUtils.damp(boom, clearance, 6, dt));
-    // Keep a safe framing distance. Cut away only the actual pieces crossing the sight line.
-    // Hide immediately on contact, but require clearance and a short stable interval to restore.
-    for (const { obj, box } of blockers) {
-      const pending = cut.get(obj);
-      const bounds =
-        pending === undefined
-          ? box
-          : releaseBox.copy(box).expandByScalar(0.045);
-      if (
-        obj.parent?.visible &&
-        bounds.max.y >= focus.y - 0.06 &&
-        (bounds.containsPoint(focus) ||
-          (ray.intersectBox(bounds, hit) &&
-            hit.distanceToSquared(focus) <= boom * boom))
-      ) {
-        cut.set(obj, 0);
-        obj.visible = false;
-      } else if (pending !== undefined) {
-        if (pending + dt >= 0.14) {
-          cut.delete(obj);
-          obj.visible = true;
-        } else cut.set(obj, pending + dt);
+    if (probe(0, wanted) < Math.min(dist, 1.08)) {
+      probe(0, 0);
+      if (!low)
+        for (const p of [0.35, 0.58, 0.82, 1.04, 1.23, 1.39, 1.49]) probe(0, p);
+      if (best < 0.58) {
+        for (const sign of [1, -1])
+          for (const delta of [0.62, 1.17, 1.52]) {
+            probe(sign * delta, 0.015);
+            if (!low) probe(sign * delta, 0.46);
+          }
       }
     }
+    pitch = T.MathUtils.damp(pitch, desired, 12, dt);
+    orbit = T.MathUtils.damp(orbit, targetYaw, 10, dt);
+    direction(heading + orbit, pitch);
+    let clearance = allowed(dist);
+    // A sharp turn can put the old angle inside a wall before easing finishes.
+    if (clearance < 0.52) {
+      direction(heading + targetYaw, desired);
+      const alt = allowed(dist);
+      if (alt > clearance + 0.12) {
+        pitch = desired;
+        orbit = targetYaw;
+        clearance = alt;
+      } else direction(heading + orbit, pitch);
+    }
+    boom = Math.min(clearance, T.MathUtils.damp(boom, clearance, 7, dt));
     camera.position.copy(focus).addScaledVector(dir, boom);
+    camera.position.y = Math.max(0.085, camera.position.y);
     camera.lookAt(focus);
   };
 }

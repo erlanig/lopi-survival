@@ -744,11 +744,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
     );
     extras.render(t, angle);
     const pad =
-      y === 0 && Math.abs(x) < 1.83 && Math.abs(z - 1.35) < 1
-        ? 0.031
-        : y === 0.75 && Math.abs(z + 3.86) < 0.31 && Math.abs(x - 2.34) < 0.43
-          ? 0.041
-          : 0;
+      y === 3 && Math.abs(x - 3.4) < 2.05 && Math.abs(z + 0.15) < 1.6
+        ? 0.022
+        : y === 0 && Math.abs(x) < 1.83 && Math.abs(z - 1.35) < 1
+          ? 0.031
+          : y === 0.75 && Math.abs(z + 3.86) < 0.31 && Math.abs(x - 2.34) < 0.43
+            ? 0.041
+            : 0;
     if (d.sleep && y === 0.75)
       angle +=
         Math.atan2(Math.sin(2.94 - angle), Math.cos(2.94 - angle)) *
@@ -764,14 +766,16 @@ export function game(scene: T.Scene, camera: T.Camera) {
         (z < 14 && x > 3.83 && x < 7.5 && z > 5.26))
         ? 0.025
         : 0);
-    if (x > 6 && x < 7.85 && z > -3 && z < 2.8 && ground)
-      current.y =
-        cat.root.position.y +
-        T.MathUtils.clamp(
-          current.y - cat.root.position.y,
-          -dt * 1.55,
-          dt * 1.55,
-        );
+    if (x > 6.15 && x < 7.76 && z > -3 && z < 2.8 && ground) {
+      // Drive the visual height from the same stair spacing as the collider.
+      // Do not interpolate from the last rendered pose after a jump or respawn.
+      const slope = (2.5 + 0.13 - current.z) * (0.125 / 0.22) + 0.0625;
+      current.y = T.MathUtils.clamp(
+        slope,
+        Math.max(0, y - 0.055),
+        Math.min(3, y + 0.055),
+      );
+    }
     const entering = d.vet === 3 && d.vetTime > 0;
     const spot = entering ? 4 : hidden();
     const insideCar = spot >= 3 && spot <= 7;
@@ -895,7 +899,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
               ? 0.009
               : 0.002;
     const base = floor(x, y, z);
-    shadow.position.set(x, base ? base + pad + 0.002 : surface(x, z), z);
+    shadow.position.set(x, base ? base + pad + 0.004 : surface(x, z), z);
     if (nesting)
       shadow.position.set(
         cat.root.position.x,

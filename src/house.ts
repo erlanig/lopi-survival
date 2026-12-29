@@ -56,6 +56,10 @@ export function house(s: T.Scene) {
       "#fff4db",
     );
   }
+  // A recessed continuous base closes the reveals between floorboards.
+  const base = box(s, "#865435", 2, -0.05, -0.5, 12, 0.088, 9);
+  base.castShadow = false;
+  base.userData.dynamic = true;
   for (let i = 0; i < 40; i++) {
     const plank = box(
       s,
