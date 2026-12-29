@@ -78,7 +78,12 @@ function Scene() {
       update.dispose();
     };
   }, []);
-  useFrame((_, dt) => loop.current?.(dt));
+  useFrame(({ gl }, dt) => {
+    const tick = loop.current;
+    if (!tick) return gl.render(scene, camera);
+    tick(dt);
+    tick.render(gl, dt);
+  }, 1);
   return null;
 }
 let stickOwner: number | null = null;
@@ -207,7 +212,9 @@ function App() {
       }
     };
   }, [panel, m, session.page]);
-  function toggle(k: "music" | "sound" | "invert" | "steady" | "follow") {
+  function toggle(
+    k: "music" | "sound" | "invert" | "steady" | "follow" | "dof",
+  ) {
     p[k] = !p[k];
     save();
     refresh();
@@ -805,7 +812,14 @@ function App() {
             {panel === "Pengaturan" && (
               <>
                 {(
-                  ["music", "sound", "steady", "invert", "follow"] as const
+                  [
+                    "music",
+                    "sound",
+                    "steady",
+                    "invert",
+                    "follow",
+                    "dof",
+                  ] as const
                 ).map((k, i) => (
                   <label key={k}>
                     {
@@ -815,6 +829,7 @@ function App() {
                         "Kurangi gerak kamera",
                         "Balik sumbu Y",
                         "Ikuti arah gerak",
+                        "Blur latar (High / Ultra)",
                       ][i]
                     }
                     <input
@@ -844,6 +859,23 @@ function App() {
                   </select>
                 </label>
                 <label>
+                  Sudut kamera {p.fov}°
+                  <input
+                    aria-label="Sudut kamera"
+                    type="range"
+                    min="44"
+                    max="74"
+                    step="1"
+                    value={p.fov}
+                    onChange={(e) => {
+                      p.fov = +e.target.value;
+                      refresh();
+                      save();
+                    }}
+                  />
+                </label>
+                <label>
+                  {" "}
                   Sensitivitas
                   <input
                     type="range"

@@ -41,6 +41,8 @@ import {
   tone,
   sofa,
 } from "./day";
+import { atmosphere } from "./atmosphere";
+import { lens } from "./lens";
 export function game(scene: T.Scene, camera: T.Camera) {
   const daySun = new T.Color("#ffe2bd");
   const moonlight = new T.Color("#7997ff"),
@@ -113,10 +115,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
     moveX = 0,
     moveZ = 0;
   const sun = put(scene, new T.DirectionalLight("#ffe2bd", 2.2), 4, 6, 2);
+  const skyEffects = atmosphere(scene),
+    optics = lens();
   sun.castShadow = true;
   function graphics() {
     const size = presets[profile.graphics].shadow;
     sun.castShadow = size > 0;
+    sun.shadow.radius = profile.graphics === 3 ? 2.5 : 1.45;
     if (sun.shadow.mapSize.x !== size) {
       sun.shadow.dispose();
       sun.shadow.map = null;
@@ -1071,7 +1076,20 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
   };
   return Object.assign(frame, {
+    render(gl: T.WebGLRenderer, dt: number) {
+      skyEffects.update(camera, Math.min(0.1, dt));
+      optics.render(
+        gl,
+        scene,
+        camera,
+        cat.head,
+        dt,
+        !away() && cat.root.visible && !hidden(),
+      );
+    },
     dispose() {
+      skyEffects.dispose();
+      optics.dispose();
       physics.dispose();
       sun.shadow.dispose();
     },

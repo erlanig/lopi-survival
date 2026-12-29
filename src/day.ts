@@ -98,6 +98,8 @@ export const profile = {
   follow: true,
   vetDay: 0,
   steady: false,
+  dof: false,
+  fov: 54,
   sens: 1,
 };
 export const presets = [

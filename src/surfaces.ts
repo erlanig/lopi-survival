@@ -1,3 +1,11 @@
+import {
+  bakeFloor,
+  depthAmount,
+  floorUV,
+  parallax,
+  relief,
+  updateRelief,
+} from "./relief";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 const library = new Map<string, T.CanvasTexture>();
@@ -139,7 +147,8 @@ export function finish(scene: T.Scene) {
     const m = obj.material,
       color = m.color.getHexString();
     const size = new T.Box3().setFromObject(obj).getSize(new T.Vector3());
-    const isBoard = obj.position.y === -0.04;
+    const isBoard = obj.position.y === -0.04 && obj.scale.x === 8;
+    if (isBoard) floorUV(obj);
     const kind =
       isBoard || ["bd7853", "6b4340", "d3995b"].includes(color)
         ? "wood"
@@ -176,11 +185,18 @@ export function finish(scene: T.Scene) {
         mat.emissiveIntensity = 1.16;
       }
       if (kind !== "sky" && kind !== "wall") {
-        mat.bumpMap = map;
-        mat.bumpScale = kind === "wood" ? 0.009 : 0.019;
+        relief(mat, kind, map);
         mat.roughness = kind === "wood" ? 0.48 : 0.92;
       }
+      if (isBoard) {
+        mat.lightMap = bakeFloor();
+        mat.lightMapIntensity = 1.18;
+      }
       mat.onBeforeCompile = (shader) => {
+        if (mat.normalMap) {
+          shader.uniforms.reliefScale = depthAmount;
+          shader.fragmentShader = parallax(shader.fragmentShader);
+        }
         shader.uniforms.daylight = light;
         shader.vertexShader =
           "varying vec3 roomPoint;\n" +
@@ -261,6 +277,10 @@ export function finish(scene: T.Scene) {
   ])
     contact(scene, x, 0.011, z, w, l);
   contact(scene, 0.93, 0.033, 1.7, 0.48, 0.38);
-  return (t: number) =>
-    (light.value = 1 - T.MathUtils.smoothstep(t, 345, 365) * 0.9);
+  return (t: number) => {
+    updateRelief();
+    light.value = 1 - T.MathUtils.smoothstep(t, 345, 365) * 0.9;
+    for (const mat of materials.values())
+      if (mat.lightMap) mat.lightMapIntensity = 1.18 * light.value;
+  };
 }

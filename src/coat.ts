@@ -326,7 +326,7 @@ export function coat(
 export function tail(body: T.Group, cow = false) {
   const g = new T.PlaneGeometry(1, 1, 40, 18),
     pos = g.attributes.position;
-  const mesh = new T.Mesh(
+  const mesh = new T.SkinnedMesh(
     g,
     new T.MeshStandardMaterial({
       map: furMap("tail", cow),
@@ -346,8 +346,40 @@ export function tail(body: T.Group, cow = false) {
     Math.sin((tau * i) / 18),
   ]);
   const normal = g.attributes.normal;
-  if (pos instanceof T.BufferAttribute) pos.setUsage(T.DynamicDrawUsage);
-  if (normal instanceof T.BufferAttribute) normal.setUsage(T.DynamicDrawUsage);
+  // Ring pairs share a joint. Intermediate vertices blend between adjacent bones.
+  const joints = Array.from({ length: 21 }, (_, i) => {
+    const joint = new T.Bone();
+    joint.name = "Tail." + i;
+    return joint;
+  });
+  joints.forEach((bone, i) => (i ? joints[i - 1] : mesh).add(bone));
+  const indices = new Uint16Array(pos.count * 4),
+    weights = new Float32Array(pos.count * 4);
+  for (let i = 0; i <= 40; i++) {
+    const radius =
+      (0.026 - (0.006 * i) / 40) *
+      Math.sqrt(1 - Math.max(0, (i - 37) / 3) ** 2);
+    for (let j = 0; j <= 18; j++) {
+      const k = j * 41 + i,
+        [x, y] = rings[j];
+      normal.setXYZ(k, x, y, 0);
+      pos.setXYZ(k, x * radius, y * radius, i * 0.01);
+      indices.set([i >> 1, Math.min(20, (i >> 1) + 1)], 4 * k);
+      weights.set([1 - (i % 2) * 0.5, (i % 2) * 0.5], 4 * k);
+    }
+  }
+  g.setAttribute("skinIndex", new T.BufferAttribute(indices, 4));
+  g.setAttribute("skinWeight", new T.BufferAttribute(weights, 4));
+  mesh.bind(
+    new T.Skeleton(
+      joints,
+      joints.map((_, i) => new T.Matrix4().makeTranslation(0, 0, -i * 0.02)),
+    ),
+    new T.Matrix4(),
+  );
+  const parentInverse = new T.Quaternion(),
+    rotation = new T.Quaternion(),
+    basis = new T.Matrix4();
   return (
     t: number,
     low: number,
@@ -380,24 +412,19 @@ export function tail(body: T.Group, cow = false) {
     ]);
     path.arcLengthDivisions = 52;
     across.set(1, 0, 0);
-    for (let i = 0; i <= 40; i++) {
-      path.getPointAt(i / 40, center);
-      path.getTangentAt(i / 40, tangent);
+    q.set(0, 0, 0);
+    parentInverse.identity();
+    joints.forEach((joint, i) => {
+      path.getPointAt(i / 20, center);
+      path.getTangentAt(i / 20, tangent);
       up.crossVectors(tangent, across).normalize();
       across.crossVectors(up, tangent).normalize();
-      const radius =
-        (0.026 - (0.006 * i) / 40) *
-        (1 - 0.15 * wet) *
-        Math.sqrt(1 - Math.max(0, (i - 37) / 3) ** 2);
-      for (let j = 0; j <= 18; j++) {
-        q.copy(across)
-          .multiplyScalar(rings[j][0])
-          .addScaledVector(up, rings[j][1]);
-        normal.setXYZ(j * 41 + i, q.x, q.y, q.z);
-        q.multiplyScalar(radius).add(center);
-        pos.setXYZ(j * 41 + i, q.x, q.y, q.z);
-      }
-    }
-    pos.needsUpdate = normal.needsUpdate = true;
+      rotation.setFromRotationMatrix(basis.makeBasis(across, up, tangent));
+      joint.position.copy(center).sub(q).applyQuaternion(parentInverse);
+      joint.quaternion.multiplyQuaternions(parentInverse, rotation);
+      q.copy(center);
+      parentInverse.copy(rotation).invert();
+    });
+    mesh.scale.x = mesh.scale.y = 1 - 0.1 * wet;
   };
 }

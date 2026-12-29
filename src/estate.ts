@@ -3,6 +3,7 @@ import { orchard } from "./orchard";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { box, cyl, egg, label, put } from "./model";
+import { relief } from "./relief";
 import { texture, contact } from "./surfaces";
 import { raize } from "./raize";
 import { d, profile } from "./day";
@@ -107,8 +108,8 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     map.needsUpdate = true;
     obj.material = obj.material.clone();
     obj.material.map = map;
-    obj.material.bumpMap = map;
-    obj.material.bumpScale = strength;
+    relief(obj.material, type, map);
+    obj.material.normalScale.setScalar(Math.min(0.65, strength * 34));
   }
   const ceiling = put(
     scene,
