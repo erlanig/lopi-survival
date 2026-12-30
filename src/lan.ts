@@ -1,3 +1,4 @@
+import { group, photoRound } from "./party";
 import * as T from "three";
 import { d, notify, tone, gain, badge, save } from "./day";
 import { put, mesh, box, egg, label } from "./model";
@@ -244,6 +245,7 @@ export function lan(scene: T.Scene) {
     cam = new T.Vector3(),
     q = new T.Quaternion();
   function prompt() {
+    if (group.getState().slot >= 0) return "";
     if (
       net.active &&
       (net.game !== 12 ||
@@ -300,6 +302,31 @@ export function lan(scene: T.Scene) {
     speed: number,
     remote: { cat: T.Group; shadow: T.Mesh; tag: T.Mesh },
   ) {
+    if (group.getState().slot >= 0) {
+      const photo = photoRound();
+      root.visible = !!photo;
+      if (!photo) return;
+      const k = T.MathUtils.smootherstep(photo.arrival, 0, 2600);
+      root.position.set(
+        T.MathUtils.lerp(photo.people[1][0], 2.3, k),
+        0.032,
+        T.MathUtils.lerp(photo.people[1][2], 6.54, k),
+      );
+      root.rotation.y = 0.51 + 2.63 * T.MathUtils.smoothstep(k, 0.72, 1);
+      head.rotation.set(-0.12, 0.09 * Math.sin(d.t * 1.7) * (1 - k), 0);
+      const swing = Math.sin(4 * Math.PI * k) * Math.sin(k * Math.PI);
+      body.position.y = 1 + 0.014 * swing * swing + 0.003 * Math.sin(d.t * 2.1);
+      legs.forEach((l, i) => (l.rotation.x = (i ? 1 : -1) * swing * 0.31));
+      arms.forEach((a, i) => {
+        a.rotation.x = -legs[i].rotation.x;
+        a.rotation.z = (i ? 1 : -1) * 0.12;
+        a.children[1].rotation.x = i ? 0.14 : 1.18;
+      });
+      bouquet.visible = true;
+      bouquet.rotation.x = -1.18 - arms[0].rotation.x;
+      sign.visible = false;
+      return;
+    }
     const here = visit();
     const partner =
       net.active && net.game === 12 && net.match.extra.held === 1 - net.slot;

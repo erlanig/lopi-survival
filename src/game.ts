@@ -4,6 +4,10 @@ import { district } from "./district";
 import { lan, askLan, down, visit } from "./lan";
 import {
   groupCats,
+  action as sendGroup,
+  portrait,
+  voices,
+  peers,
   group,
   gardenDistance,
   frozen,
@@ -97,9 +101,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
   net.peek = false;
   const groupUpdate = groupCats(scene, cat);
   const visitor =
-    (net.active && ![12, 25].includes(net.game)) || groupUpdate
-      ? null
-      : lan(scene);
+    net.active && ![12, 25].includes(net.game) ? null : lan(scene);
   const guide = departure(scene),
     steer = steeringFrame();
   let trip: ReturnType<typeof travel> | undefined,
@@ -658,6 +660,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       d.meowAt = d.t;
       tone(425, 0.53, 810);
       tone(650, 0.7, 365, 0.034);
+      if (groupUpdate) sendGroup({ type: "meow" });
       if (net.active) onlineAction("Meong");
       action = "Meong";
       until = d.t + 0.55;
@@ -757,7 +760,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       hold = false;
     }
     ending = 0;
-    if (ui.getState().mode !== "play" || document.hidden) {
+    if ((ui.getState().mode !== "play" && !portrait()) || document.hidden) {
       hold = false;
       return;
     }
@@ -779,7 +782,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       prev.set(d.x, d.y, d.z);
     }
     guide();
-    buffer += dt;
+    if (ui.getState().mode === "play") buffer += dt;
     while (!away() && buffer >= 1 / 60 && ui.getState().mode === "play") {
       prev.set(d.x, d.y, d.z);
       priorAngle = angle;
@@ -925,6 +928,20 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     exposure(cat.root, d, !!spot);
     if (net.active) exposure(friends.remote.cat, net.remote, !!net.remote.hide);
+    if (groupUpdate) {
+      for (const [id, at] of voices) {
+        const p = peers.get(id);
+        if (
+          p &&
+          performance.now() - at < 1250 &&
+          Math.hypot(x - p[0], z - p[2], y - p[1]) < 2.6 &&
+          !spot &&
+          !groupHunter()
+        ) {
+          cat.greet(p[0], p[2]);
+        }
+      }
+    }
     cat.animate(
       d.morning ? d.minute : t,
       nesting > 0 && nesting < 1 ? 1 : Math.min(footSpeed, 2.25),
@@ -1143,6 +1160,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
     }
     groupUpdate?.(dt, camera, angle, footSpeed, tilt, !ground, floor);
+    if (portrait()) {
+      const lens = camera as T.PerspectiveCamera;
+      const distance =
+        Math.max(1.24, 1.04 / lens.aspect) /
+        Math.tan((lens.fov * Math.PI) / 360);
+      camera.position.set(1.97, 1.13, 7.23 + distance);
+      camera.lookAt(1.97, 0.92, 6.98);
+      shadow.position.set(cat.root.position.x, 0.038, 7.23);
+    }
     if (progress > 0) {
       const i = boarding;
       carView.copy(camera.position);
@@ -1166,8 +1192,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
         camera,
         cat.head,
         dt,
-        !away() && cat.root.visible && !hidden(),
+        !away() && cat.root.visible && !hidden() && !portrait(),
       );
+      if (!document.hidden && portrait() && !group.getState().photo) {
+        tone(1130, 0.07, 370);
+        group.setState({ photo: gl.domElement.toDataURL("image/jpeg", 0.94) });
+      }
     },
     dispose() {
       skyEffects.dispose();

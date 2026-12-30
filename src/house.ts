@@ -107,6 +107,7 @@ export function house(s: T.Scene) {
   print(0.36, 1.56, -0.55, 0);
   print(-1.58, 1.72, 3.88, Math.PI);
   print(-3.9, 1.38, 0.52, Math.PI / 2);
+  const curtains: T.Object3D[] = [];
   function windowAt(x: number, z: number, rot: number) {
     const g = put(s, new T.Group(), x, 1.52, z);
     g.rotation.y = rot;
@@ -118,16 +119,11 @@ export function house(s: T.Scene) {
     }
     box(g, wood, 0, -0.78, 0.06, 2.16, 0.09, 0.25);
     for (const i of [-1, 1])
-      for (let k = 0; k < 4; k++)
-        cyl(
-          g,
-          k % 2 ? "#efa08b" : "#ffc0a4",
-          i * (0.94 + k * 0.073),
-          0,
-          0.1,
-          0.066,
-          1.93,
-        );
+      for (let k = 0; k < 4; k++) {
+        const hook = put(g, new T.Group(), i * (0.94 + k * 0.073), 0.965, 0.1);
+        curtains.push(hook);
+        cyl(hook, k % 2 ? "#efa08b" : "#ffc0a4", 0, -0.965, 0, 0.066, 1.93);
+      }
   }
   windowAt(-2, -4.9, 0);
   windowAt(2, -4.9, 0);
@@ -406,6 +402,12 @@ export function house(s: T.Scene) {
     ball,
     mouse,
     update(dt: number, doorDistance: number) {
+      curtains.forEach((o, i) => {
+        o.rotation.x =
+          -0.032 -
+          0.022 * Math.sin(1.5 * d.t + i * 0.23) -
+          0.01 * Math.sin(2.6 * d.t + i * 0.17);
+      });
       opened = doorDistance < (opened ? 2.08 : 1.85);
       door.rotation.y = T.MathUtils.damp(
         door.rotation.y,

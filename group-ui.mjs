@@ -100,6 +100,7 @@ try {
   assert.equal(sharedFrame?.objects.length, 16);
   assert.equal(sharedFrame.velocity.length, 16);
   for (const name of [
+    "Foto Keluarga",
     "Rebut Zona 2 vs 2",
     "Kejar Estafet",
     "Petak Umpet Pro",
@@ -116,7 +117,11 @@ try {
       await hud
         .filter({
           hasText:
-            name === "Kejar Estafet" ? "Kejar teman" : "Karpet ruang keluarga",
+            name === "Foto Keluarga"
+              ? "Taman · Panggil"
+              : name === "Kejar Estafet"
+                ? "Kejar teman"
+                : "Karpet ruang keluarga",
         })
         .waitFor();
       await press("Permainan grup");

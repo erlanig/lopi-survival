@@ -163,7 +163,9 @@ wss.on("connection", (ws) => {
         group.doors = msg.open ? group.doors | bit : group.doors & ~bit;
         return broadcast(group, { event: "doors", value: group.doors });
       }
-      if (["select", "ready", "inspect", "hideTime"].includes(msg?.type))
+      if (
+        ["select", "ready", "inspect", "hideTime", "meow"].includes(msg?.type)
+      )
         return group.roundAction(side, msg);
       if (
         !Array.isArray(msg?.pose) ||

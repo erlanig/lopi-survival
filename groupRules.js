@@ -44,6 +44,7 @@ export function setupGroup(g, broadcast, changed) {
   const active = () => g.seats.flatMap((s, i) => (s ? [i] : []));
   const send = () => broadcast(g, { event: "round", round: state });
   const poses = [];
+  const lastCall = new Map();
   let resumeBy = 0;
   const reset = () => {
     clearInterval(timer);
@@ -90,6 +91,17 @@ export function setupGroup(g, broadcast, changed) {
     if (["zones", "tag", "seek"].includes(s.mode)) {
       playMatch(s, dt, poses, finish);
       if (s.phase === "done") return;
+    } else if (s.mode === "photo") {
+      if (s.calls.every((i) => i >= 0)) {
+        s.arrival = Math.min(2600, s.arrival + dt);
+        s.together = valid.filter((i) => near(pos(i), s.zone, 1.28)).length;
+        s.hold =
+          s.arrival === 2600 && s.together === s.players.length
+            ? s.hold + dt
+            : 0;
+        if (s.hold >= 2000) return finish(true);
+      }
+      if (!s.left) return finish(false);
     } else if (s.mode === "crown") {
       if (!valid.includes(s.holder)) s.holder = -1;
       if (s.holder < 0) {
@@ -141,6 +153,30 @@ export function setupGroup(g, broadcast, changed) {
     const s = state,
       players = active();
     if (msg.id !== s.id) return;
+    if (msg.type === "meow") {
+      const now = Date.now(),
+        q = poses[i];
+      if (
+        !q ||
+        now - q.at > 1500 ||
+        q.p[6] ||
+        s.waiting.length ||
+        now - (lastCall.get(i) ?? -Infinity) < 650
+      )
+        return;
+      lastCall.set(i, now);
+      broadcast(g, { event: "meow", slot: i });
+      if (s.mode === "photo" && s.phase === "play" && !s.calls.includes(i)) {
+        const k = s.people.findIndex(
+          (point, j) => s.calls[j] === -1 && near(q.p, point, 1.05),
+        );
+        if (k >= 0) {
+          s.calls[k] = i;
+          send();
+        }
+      }
+      return;
+    }
     if (
       msg.type === "inspect" &&
       s.phase === "play" &&
@@ -168,11 +204,24 @@ export function setupGroup(g, broadcast, changed) {
     if (msg.type === "select" && i === players[0]) {
       if (msg.mode === "free") return reset();
       if (
-        !["crown", "bouquet", "seek", "tag", "zones"].includes(msg.mode) ||
+        !["crown", "bouquet", "seek", "tag", "zones", "photo"].includes(
+          msg.mode,
+        ) ||
         !["free", "done", "vote"].includes(s.phase)
       )
         return;
       state = { ...fresh(), mode: msg.mode, phase: "vote" };
+      if (msg.mode === "photo")
+        Object.assign(state, {
+          people: [
+            [0.28, 0, 5.9, "Melati"],
+            [3.36, 0, 8.46, "Lan"],
+          ],
+          zone: [1.97, 0, 7, "Jalan taman"],
+          calls: [-1, -1],
+          arrival: 0,
+          hold: 0,
+        });
       g.locked = false;
       changed();
       send();

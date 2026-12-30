@@ -54,87 +54,136 @@ try {
       });
     await guest.waitForFunction(() => party.peers.has(0));
     await host.waitForFunction(() => party.peers.has(1));
-    const first = await guest.evaluate(() => party.peers.get(0).slice(0, 3));
-    await host.keyboard.down("KeyD");
-    try {
-      await guest.waitForFunction(([x, , z]) => {
-        const p = party.peers.get(0);
-        return p && Math.hypot(p[0] - x, p[2] - z) > 0.16;
-      }, first);
-    } finally {
-      await host.keyboard.up("KeyD");
-    }
-    console.log("Guest received desktop movement");
-  }
-  const button = (p, name) => p.getByRole("button", { name, exact: true });
-  await button(host, "Permainan grup").click();
-  await button(host, "Kejar Estafet").click();
-  await button(host, "Saya siap").click();
-  await button(guest, "Permainan grup").tap();
-  await button(guest, "Saya siap").tap();
-  const hud = host.locator(".groupButton");
-  await hud.filter({ hasText: /Kejar teman|Hindari/ }).waitFor();
-  const hidden = async (value) =>
-    guest.evaluate((value) => {
-      Object.defineProperty(document, "hidden", {
-        configurable: true,
-        value,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    }, value);
-  const paused = hud.filter({ hasText: "Menunggu Iwing" });
-  const playing = hud.filter({ hasText: /Kejar teman|Hindari/ });
-  await hidden(true);
-  await paused.waitFor();
-  const clock = await hud.innerText();
-  await host.waitForTimeout(1250);
-  assert.equal(await hud.innerText(), clock);
-  await hidden(false);
-  await playing.waitFor();
-  console.log("App visibility pause and resume OK");
-  await guest.context().setOffline(true);
-  await paused.waitFor();
-  await guest.context().setOffline(false);
-  await playing.waitFor();
-  await guest
-    .locator(".groupButton")
-    .filter({ hasText: /Kejar teman|Hindari/ })
-    .waitFor();
-  console.log("Both players resumed after network loss");
-  if (!live) {
-    await host.waitForFunction(() => party.peers.has(1));
-    const pos = await host.evaluate(() => party.peers.get(1).slice(0, 3));
-    const stick = await guest.locator(".stick").boundingBox();
-    const cdp = await guest.context().newCDPSession(guest);
-    const touch = (type, offset) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints:
-          type === "touchEnd"
-            ? []
-            : [
-                {
-                  x: stick.x + stick.width / 2 + offset,
-                  y: stick.y + stick.height / 2,
-                },
-              ],
-      });
-    await touch("touchStart", 0);
-    await touch("touchMove", 32);
-    try {
+    if (process.argv.includes("--photo")) {
+      const click = (p, name) =>
+        p.getByRole("button", { name, exact: true }).click();
+      await click(host, "Permainan grup");
+      await click(host, "Foto Keluarga");
+      await click(host, "Saya siap");
+      await click(guest, "Permainan grup");
+      await click(guest, "Saya siap");
+      const place = async (p, x, z) =>
+        p.evaluate(([x, z]) => Object.assign(day.d, { x, y: 0, z }), [x, z]);
       await host.waitForFunction(
-        ([x, , z]) => {
-          const p = party.peers.get(1);
-          return p && Math.hypot(p[0] - x, p[2] - z) > 0.12;
-        },
-        pos,
-        { timeout: 12000 },
+        () => party.group.getState().round.phase === "play",
       );
-    } finally {
-      await touch("touchEnd", 0);
+      await place(host, 0.28, 6.45);
+      await place(guest, 3.36, 7.91);
+      for (const p of [host, guest])
+        await p.locator(".groupButton").filter({ hasText: "Meong" }).waitFor();
+      await host.keyboard.press("f");
+      await guest.getByRole("button", { name: "Meong" }).tap();
+      await host.waitForFunction(
+        () => party.group.getState().round.arrival > 0,
+        null,
+        { timeout: 9000 },
+      );
+      await place(host, 1.61, 7.2);
+      await place(guest, 2.33, 7.2);
+      for (const p of [host, guest]) {
+        await p.waitForFunction(() => !!party.group.getState().photo, null, {
+          timeout: 16000,
+        });
+        await click(p, "Permainan grup");
+        const download = p.waitForEvent("download");
+        await p.getByText("Simpan foto keluarga").click();
+        const file = await download;
+        assert.equal(file.suggestedFilename(), "Lopi-Foto-Keluarga.jpg");
+        await file.saveAs(
+          process.env.TEMP +
+            "/lopi-family-" +
+            (p === host ? "pc" : "mobile") +
+            ".jpg",
+        );
+      }
+      console.log(
+        "Family photo mission, keyboard and touch meows, both JPEGs OK",
+      );
+    } else {
+      const first = await guest.evaluate(() => party.peers.get(0).slice(0, 3));
+      await host.keyboard.down("KeyD");
+      try {
+        await guest.waitForFunction(([x, , z]) => {
+          const p = party.peers.get(0);
+          return p && Math.hypot(p[0] - x, p[2] - z) > 0.16;
+        }, first);
+      } finally {
+        await host.keyboard.up("KeyD");
+      }
+      console.log("Guest received desktop movement");
     }
-    await guest.waitForFunction(() => day.stick.x === 0 && day.stick.z === 0);
-    console.log("Offline recovery and real touch joystick movement OK");
+  }
+  if (!process.argv.includes("--photo")) {
+    const button = (p, name) => p.getByRole("button", { name, exact: true });
+    await button(host, "Permainan grup").click();
+    await button(host, "Kejar Estafet").click();
+    await button(host, "Saya siap").click();
+    await button(guest, "Permainan grup").tap();
+    await button(guest, "Saya siap").tap();
+    const hud = host.locator(".groupButton");
+    await hud.filter({ hasText: /Kejar teman|Hindari/ }).waitFor();
+    const hidden = async (value) =>
+      guest.evaluate((value) => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, value);
+    const paused = hud.filter({ hasText: "Menunggu Iwing" });
+    const playing = hud.filter({ hasText: /Kejar teman|Hindari/ });
+    await hidden(true);
+    await paused.waitFor();
+    const clock = await hud.innerText();
+    await host.waitForTimeout(1250);
+    assert.equal(await hud.innerText(), clock);
+    await hidden(false);
+    await playing.waitFor();
+    console.log("App visibility pause and resume OK");
+    await guest.context().setOffline(true);
+    await paused.waitFor();
+    await guest.context().setOffline(false);
+    await playing.waitFor();
+    await guest
+      .locator(".groupButton")
+      .filter({ hasText: /Kejar teman|Hindari/ })
+      .waitFor();
+    console.log("Both players resumed after network loss");
+    if (!live) {
+      await host.waitForFunction(() => party.peers.has(1));
+      const pos = await host.evaluate(() => party.peers.get(1).slice(0, 3));
+      const stick = await guest.locator(".stick").boundingBox();
+      const cdp = await guest.context().newCDPSession(guest);
+      const touch = (type, offset) =>
+        cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints:
+            type === "touchEnd"
+              ? []
+              : [
+                  {
+                    x: stick.x + stick.width / 2 + offset,
+                    y: stick.y + stick.height / 2,
+                  },
+                ],
+        });
+      await touch("touchStart", 0);
+      await touch("touchMove", 32);
+      try {
+        await host.waitForFunction(
+          ([x, , z]) => {
+            const p = party.peers.get(1);
+            return p && Math.hypot(p[0] - x, p[2] - z) > 0.12;
+          },
+          pos,
+          { timeout: 12000 },
+        );
+      } finally {
+        await touch("touchEnd", 0);
+      }
+      await guest.waitForFunction(() => day.stick.x === 0 && day.stick.z === 0);
+      console.log("Offline recovery and real touch joystick movement OK");
+    }
   }
   assert.deepEqual(errors, []);
 } finally {

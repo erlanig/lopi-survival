@@ -1,4 +1,4 @@
-import { group } from "./party";
+import { group, photoRound } from "./party";
 import { dailyRoute, roaming } from "./events";
 import { patrol } from "./adventures";
 import { breath } from "./morning";
@@ -96,7 +96,23 @@ export function family(scene: T.Scene, ball: T.Mesh) {
   const routine = dailyRoute();
   function renderOwner(dt: number) {
     const role = net.active ? net.game : -1;
-    if (role === 25 && net.match.extra.stage === 2) {
+    const photo = photoRound();
+    if (photo) {
+      const k = T.MathUtils.smootherstep(photo.arrival, 0, 2600);
+      owner.root.visible = shade.visible = true;
+      owner.root.position.set(
+        T.MathUtils.lerp(photo.people[0][0], 1.64, k),
+        0.032,
+        T.MathUtils.lerp(photo.people[0][2], 6.54, k),
+      );
+      owner.root.rotation.y = -2.01 - 1.13 * k;
+      owner.wave(
+        k === 1 ? 2.2 : photo.calls[0] >= 0 ? 1.3 : 0,
+        k * 0.7,
+        Math.sin(k * Math.PI),
+        photo.phase === "done",
+      );
+    } else if (role === 25 && net.match.extra.stage === 2) {
       owner.root.visible = shade.visible = true;
       const e = net.match.extra,
         arrival = T.MathUtils.smootherstep(d.t - e.wrapped, 0, 2.35);
@@ -151,6 +167,12 @@ export function family(scene: T.Scene, ball: T.Mesh) {
         Math.atan2(Math.sin(p.a - heading), Math.cos(p.a - heading)) * k;
       raw.root.rotation.y = heading;
       const nesting = nest(raw.root, p.hide === 9, dt);
+      if (
+        d.t - d.meowAt < 0.55 &&
+        !p.hide &&
+        Math.hypot(d.x - p.x, d.z - p.z, d.y - p.y) < 2.6
+      )
+        raw.greet(d.x, d.z);
       raw.animate(
         d.t,
         nesting > 0 && nesting < 1 ? 1 : p.climb ? 1.27 : p.v,
@@ -234,6 +256,11 @@ export function family(scene: T.Scene, ball: T.Mesh) {
     if (age < 0.6)
       raw.root.position.y +=
         Math.sin((age * Math.PI) / 0.6) * (playing ? 0.1 : 0.21);
+    if (
+      (d.t - d.meowAt < 0.6 || playing) &&
+      Math.hypot(pos.x - d.x, pos.z - d.z, pos.y - d.y) < 2.6
+    )
+      raw.greet(d.x, d.z);
     raw.animate(
       d.t + 0.8,
       velocity,
@@ -776,7 +803,7 @@ export function woman(s: T.Object3D, doctor = false) {
       torso.position.z = 0;
       arms[0].children[1].rotation.set(0, 0, 0);
     },
-    wave(t: number, progress: number, walking = 1) {
+    wave(t: number, progress: number, walking = 1, posing = false) {
       const cycle = progress * Math.PI * 4,
         swing = Math.sin(cycle) * walking;
       const breathCycle = Math.sin(d.t * 2.33);
@@ -792,10 +819,9 @@ export function woman(s: T.Object3D, doctor = false) {
       head.rotation.y = 0.16 * Math.sin(t * 1.7);
       eyes.forEach(
         (o) =>
-          (o.scale.y = Math.max(
-            0.05,
-            Math.min(1, Math.abs((d.t % 3.61) - 2) * 11),
-          )),
+          (o.scale.y = posing
+            ? 1
+            : Math.max(0.05, Math.min(1, Math.abs((d.t % 3.61) - 2) * 11))),
       );
       arms[0].rotation.z = -0.16;
       arms[1].rotation.z = 0.19 + f * 0.73;

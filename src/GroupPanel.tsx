@@ -2,6 +2,7 @@ import { action, group, names, reward, type Round } from "./party";
 import { mode, d } from "./day";
 
 const title = {
+  photo: "Foto Keluarga",
   crown: "Rebut Mahkota",
   bouquet: "Buket untuk Melati",
   free: "Jelajah bebas",
@@ -12,6 +13,7 @@ const title = {
 const team = (i: number) => (i % 2 ? "Biru" : "Merah");
 function result(s: Round) {
   if (!s.win) return "Waktu habis";
+  if (s.mode === "photo") return "Melati • Foto pertama kita semua!";
   if (s.mode === "bouquet")
     return "Melati menerima buket kalian. “Kalian ingat bunga kesukaanku!”";
   if (s.mode === "zones")
@@ -26,6 +28,8 @@ function result(s: Round) {
 }
 function rules(s: Round) {
   switch (s.mode) {
+    case "photo":
+      return "Lan ingin foto bersama. Dua kucing berbeda harus mengeong (F) di dekat Melati dan Lan di taman. Lalu semua masuk lingkaran selama 2 detik. Hadiah 60 koin per kucing.";
     case "seek":
       return "Setiap kucing bergiliran mencari selama 75 detik. Sentuh lawan atau periksa tempat sembunyi dengan E. Dapat 10 poin tiap menemukan teman atau bertahan sampai waktu habis.";
     case "tag":
@@ -42,12 +46,37 @@ function rules(s: Round) {
 }
 function instruction(s: Round, i: number) {
   if (s.phase === "free") return "Pilih permainan";
-  if (s.phase === "done") return s.win ? "Lihat hasil" : "Waktu habis";
+  if (s.phase === "done")
+    return s.win
+      ? s.mode === "photo"
+        ? "Buka untuk simpan foto"
+        : "Lihat hasil"
+      : "Waktu habis";
   if (s.waiting.length)
     return "Jeda · Menunggu " + s.waiting.map((n) => names[n]).join(", ");
   if (s.phase === "vote")
     return s.ready.includes(i) ? "Menunggu teman" : "Tekan untuk siap";
   if (s.phase === "count") return "Mulai dalam " + Math.ceil(s.left / 1000);
+  if (s.mode === "photo") {
+    if (s.calls.every((n) => n >= 0))
+      return s.hold
+        ? "Diam sebentar · " + Math.ceil((2000 - s.hold) / 1000)
+        : "Lingkaran taman · " + s.together + "/" + s.players.length;
+    if (s.calls.includes(i))
+      return "Tunggu teman memanggil " + s.people[s.calls.indexOf(-1)][3];
+    const k = s.people.findIndex(
+      ([x, , z], j) =>
+        s.calls[j] < 0 && d.y < 0.44 && Math.hypot(d.x - x, d.z - z) < 1.05,
+    );
+    if (k >= 0) return "Meong (F) · " + s.people[k][3];
+    return (
+      "Taman · Panggil " +
+      s.people
+        .filter((_, j) => s.calls[j] < 0)
+        .map((p) => p[3])
+        .join(" / ")
+    );
+  }
   if (s.mode === "seek") {
     if (s.grace > 0) return s.seeker === i ? "Tutup mata…" : "Cepat sembunyi!";
     if (s.caught.includes(i)) return "Ditemukan · tunggu ronde baru";
@@ -139,7 +168,7 @@ export function GroupButton({ open }: { open: () => void }) {
   );
 }
 export function GroupPanel() {
-  const { round: s, slot, seats, code, recovering } = group();
+  const { round: s, slot, seats, code, recovering, photo } = group();
   if (!s || recovering) return <p>Menyambung ke grup…</p>;
   const host = slot === seats[0],
     ready = s.ready.includes(slot);
@@ -200,6 +229,11 @@ export function GroupPanel() {
         </div>
       ))}
       {s.phase === "done" && s.win && <p>+{reward(s, slot)} koin</p>}
+      {photo && (
+        <a href={photo} download="Lopi-Foto-Keluarga.jpg" className="daily">
+          Simpan foto keluarga
+        </a>
+      )}
       {active && (
         <p>
           {instruction(s, slot)}
@@ -225,16 +259,17 @@ export function GroupPanel() {
       )}
       {host && !active && (
         <div>
-          {(["seek", "tag", "zones", "crown", "bouquet"] as const).map((k) =>
-            s.phase === "vote" && s.mode === k ? null : (
-              <button
-                key={k}
-                className="daily"
-                onClick={() => action({ type: "select", mode: k })}
-              >
-                {s.phase === "done" && s.mode === k ? "Main lagi" : title[k]}
-              </button>
-            ),
+          {(["photo", "seek", "tag", "zones", "crown", "bouquet"] as const).map(
+            (k) =>
+              s.phase === "vote" && s.mode === k ? null : (
+                <button
+                  key={k}
+                  className="daily"
+                  onClick={() => action({ type: "select", mode: k })}
+                >
+                  {s.phase === "done" && s.mode === k ? "Main lagi" : title[k]}
+                </button>
+              ),
           )}
         </div>
       )}

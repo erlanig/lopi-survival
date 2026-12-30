@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import * as T from "three";
-import { d, roam, exitOnline, notify, earn } from "./day";
+import { d, roam, exitOnline, notify, earn, tone } from "./day";
 import { sunrise } from "./morning";
 import { kitten, label, put, cyl, egg } from "./model";
 import { roostMotion } from "./orchard";
@@ -8,7 +8,11 @@ type Place = [number, number, number, string];
 export type Round = {
   id: number;
   phase: "free" | "vote" | "count" | "play" | "done";
-  mode: "free" | "bouquet" | "crown" | "seek" | "tag" | "zones";
+  mode: "free" | "bouquet" | "crown" | "seek" | "tag" | "zones" | "photo";
+  calls: number[];
+  people: Place[];
+  arrival: number;
+  hold: number;
   hideTime: number;
   grace: number;
   seeker: number;
@@ -33,6 +37,7 @@ export type Round = {
 };
 export const group = create(() => ({
   round: null as Round | null,
+  photo: "",
   seats: [] as number[],
   code: "",
   slot: -1,
@@ -44,6 +49,7 @@ export const group = create(() => ({
 export const names = ["Lopi", "Iwing", "Milo", "Mochi"];
 export function action(
   change:
+    | { type: "meow" }
     | { type: "inspect"; spot: number }
     | { type: "hideTime"; value: number }
     | { type: "select"; mode: Round["mode"] }
@@ -59,13 +65,30 @@ export function syncDoor(index: number, open: boolean) {
 }
 export function reward(s: Round, i: number) {
   if (!s.win) return 0;
-  return s.mode === "bouquet"
-    ? 40
-    : s.score[i] === Math.max(...s.score)
-      ? 35
-      : 15;
+  return s.mode === "photo"
+    ? 60
+    : s.mode === "bouquet"
+      ? 40
+      : s.score[i] === Math.max(...s.score)
+        ? 35
+        : 15;
 }
 
+export const voices = new Map<number, number>();
+let portraitUntil = 0;
+export function portrait() {
+  const s = group.getState().round;
+  return s?.mode === "photo" &&
+    s.phase === "done" &&
+    s.win &&
+    performance.now() < portraitUntil
+    ? s
+    : null;
+}
+export function photoRound() {
+  const s = group.getState().round;
+  return s?.mode === "photo" && s.phase === "play" ? s : portrait();
+}
 export const peers = new Map<number, number[]>(),
   crates = new Map<number, number[]>(),
   airborne = new Set<number>();
@@ -94,7 +117,8 @@ export function frozen() {
   const { round: s, slot, recovering } = group.getState();
   return (
     slot >= 0 &&
-    (recovering ||
+    (!!portrait() ||
+      recovering ||
       !!s?.waiting.length ||
       s?.phase === "count" ||
       (s?.phase === "play" &&
@@ -137,6 +161,8 @@ export function leaveGroup() {
   clearInterval(heartbeat);
   if (old?.readyState === 1) old.send(JSON.stringify({ type: "bye" }));
   old?.close();
+  voices.clear();
+  portraitUntil = 0;
   peers.clear();
   crates.clear();
   received.clear();
@@ -148,6 +174,7 @@ export function leaveGroup() {
   group.setState({
     slot: -1,
     round: null,
+    photo: "",
     seats: [],
     code: "",
     count: 0,
@@ -295,6 +322,7 @@ export function openGroup(
             airborne.delete(i);
             received.delete(i);
             shared.pushes.delete(i);
+            voices.delete(i);
           }
       }
       if (msg.event === "round") {
@@ -306,18 +334,33 @@ export function openGroup(
           s.players.includes(slot)
         ) {
           settled = s.id;
+          if (s.mode === "photo" && s.win)
+            portraitUntil = performance.now() + 5500;
           const amount = reward(s, slot);
           if (amount) earn(amount);
           notify(
             s.win
               ? (s.mode === "bouquet"
                   ? "Melati tersenyum menerima buket!"
-                  : "Ronde selesai") +
+                  : s.mode === "photo"
+                    ? "Foto keluarga siap disimpan!"
+                    : "Ronde selesai") +
                   " +" +
                   amount +
                   " koin"
               : "Waktu habis",
           );
+        }
+        if (s.mode === "photo" && s.phase === "play" && round?.id === s.id) {
+          for (let k = 0; k < 2; k++)
+            if (round.calls[k] === -1 && s.calls[k] >= 0) {
+              notify(
+                k === 0
+                  ? "Melati • Iya, aku ikut!"
+                  : "Lan • Sebentar, aku bawa bunganya!",
+              );
+              tone(670, 0.23, 920);
+            }
         }
         if (s.phase === "vote" && round?.id !== s.id)
           notify("Permainan baru • Tekan tombol grup untuk siap");
@@ -353,7 +396,20 @@ export function openGroup(
           s.seeker !== round?.seeker
         )
           notify(names[s.seeker] + " mengejar!");
-        group.setState({ round: s });
+        group.setState(
+          round?.id !== s.id && s.mode === "photo"
+            ? { round: s, photo: "" }
+            : { round: s },
+        );
+      }
+      if (msg.event === "meow" && msg.slot !== group.getState().slot) {
+        const p = peers.get(msg.slot);
+        if (p) {
+          const range = Math.hypot(d.x - p[0], d.y - p[1], d.z - p[2]);
+          voices.set(msg.slot, performance.now());
+          if (range < 6)
+            tone(470 + msg.slot * 42, 0.42, 860, 0.06 * (1 - range / 6));
+        }
       }
       if (msg.event === "authority") {
         shared.pilot = msg.pilot;
@@ -484,6 +540,9 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
   cyl(vase, "#f2bc6b", 0, 0.288, 0, 0.113, 0.025);
   const goal = label(scene, "Buket untuk Melati", 0, 0, 0, 1.22);
   const finish = label(scene, "Berkumpul di sini", 0, 0, 0, 1.3);
+  const calls = ["Melati", "Lan"].map((name) =>
+    label(scene, name + " · Meong", 0, 0, 0, 1.1),
+  );
   const zone = put(
     scene,
     new T.Mesh(
@@ -540,12 +599,14 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
       c.tilt += (climb - c.tilt) * k;
       o.rotation.x = (c.tilt * Math.PI) / 2;
       c.nest(o, h === 9, dt);
+      if (d.t - d.meowAt < 0.55 && Math.hypot(d.x - x, d.z - z, d.y - y) < 2.6)
+        c.cat.greet(d.x, d.z);
       c.cat.animate(
         d.t,
         c.speed,
         dt,
         airborne.has(i),
-        "",
+        performance.now() - (voices.get(i) ?? -10000) < 550 ? "Meong" : "",
         h === 9,
         0,
         c.tilt,
@@ -585,8 +646,35 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
     }
     vase.visible = crown.visible = goal.visible = finish.visible = false;
     for (const flower of blooms) flower.visible = false;
+    calls.forEach((o) => (o.visible = false));
     zone.visible = false;
+    if (portrait() && s) {
+      s.players.forEach((n, k) => {
+        const model = n === me ? local : cats[n]?.cat;
+        if (!model) return;
+        const o = model.root;
+        model.poseForPhoto(k % 2 ? 1 : -1);
+        if (cats[n]) cats[n]!.tag.visible = false;
+        const dx = (k - (s.players.length - 1) / 2) * 0.39;
+        o.visible = true;
+        o.position.set(1.97 + dx, 0.032, 7.23);
+        o.rotation.set(0, Math.PI - dx * 0.31, 0);
+      });
+      return;
+    }
     if (!playing || !s) return;
+    if (s.mode === "photo" && s.zone) {
+      const both = s.calls.every((n) => n >= 0);
+      calls.forEach((o, k) => {
+        o.visible = !both && s.calls[k] < 0;
+        mark(o, s.people[k], 1.98);
+        o.quaternion.copy(camera.quaternion);
+      });
+      zone.visible = both;
+      mark(zone, s.zone, 0.054);
+      zone.material.color.set(s.hold ? "#81ffb8" : "#ffc34f");
+      return;
+    }
     if (s.mode === "zones" && s.zone) {
       zone.visible = true;
       mark(zone, s.zone, 0.052);

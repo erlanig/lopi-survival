@@ -353,7 +353,13 @@ export function kitten(
         egg(ankle, white, 0.014 * l, -0.085, -0.035, 0.013, 0.016, 0.017);
     }
   }
-  egg(head, white, 0, -0.055, -0.106, 0.03, 0.021, 0.022);
+  const chin = egg(head, white, 0, -0.055, -0.106, 0.03, 0.021, 0.022);
+  const mouth = egg(head, "#7e393e", 0, -0.054, -0.124, 0.016, 0.001, 0.007);
+  const tongue = egg(head, "#f28994", 0, -0.06, -0.13, 0.009, 0.003, 0.004);
+  let jaw = 0,
+    focus = 0,
+    look = 0,
+    attention = 0;
   egg(head, pink, 0, -0.027, -0.135, 0.014, 0.009, 0.007);
   for (const i of [-1, 1])
     egg(head, "#9c5354", i * 0.007, -0.029, -0.141, 0.002, 0.0016, 0.0015);
@@ -393,6 +399,21 @@ export function kitten(
   return {
     root,
     head,
+    poseForPhoto(side: number) {
+      head.rotation.set(0.34, 0, side * 0.085);
+      head.position.y = 0.095;
+      eyes.forEach((e) => (e.scale.y = 1));
+    },
+    greet(x: number, z: number) {
+      const a =
+        Math.atan2(root.position.x - x, root.position.z - z) - root.rotation.y;
+      look = T.MathUtils.clamp(
+        Math.atan2(Math.sin(a), Math.cos(a)),
+        -0.69,
+        0.69,
+      );
+      attention = 0.85;
+    },
     animate(
       t: number,
       speed: number,
@@ -405,6 +426,19 @@ export function kitten(
       floor?: (x: number, y: number, z: number) => number,
     ) {
       const smooth = 1 - Math.exp(-dt * 11);
+      attention = Math.max(0, attention - dt);
+      focus = T.MathUtils.damp(
+        focus,
+        attention > 0 && !air && !climb && !aim ? 1 : 0,
+        7,
+        dt,
+      );
+      jaw = T.MathUtils.damp(jaw, action === "Meong" ? 1 : 0, 14, dt);
+      chin.position.y = -0.055 - 0.016 * jaw;
+      mouth.visible = tongue.visible = jaw > 0.07;
+      mouth.scale.y = 0.001 + 0.011 * jaw;
+      mouth.position.y = -0.054 - 0.006 * jaw;
+      tongue.position.y = -0.055 - 0.013 * jaw;
       idle = pace < 0.065 && !air && !aim && !action && !climb ? idle + dt : 0;
       const cycle = idle % 9;
       sniff +=
@@ -436,7 +470,7 @@ export function kitten(
       dilation = T.MathUtils.damp(
         dilation,
         T.MathUtils.clamp(
-          dark + motion * 0.08 + 0.06 * Math.sin(t * 0.83),
+          dark + focus * 0.2 + motion * 0.08 + 0.06 * Math.sin(t * 0.83),
           0,
           1,
         ),
@@ -494,17 +528,19 @@ export function kitten(
       head.rotation.y +=
         ((0.16 - 0.11 * motion) * Math.sin(t * 1.65) +
           0.34 * nap +
-          0.29 * balance -
+          0.29 * balance +
+          focus * look -
           head.rotation.y) *
         smooth;
-      head.rotation.z = 0.045 * Math.cos(t * 1.92) + 0.18 * nap;
+      head.rotation.z = 0.045 * Math.cos(t * 1.92) + 0.18 * nap + 0.13 * focus;
       ears.forEach(
         (e, i) =>
           (e.rotation.z =
             (i ? -1 : 1) *
             (0.12 +
               0.036 * Math.sin(t * 3 + i) +
-              0.32 * nap +
+              0.32 * nap -
+              0.12 * focus +
               0.22 * Math.exp(-((((t + i * 2.26) % 5.41) - 1.33) ** 2) * 105) +
               0.07 * gait)),
       );
@@ -512,7 +548,12 @@ export function kitten(
         (e) =>
           (e.scale.y =
             0.018 +
-            0.982 * (1 - nap) * Math.min(1, Math.abs((t % 4) - 1.9) * 9)),
+            0.982 *
+              (1 - nap) *
+              (1 -
+                0.27 * jaw -
+                0.55 * focus * Math.exp(-(((attention - 0.21) / 0.13) ** 2))) *
+              Math.min(1, Math.abs((t % 4) - 1.9) * 9)),
       );
       if (climb) {
         body.rotation.x *= 1 - climb;

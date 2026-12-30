@@ -726,8 +726,8 @@ export function Room() {
             <details>
               <summary>Jelajah grup · 2–4 pemain</summary>
               <p>
-                Petak umpet, kejar-kejaran, zona 2 vs 2, mahkota dan buket.
-                Tekan kode grup saat bermain untuk memilih permainan.
+                Foto keluarga, petak umpet, kejar-kejaran, zona 2 vs 2, mahkota
+                dan buket. Tekan kode grup saat bermain untuk memilih permainan.
               </p>
               <button
                 className="daily"

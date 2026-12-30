@@ -14,7 +14,9 @@ try {
   Date.now = () => now;
   setupGroup(
     g,
-    (_, m) => (s = m.round),
+    (_, m) => {
+      if (m.round) s = m.round;
+    },
     () => {},
   );
   g.updateMembers();
@@ -37,6 +39,30 @@ try {
     advance(3000);
     assert.equal(s.phase, "play");
   }
+  start("photo");
+  positions[0] = s.people[0].slice(0, 3);
+  advance(125);
+  act(0, "meow");
+  assert.deepEqual(s.calls, [0, -1]);
+  positions[0] = s.people[1].slice(0, 3);
+  advance(750);
+  act(0, "meow");
+  assert.deepEqual(s.calls, [0, -1]);
+  positions[1] = positions[0];
+  advance(125);
+  act(1, "meow");
+  assert.deepEqual(s.calls, [0, 1]);
+  positions = positions.map(() => s.zone.slice(0, 3));
+  advance(3700);
+  assert(s.hold > 0);
+  positions[3] = [0, 0, 0];
+  advance(125);
+  assert.equal(s.hold, 0);
+  positions[3] = positions[0];
+  advance(2000);
+  assert(s.win);
+  console.log("Distinct callers, hold reset and group portrait OK");
+  positions = [0, 1, 2, 3].map((i) => [i * 3, 0, 0, 0, 0, 0, 0]);
   start("seek");
   positions[1] = [0.6, 0, 0, 0, 0, 0, 8];
   advance(20000);
