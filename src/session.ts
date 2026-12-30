@@ -1,3 +1,4 @@
+import { roomURL } from "./link";
 export const seekOptions = {
   hide: [15, 30, 60, 90, 120],
   search: [60, 120, 180, 300, 600],
@@ -42,8 +43,7 @@ export function watchRooms(onList: (rows: Listing[] | null) => void) {
     heard = 0;
   function connect() {
     if (closed) return;
-    const url = new URL("/api/room", location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const url = roomURL();
     try {
       ws = new WebSocket(url);
     } catch {

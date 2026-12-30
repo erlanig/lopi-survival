@@ -1,9 +1,16 @@
+import { trail, rainGlass } from "./weather";
 import { vaseKey } from "./flowers";
 import { storyPrompt } from "./story";
 import { district } from "./district";
 import { lan, askLan, down, visit } from "./lan";
 import {
   groupCats,
+  skin,
+  gesture,
+  socialAction,
+  gestures,
+  recoil,
+  watching,
   action as sendGroup,
   portrait,
   voices,
@@ -74,13 +81,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
       net.active
         ? net.iwing
         : group.getState().slot >= 0
-          ? group.getState().slot % 2 === 1
+          ? skin(group.getState().slot) % 2 === 1
           : !d.free && d.day === 10,
       false,
       net.active
         ? !net.iwing
         : group.getState().slot >= 0
-          ? group.getState().slot === 0
+          ? skin(group.getState().slot) === 0
           : d.free || d.day !== 10,
     ),
     friends = family(scene, world.ball),
@@ -128,6 +135,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
     moveX = 0,
     moveZ = 0;
   const sun = put(scene, new T.DirectionalLight("#ffe2bd", 2.2), 4, 6, 2);
+  const footprints = trail(scene),
+    glassRain = rainGlass(scene);
   const skyEffects = atmosphere(scene),
     optics = lens();
   sun.castShadow = true;
@@ -311,6 +320,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
       keys.delete("KeyQ");
       return;
     }
+    if (groupUpdate && recoil.hit) {
+      recoil.hit = false;
+      vx = 3.3 * Math.sin(recoil.angle);
+      vz = 3.3 * Math.cos(recoil.angle);
+      flight = 0.39;
+      ground = false;
+      vy = 2.1;
+      tone(190, 0.15, 65);
+    }
     visitor?.sync();
     if (
       d.carried &&
@@ -383,6 +401,23 @@ export function game(scene: T.Scene, camera: T.Camera) {
     const dx = (a * cos - b * sin) / Math.max(1, mag),
       dz = (-a * sin - b * cos) / Math.max(1, mag);
     speed = d.sleep ? 0 : Math.min(1, mag) * (run ? 2.25 : 1.15);
+    const trick = gesture(group.getState().slot);
+    if (speed > 0.1 && trick === "Tidur")
+      gestures.delete(group.getState().slot);
+    if (trick === "Intai") speed *= 0.38;
+    if (
+      trick === "Garuk" &&
+      ground &&
+      d.y < 0.6 &&
+      Math.abs(d.x + 1.6) < 1.45 &&
+      Math.abs(d.z - 2.66) < 1 &&
+      d.t > until
+    ) {
+      angle = Math.atan2(d.x + 1.6, d.z - 2.66);
+      tone(118, 0.15, 54, 0.02);
+      until = d.t + 0.3;
+      action = "Garuk";
+    }
     if (d.crate[3] === 1) speed *= 0.79;
     const delta = Math.atan2(
       Math.sin(Math.atan2(-dx, -dz) - angle),
@@ -441,6 +476,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
       if (!jump && hold) {
         vy = 5.25;
+        if (trick === "Intai") {
+          flight = 0.61;
+          vx = sx * 3.12;
+          vz = sz * 3.12;
+          gestures.delete(group.getState().slot);
+        }
         ground = false;
         tone(510, 0.15, 860);
         if (mark.visible) {
@@ -536,7 +577,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         air: !ground && !climbing,
         climb: tilt,
         low: hold || !free(d.x, d.y, d.z, 0.12, 0.4),
-        act: d.t < until ? action : "",
+        act: d.t < until ? action : trick,
       });
     }
     if (d.y < -0.2 || !Number.isFinite(d.x + d.y + d.z)) {
@@ -596,6 +637,36 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (d.sleep) near = "Bangun";
     if (d.morning) near = vase || morningPrompt();
     const feet = friends.feet();
+    if (
+      speed < 0.1 &&
+      ground &&
+      !hidden() &&
+      !d.sleep &&
+      !d.morning &&
+      !net.active &&
+      ((feet && Math.hypot(d.x - feet[0], d.z - feet[1]) < 0.44) ||
+        (visit() && d.y < 0.25 && Math.hypot(d.x - 0.69, d.z - 2.53) < 0.42)) &&
+      d.t > until
+    ) {
+      action = "Manja";
+      until = d.t + 1.55;
+    }
+    if (["Jilat", "Gulat", "Mainan"].includes(trick)) {
+      const target = groupUpdate
+        ? [...peers.values()].find(
+            (p) =>
+              !p[6] && Math.hypot(p[0] - d.x, p[2] - d.z, p[1] - d.y) < 0.9,
+          )
+        : [other.x, other.y, other.z];
+      if (
+        target &&
+        Math.hypot(target[0] - d.x, target[2] - d.z, target[1] - d.y) < 0.9 &&
+        speed < 0.15
+      ) {
+        const aim = Math.atan2(d.x - target[0], d.z - target[2]) - angle;
+        angle += Math.atan2(Math.sin(aim), Math.cos(aim)) * 0.18;
+      }
+    }
     if (!hidden() && !d.sleep && ground) {
       if (
         near !== "Sambut" &&
@@ -929,6 +1000,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
     exposure(cat.root, d, !!spot);
     if (net.active) exposure(friends.remote.cat, net.remote, !!net.remote.hide);
     if (groupUpdate) {
+      for (const [i, p] of peers)
+        if (
+          ["Jilat", "Gulat"].includes(gesture(i)) &&
+          !p[6] &&
+          Math.hypot(x - p[0], y - p[1], z - p[2]) < 0.75
+        )
+          cat.greet(p[0], p[2]);
       for (const [id, at] of voices) {
         const p = peers.get(id);
         if (
@@ -953,7 +1031,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         ? "Gigit"
         : !d.morning && !nesting && !tilt && t < until
           ? action
-          : "",
+          : socialAction(group.getState().slot),
       spot >= 10 ||
         d.carried ||
         biting() ||
@@ -986,6 +1064,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (tilt) shadow.visible = false;
     shadow.rotation.z = angle;
     shadow.material.opacity = 0.69 / (1 + (y - base) * 5);
+    glassRain(wetWeather);
+    footprints(
+      dt,
+      !!cat.root.userData.raining,
+      ground && !spot && !d.carried && !tilt && !portrait(),
+      shadow.position.y,
+    );
     const robot = world.robot.position;
     robotShadow.position.set(robot.x, surface(robot.x, robot.z), robot.z);
     world.robot.visible =
@@ -1024,6 +1109,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (thunder && phase >= 0.75 && phase - dt < 0.75) tone(84, 1.6, 32, 0.11);
     sun.intensity = 2.2 - 1.08 * overcast + flash;
 
+    const watcher = peers.get(watching());
     const low = !free(x, y, z, 0.08, 0.65);
     followCamera(
       dt,
@@ -1032,13 +1118,15 @@ export function game(scene: T.Scene, camera: T.Camera) {
       net.active || groupUpdate || (!d.free && d.day === 8 && d.chapter < 4)
         ? new T.Vector3(50, 50, 50)
         : friends.position(),
-      tilt
-        ? climbFocus
-            .copy(current)
-            .setZ(current.z + (extras.climb.roof() ? 0.21 : -0.21) * tilt)
-        : current,
+      watcher
+        ? climbFocus.set(watcher[0], watcher[1], watcher[2])
+        : tilt
+          ? climbFocus
+              .copy(current)
+              .setZ(current.z + (extras.climb.roof() ? 0.21 : -0.21) * tilt)
+          : current,
     );
-    if (tilt > 0 || nesting > 0) {
+    if (!watcher && (tilt > 0 || nesting > 0)) {
       carView.copy(camera.position);
       viewRotation.copy(camera.quaternion);
       if (tilt) {
@@ -1102,7 +1190,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
             ? 1
             : 1 - 0.9 * T.MathUtils.smoothstep(t, 345, 365),
         );
-    daylight(lightLevel);
+    daylight(lightLevel, t);
     fill.color.copy(skyNight).lerp(skyDay, lightLevel);
     fill.groundColor.copy(floorNight).lerp(floorDay, lightLevel);
     fill.intensity = 1.17 + 0.69 * lightLevel;
@@ -1160,6 +1248,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
     }
     groupUpdate?.(dt, camera, angle, footSpeed, tilt, !ground, floor);
+    if (watcher) {
+      cat.root.visible = false;
+      shadow.visible = false;
+    }
     if (portrait()) {
       const lens = camera as T.PerspectiveCamera;
       const distance =

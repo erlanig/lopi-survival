@@ -171,6 +171,21 @@ try {
   await until(() => all((s) => s.score.join() === "1,1,1,1"), "deliver");
   for (let i = 0; i < 4; i++) pose(i, r.door);
   await until(() => all((s) => s.phase === "done" && s.win), "finale");
+  const replaced = new Promise((resolve) => again.once("close", resolve));
+  const replacement = (list[2] = new WebSocket(
+    origin.replace(/^http/, "ws") + "/api/room",
+    { origin },
+  ));
+  replacement.on("message", (buf) => data[2].push(JSON.parse(buf)));
+  replacement.once("open", () =>
+    send(2, { group: true, host: false, code, token: tokens[2], rejoin: true }),
+  );
+  await until(
+    () =>
+      data[2].filter((m) => m.event === "seat" && m.slot === 2).length === 3,
+    "second tab",
+  );
+  assert.equal(await replaced, 4011);
   console.log("Four-player bouquet, reconnect, frozen timer, shared result OK");
   await start("crown");
   for (let t = 0; t < 6; t++) {

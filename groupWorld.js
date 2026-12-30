@@ -4,11 +4,12 @@ const vector = (a, n, max) =>
   Array.isArray(a) &&
   a.length === n &&
   a.every((x) => Number.isFinite(x) && Math.abs(x) < max);
-export function worldSync(g, broadcast) {
+export function worldSync(g, broadcast, previous = null) {
   let pilot = -1,
     lease = 0,
     seen = 0,
-    frame = null;
+    frame = previous;
+  g.frame = () => frame;
   const send = (i, m) => {
     const ws = g.seats[i];
     if (ws?.readyState === 1) ws.send(JSON.stringify(m));

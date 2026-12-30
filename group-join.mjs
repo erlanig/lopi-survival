@@ -149,6 +149,25 @@ try {
       .filter({ hasText: /Kejar teman|Hindari/ })
       .waitFor();
     console.log("Both players resumed after network loss");
+    if (process.argv.includes("--reload")) {
+      await guest.reload();
+      await button(guest, "Main online").tap();
+      await guest.getByText("Lanjutkan grup " + code).tap();
+      await guest
+        .locator(".groupButton")
+        .filter({ hasText: /Kejar teman|Hindari/ })
+        .waitFor();
+      if (!live)
+        await guest.evaluate(async () => {
+          window.party = await import("/src/party.ts");
+          window.day = await import("/src/day.ts");
+        });
+      await playing.waitFor();
+      await button(guest, "Aksi kucing").tap();
+      await button(guest, "Halo").tap();
+      if (!live) await host.waitForFunction(() => party.gesture(1) === "Halo");
+      console.log("Recovered slot after reload and touch gesture received");
+    }
     if (!live) {
       await host.waitForFunction(() => party.peers.has(1));
       const pos = await host.evaluate(() => party.peers.get(1).slice(0, 3));

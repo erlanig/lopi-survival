@@ -128,6 +128,7 @@ export function house(s: T.Scene) {
   windowAt(-2, -4.9, 0);
   windowAt(2, -4.9, 0);
   windowAt(3.92, 0.36, -Math.PI / 2);
+  const plants: T.Group[] = [];
   function plant(x: number, y: number, z: number, r: number) {
     if (!y) walls.push({ x, z, w: r * 1.22, l: r * 1.22, b: 0, h: r });
     const pot = new T.Mesh(
@@ -138,14 +139,16 @@ export function house(s: T.Scene) {
     put(s, pot, x, y + r * 0.5, z);
     cyl(s, "#583525", x, y + r * 1.09, z, r * 0.63, 0.02);
     cyl(s, cream, x, y + r, z, r * 0.74, 0.16 * r);
+    const leaves = put(s, new T.Group(), x, y + r, z);
+    plants.push(leaves);
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4;
       egg(
-        s,
+        leaves,
         ["#528062", "#78a769", "#8fba76"][i % 3],
-        x + Math.cos(a) * r * 0.44,
-        y + r * (1.57 + (i % 3) * 0.22),
-        z + Math.sin(a) * r * 0.44,
+        Math.cos(a) * r * 0.44,
+        r * (0.57 + (i % 3) * 0.22),
+        Math.sin(a) * r * 0.44,
         0.177 * r,
         r,
         0.33 * r,
@@ -402,6 +405,19 @@ export function house(s: T.Scene) {
     ball,
     mouse,
     update(dt: number, doorDistance: number) {
+      for (const o of plants) {
+        const dx = d.x - o.position.x,
+          dz = d.z - o.position.z;
+        const hit =
+          1 -
+          T.MathUtils.smoothstep(
+            Math.hypot(dx, dz, d.y + 0.24 - o.position.y),
+            0.2,
+            0.63,
+          );
+        o.rotation.x = T.MathUtils.damp(o.rotation.x, -dz * hit * 1.25, 9, dt);
+        o.rotation.z = T.MathUtils.damp(o.rotation.z, dx * hit * 1.25, 9, dt);
+      }
       curtains.forEach((o, i) => {
         o.rotation.x =
           -0.032 -

@@ -1,3 +1,6 @@
+import { roomURL, latency } from "./link";
+import { contact } from "./surfaces";
+import { festivalModels, type Festival } from "./festival";
 import { create } from "zustand";
 import * as T from "three";
 import { d, roam, exitOnline, notify, earn, tone } from "./day";
@@ -8,7 +11,24 @@ type Place = [number, number, number, string];
 export type Round = {
   id: number;
   phase: "free" | "vote" | "count" | "play" | "done";
-  mode: "free" | "bouquet" | "crown" | "seek" | "tag" | "zones" | "photo";
+  mode:
+    | "free"
+    | "bouquet"
+    | "crown"
+    | "seek"
+    | "tag"
+    | "zones"
+    | "photo"
+    | Festival;
+  skins: number[];
+  swap: number[];
+  stage: number;
+  alarm: boolean;
+  noise: number;
+  marks: Place[];
+  carrier: number;
+  delay: number[];
+  still: number;
   calls: number[];
   people: Place[];
   arrival: number;
@@ -46,9 +66,36 @@ export const group = create(() => ({
   connecting: false,
   recovering: false,
 }));
-export const names = ["Lopi", "Iwing", "Milo", "Mochi"];
+const original = ["Lopi", "Iwing", "Milo", "Mochi"];
+export const names = [...original];
+export const gestures = new Map<number, { name: string; until: number }>();
+export const recoil = { angle: 0, hit: false };
+export const skin = (i: number) => group.getState().round?.skins?.[i] ?? i;
+export function gesture(i: number) {
+  const g = gestures.get(i);
+  return g && g.until > performance.now() ? g.name : "";
+}
+export function socialAction(i: number) {
+  const name = gesture(i);
+  if (name !== "Jilat" || i < 0) return name;
+  const me = group.getState().slot;
+  const p = i === me ? [d.x, d.y, d.z] : peers.get(i);
+  if (!p || p[6]) return name;
+  const near = (x: number, y: number, z: number) =>
+    Math.hypot(x - p[0], y - p[1], z - p[2]) < 0.73;
+  if (i !== me && !d.hidden && near(d.x, d.y, d.z)) return "Jilat teman";
+  for (const [j, q] of peers)
+    if (i !== j && !q[6] && near(q[0], q[1], q[2])) return "Jilat teman";
+  return name;
+}
+export function watching() {
+  const s = groupSeek();
+  return s?.caught.includes(group.getState().slot) ? s.seeker : -1;
+}
 export function action(
   change:
+    | { type: "swap"; other: number }
+    | { type: "gesture"; name: string }
     | { type: "meow" }
     | { type: "inspect"; spot: number }
     | { type: "hideTime"; value: number }
@@ -65,6 +112,7 @@ export function syncDoor(index: number, open: boolean) {
 }
 export function reward(s: Round, i: number) {
   if (!s.win) return 0;
+  if (s.mode === "quiet" || s.mode === "escape") return 50;
   return s.mode === "photo"
     ? 60
     : s.mode === "bouquet"
@@ -117,7 +165,8 @@ export function frozen() {
   const { round: s, slot, recovering } = group.getState();
   return (
     slot >= 0 &&
-    (!!portrait() ||
+    (watching() >= 0 ||
+      !!portrait() ||
       recovering ||
       !!s?.waiting.length ||
       s?.phase === "count" ||
@@ -151,16 +200,19 @@ export function gardenDistance() {
 let socket: WebSocket | undefined,
   retry = 0,
   heartbeat = 0;
-let unlisten = () => {};
-export function leaveGroup() {
+let unlisten = (_preserve?: boolean) => {};
+export function leaveGroup(preserve = false) {
   const was = group.getState().slot >= 0;
   const old = socket;
   socket = undefined;
-  unlisten();
+  unlisten(preserve);
   clearTimeout(retry);
   clearInterval(heartbeat);
   if (old?.readyState === 1) old.send(JSON.stringify({ type: "bye" }));
   old?.close();
+  names.splice(0, 4, ...original);
+  gestures.clear();
+  recoil.hit = false;
   voices.clear();
   portraitUntil = 0;
   peers.clear();
@@ -183,11 +235,37 @@ export function leaveGroup() {
   });
   if (was) exitOnline();
 }
+const groupKey = "lopi.group.1";
+type Backup = {
+  token: string;
+  code: string;
+  time: number;
+  settled: number;
+  pos: number[];
+  crate: number[];
+  hidden: number;
+};
+export function recentGroup(): Backup | undefined {
+  try {
+    const b = JSON.parse(localStorage.getItem(groupKey) || "null");
+    if (
+      b &&
+      Date.now() - b.time < 120000 &&
+      /^[A-Z2-9]{7}$/.test(b.code) &&
+      /^[a-f0-9]{32}$/.test(b.token) &&
+      b.pos?.length === 4 &&
+      b.crate?.length === 4 &&
+      [...b.pos, ...b.crate].every(Number.isFinite)
+    )
+      return b;
+  } catch {}
+}
 export function openGroup(
   code: string,
   connected: () => void,
   listed = false,
   listing?: WebSocket,
+  backup?: Backup,
 ) {
   leaveGroup();
   const host = !code;
@@ -197,15 +275,37 @@ export function openGroup(
       (v) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v % 32],
     ).join("");
   group.setState({ connecting: true, error: "" });
-  const url = new URL("/api/room", location.href);
-  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
+  const url = roomURL();
+  const token =
+    backup?.token ??
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
   let attempts = 0;
   const started = performance.now();
   let lostAt = 0,
-    settled = -1;
+    settled = backup?.settled ?? -1;
+  let sent = 0;
+  latency.group = 0;
+  function keep() {
+    if (group.getState().slot < 0 || group.getState().recovering) return;
+    try {
+      localStorage.setItem(
+        groupKey,
+        JSON.stringify({
+          token,
+          code,
+          settled,
+          time: Date.now(),
+          pos: [d.x, d.y, d.z, d.yaw],
+          hidden: d.hidden,
+          crate: d.crate,
+        }),
+      );
+    } catch {}
+  }
+  const saveTimer = window.setInterval(keep, 2000);
+  window.addEventListener("pagehide", keep);
   let probe = 0,
     seen = 0;
   function presence() {
@@ -215,7 +315,10 @@ export function openGroup(
     clearTimeout(probe);
     if (!document.hidden) {
       seen = performance.now();
-      ws.send(JSON.stringify({ type: "ping" }));
+      {
+        sent = performance.now();
+        ws.send(JSON.stringify({ type: "ping" }));
+      }
       probe = window.setTimeout(() => {
         if (socket === ws) ws.close();
       }, 4000);
@@ -240,8 +343,14 @@ export function openGroup(
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
   document.addEventListener("visibilitychange", presence);
-  unlisten = () => {
+  unlisten = (keepSeat) => {
     clearTimeout(probe);
+    clearInterval(saveTimer);
+    window.removeEventListener("pagehide", keep);
+    try {
+      if (!keepSeat && recentGroup()?.token === token)
+        localStorage.removeItem(groupKey);
+    } catch {}
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
     document.removeEventListener("visibilitychange", presence);
@@ -266,7 +375,10 @@ export function openGroup(
     heartbeat = window.setInterval(() => {
       if (ws.readyState !== 1 || document.hidden) return;
       if (performance.now() - seen > 15000) ws.close();
-      else ws.send(JSON.stringify({ type: "ping" }));
+      else {
+        sent = performance.now();
+        ws.send(JSON.stringify({ type: "ping" }));
+      }
     }, 4000);
     const timeout = setTimeout(() => {
       ws.close();
@@ -278,7 +390,7 @@ export function openGroup(
           host: host && !rejoin,
           code,
           token,
-          rejoin,
+          rejoin: rejoin || !!backup,
           listed,
         }),
       );
@@ -289,6 +401,8 @@ export function openGroup(
       clearTimeout(probe);
       seen = performance.now();
       const msg = JSON.parse(e.data);
+      if (msg.event === "pong" && sent)
+        latency.group = performance.now() - sent;
       if (msg.event === "seat") {
         clearTimeout(timeout);
         group.setState({ slot: msg.slot, code, connecting: false });
@@ -311,6 +425,14 @@ export function openGroup(
           0,
         ];
         d.y = 0;
+        if (backup) {
+          [d.x, d.y, d.z, d.yaw] = backup.pos;
+          d.crate = backup.crate;
+          d.hidden = backup.hidden;
+          notify("Kembali ke grup " + code);
+          return;
+        }
+        keep();
         notify(names[msg.slot] + " • Kode grup " + code);
       }
       if (msg.event === "members") {
@@ -327,6 +449,8 @@ export function openGroup(
       }
       if (msg.event === "round") {
         const s: Round = msg.round;
+        if (s.skins?.length === 4)
+          names.splice(0, 4, ...s.skins.map((i) => original[i]));
         const { slot, round } = group.getState();
         if (
           s.phase === "done" &&
@@ -362,6 +486,8 @@ export function openGroup(
               tone(670, 0.23, 920);
             }
         }
+        if (s.swap?.[1] === slot && s.swap[0] !== round?.swap?.[0])
+          notify(names[s.swap[0]] + " ingin bertukar • Buka menu grup");
         if (s.phase === "vote" && round?.id !== s.id)
           notify("Permainan baru • Tekan tombol grup untuk siap");
         if (
@@ -369,9 +495,16 @@ export function openGroup(
           (round?.phase !== "play" ||
             (s.mode === "seek" && s.turn !== round.turn))
         ) {
-          d.hidden = 0;
+          if (!backup || round) d.hidden = 0;
+          gestures.clear();
           d.sleep = 0;
           d.carried = false;
+          if (s.mode === "pillow" && (!backup || round))
+            Object.assign(d, {
+              x: -2.68 + (slot % 2) * 0.68,
+              z: -1.84 + Math.floor(slot / 2) * 0.65,
+              y: 3.62,
+            });
           if (s.mode === "seek")
             notify(
               names[s.seeker] +
@@ -401,6 +534,23 @@ export function openGroup(
             ? { round: s, photo: "" }
             : { round: s },
         );
+      }
+      if (msg.event === "bump" && msg.slot === group.getState().slot) {
+        recoil.angle = msg.angle;
+        recoil.hit = true;
+      }
+      if (msg.event === "gesture") {
+        gestures.set(msg.slot, {
+          name: msg.name,
+          until:
+            performance.now() +
+            (msg.name === "Tidur" ||
+            msg.name === "Mainan" ||
+            msg.name === "Intai"
+              ? 9000
+              : 2600),
+        });
+        notify(names[msg.slot] + " • " + msg.name);
       }
       if (msg.event === "meow" && msg.slot !== group.getState().slot) {
         const p = peers.get(msg.slot);
@@ -450,7 +600,7 @@ export function openGroup(
         retry = window.setTimeout(dial, 300 * ++attempts + Math.random() * 300);
         return;
       }
-      if (active && e.code !== 4010 && e.code !== 1008) {
+      if (active && e.code !== 4011 && e.code !== 4010 && e.code !== 1008) {
         lostAt ||= performance.now();
         if (performance.now() - lostAt < 120000) {
           group.setState({ recovering: true });
@@ -458,18 +608,20 @@ export function openGroup(
           return;
         }
       }
-      leaveGroup();
+      leaveGroup(e.code === 4011);
       group.setState({
         error:
-          e.code === 4010
-            ? "Waktu menunggu habis. Masuk lagi lewat daftar grup."
-            : e.code === 4003
-              ? "Grup sudah penuh."
-              : e.code === 4009
-                ? "Ronde sedang berlangsung. Tunggu sampai grup kembali ke jelajah bebas."
-                : e.code === 4004
-                  ? "Grup tidak ditemukan. Periksa kode grup."
-                  : "Koneksi grup terputus.",
+          e.code === 4011
+            ? "Grup dilanjutkan di tab lain."
+            : e.code === 4010
+              ? "Waktu menunggu habis. Masuk lagi lewat daftar grup."
+              : e.code === 4003
+                ? "Grup sudah penuh."
+                : e.code === 4009
+                  ? "Ronde sedang berlangsung. Tunggu sampai grup kembali ke jelajah bebas."
+                  : e.code === 4004
+                    ? "Grup tidak ditemukan. Periksa kode grup."
+                    : "Koneksi grup terputus.",
       });
       if (active) {
         connected();
@@ -482,9 +634,22 @@ export function openGroup(
 export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
   const me = group.getState().slot;
   if (me < 0) return;
+  const festival = festivalModels(scene);
+  const yarn = put(scene, new T.Group());
+  egg(yarn, "#ef528a", 0, 0, 0, 0.088);
+  const rope = put(
+    yarn,
+    new T.Mesh(
+      new T.CylinderGeometry(0.008, 0.008, 1, 8),
+      new T.MeshStandardMaterial({ color: 0xff94b9 }),
+    ),
+  );
+  const dir = new T.Vector3(),
+    up = new T.Vector3(0, 1, 0);
+  const mats = names.map(() => contact(scene, 0, 0, 0, 0.43, 0.69, 0.48));
   const cats = names.map((name, i) => {
     if (i === me) return;
-    const cat = kitten(scene, i % 2 === 1, true, i === 0);
+    const cat = kitten(scene, skin(i) % 2 === 1, true, skin(i) === 0);
     const tag = label(
       scene,
       name,
@@ -582,6 +747,7 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
       if (!c) return;
       const p = peers.get(i),
         o = c.cat.root;
+      mats[i].visible = false;
       c.tag.visible = o.visible =
         !!p && (!p[6] || p[6] === 9) && !groupSeek()?.caught.includes(i);
       if (!p || !o.visible) return;
@@ -601,23 +767,60 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
       c.nest(o, h === 9, dt);
       if (d.t - d.meowAt < 0.55 && Math.hypot(d.x - x, d.z - z, d.y - y) < 2.6)
         c.cat.greet(d.x, d.z);
+      if (
+        ["Gulat", "Jilat"].includes(gesture(me)) &&
+        Math.hypot(d.x - x, d.z - z, d.y - y) < 0.75
+      )
+        c.cat.greet(d.x, d.z);
       c.cat.animate(
         d.t,
         c.speed,
         dt,
         airborne.has(i),
-        performance.now() - (voices.get(i) ?? -10000) < 550 ? "Meong" : "",
+        performance.now() - (voices.get(i) ?? -10000) < 550
+          ? "Meong"
+          : socialAction(i),
         h === 9,
         0,
         c.tilt,
         floor,
       );
+      const m = mats[i];
+      m.rotation.z = angle;
+      m.visible = !h && !climb && !airborne.has(i);
+      m.position.set(o.position.x, o.position.y + 0.006, o.position.z);
       c.tag.visible = !h && !groupSeek();
       c.tag.position.copy(o.position);
       c.tag.position.y += 0.6;
       c.tag.quaternion.copy(camera.quaternion);
     });
     const s = group.getState().round;
+    mats[me].visible = false;
+    yarn.visible = false;
+    const hauling = names
+      .map((_, i) => i)
+      .filter(
+        (i) =>
+          gesture(i) === "Mainan" &&
+          (i === me ? !d.hidden : cats[i]?.cat.root.visible),
+      );
+    if (hauling.length >= 2) {
+      const [a, b] = hauling
+        .slice(0, 2)
+        .map((i) =>
+          (i === me ? local : cats[i]!.cat).head.getWorldPosition(
+            new T.Vector3(),
+          ),
+        );
+      dir.subVectors(a, b);
+      if (dir.length() < 1.85 && dir.length() > 0.1) {
+        yarn.visible = true;
+        yarn.position.lerpVectors(a, b, 0.5);
+        rope.scale.y = dir.length();
+        rope.quaternion.setFromUnitVectors(up, dir.normalize());
+      }
+    }
+    festival(s, me, local.root, (n) => cats[n]?.cat.root, camera);
     const playing = s?.phase === "play" || s?.phase === "count";
     const mark = (o: T.Object3D, place: Place, h: number) => {
       o.position.set(place[0], place[1] + h, place[2]);
@@ -654,7 +857,14 @@ export function groupCats(scene: T.Scene, local: ReturnType<typeof kitten>) {
         if (!model) return;
         const o = model.root;
         model.poseForPhoto(k % 2 ? 1 : -1);
-        if (cats[n]) cats[n]!.tag.visible = false;
+        if (cats[n]) {
+          cats[n]!.tag.visible = false;
+          mats[n].position.set(
+            1.97 + (k - (s.players.length - 1) / 2) * 0.39,
+            0.038,
+            7.23,
+          );
+        }
         const dx = (k - (s.players.length - 1) / 2) * 0.39;
         o.visible = true;
         o.position.set(1.97 + dx, 0.032, 7.23);

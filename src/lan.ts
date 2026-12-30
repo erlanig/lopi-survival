@@ -303,6 +303,27 @@ export function lan(scene: T.Scene) {
     remote: { cat: T.Group; shadow: T.Mesh; tag: T.Mesh },
   ) {
     if (group.getState().slot >= 0) {
+      const round = group.getState().round;
+      if (round?.phase === "play" && round.mode === "lan") {
+        sign.visible = bouquet.visible = false;
+        root.visible = true;
+        const [x, , z] = round.marks[0],
+          dx = x - root.position.x,
+          dz = z - root.position.z;
+        if (Math.hypot(dx, dz) > 0.005) root.rotation.y = Math.atan2(-dx, -dz);
+        root.position.lerp(
+          new T.Vector3(x, 0, z),
+          Math.hypot(dx, dz) > 3 ? 1 : 1 - Math.exp(-dt * 11),
+        );
+        const stride =
+          Math.sin(d.t * 8) * Math.min(0.32, Math.hypot(dx, dz) * 2);
+        legs.forEach((l, i) => {
+          l.rotation.x = (i ? 1 : -1) * stride;
+          arms[i].rotation.x = -l.rotation.x;
+          arms[i].children[1].rotation.x = 0.26;
+        });
+        return;
+      }
       const photo = photoRound();
       root.visible = !!photo;
       if (!photo) return;

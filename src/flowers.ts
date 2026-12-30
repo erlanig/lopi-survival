@@ -113,11 +113,12 @@ export function flowerRack(room: ReturnType<typeof house>) {
       0,
     );
     cyl(root, "#c9954b", 0, 0.112, 0, 0.064, 0.014);
+    const bouquet = new T.Group();
     for (let j = 0; j < 9; j++) {
       const a = j * 2.4,
         r = 0.047 * Math.sqrt(j),
         h = 0.34 - r * 0.63 + 0.023 * Math.sin(j + i);
-      const stem = put(root, new T.Group());
+      const stem = put(bouquet, new T.Group());
       stem.rotation.y = a;
       stem.rotation.z = -Math.atan2(r, h);
       cyl(stem, "#518054", 0, h / 2 + 0.033, 0, 0.004, h - 0.066);
@@ -180,11 +181,13 @@ export function flowerRack(room: ReturnType<typeof house>) {
       ).rotation.y = a;
     }
     combine(root);
+    combine(bouquet);
+    root.add(bouquet);
     combine(pieces);
     parent.add(root, pieces);
     root.userData.dynamic = pieces.userData.dynamic = true;
     root.position.set(x, y + 0.13, z);
     pieces.visible = false;
-    return { root, pieces };
+    return { root, pieces, bouquet };
   });
 }

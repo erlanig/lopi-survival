@@ -514,7 +514,28 @@ export function dynamics(room: ReturnType<typeof house>) {
         } else scatter = 0;
       }
       if (i >= first) {
-        const { pieces } = flowers[i - first];
+        const { pieces, bouquet } = flowers[i - first];
+        const dx = d.x - pose[0],
+          dz = d.z - pose[2];
+        const bend =
+          1 -
+          T.MathUtils.smoothstep(
+            Math.hypot(dx, d.y + 0.25 - pose[1], dz),
+            0.12,
+            0.49,
+          );
+        bouquet.rotation.x = T.MathUtils.damp(
+          bouquet.rotation.x,
+          -dz * bend * 1.4,
+          12,
+          dt,
+        );
+        bouquet.rotation.z = T.MathUtils.damp(
+          bouquet.rotation.z,
+          dx * bend * 1.4,
+          12,
+          dt,
+        );
         o.visible = pose[7] !== 2;
         if (pose[7] !== 2) pieces.scale.setScalar(0.15);
         pieces.visible = pose[7] === 2;

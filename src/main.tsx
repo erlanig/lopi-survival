@@ -42,7 +42,13 @@ import {
   exitOnline,
 } from "./day";
 import { GroupButton, GroupPanel } from "./GroupPanel";
-import { group, leaveGroup } from "./party";
+import {
+  group,
+  leaveGroup,
+  action as groupAction,
+  gestures,
+  frozen,
+} from "./party";
 import { dailyActivity } from "./events";
 import { sunrise } from "./morning";
 import { beginSerial, presets, setGraphics } from "./day";
@@ -121,7 +127,14 @@ function Startup({ profileOnly = false }: { profileOnly?: boolean }) {
   );
 }
 function Scene() {
-  const { scene, camera } = useThree();
+  const { scene, camera, setDpr } = useThree();
+  const sampling = useRef({
+    frames: 0,
+    time: 0,
+    level: -1,
+    ratio: 1,
+    auto: true,
+  });
   const loop = useRef<ReturnType<typeof game> | null>(null);
   useEffect(() => {
     const update = game(scene, camera);
@@ -135,6 +148,34 @@ function Scene() {
   useFrame(({ gl }, dt) => {
     const tick = loop.current;
     if (!tick) return gl.render(scene, camera);
+    const q = sampling.current,
+      limit = Math.max(
+        0.8,
+        Math.min(devicePixelRatio, presets[p.graphics].dpr),
+      );
+    if (q.level !== p.graphics || q.auto !== p.adaptive) {
+      q.auto = p.adaptive;
+      q.level = p.graphics;
+      q.ratio = limit;
+      q.frames = q.time = 0;
+      setDpr(limit);
+    }
+    if (p.adaptive && !document.hidden && dt > 0 && dt < 0.35) {
+      q.frames++;
+      q.time += dt;
+      if (q.time > 3) {
+        const fps = q.frames / q.time;
+        const ratio = Math.max(
+          0.8,
+          Math.min(limit, q.ratio + (fps < 30 ? -0.2 : fps > 53 ? 0.1 : 0)),
+        );
+        if (Math.abs(ratio - q.ratio) > 0.04) {
+          q.ratio = ratio;
+          setDpr(ratio);
+        }
+        q.frames = q.time = 0;
+      }
+    }
     tick(dt);
     tick.render(gl, dt);
   }, 1);
@@ -154,6 +195,7 @@ function App() {
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const alternate = d.carried ? "" : secondary();
   const { mode: m, notice, prompt, error, ready, loaded, engine } = ui();
+  const [commands, toggleCommands] = useState(false);
   const [panel, show] = useState(""),
     [full, fullscreen] = useState(false);
   const refresh = () => set({ tick: performance.now() });
@@ -222,6 +264,7 @@ function App() {
   }, []);
   useEffect(() => {
     if (!play) {
+      toggleCommands(false);
       stickOwner = null;
       pointer.current = null;
     }
@@ -230,6 +273,10 @@ function App() {
       if (e.repeat) {
         if (play && (e.code.startsWith("Arrow") || e.code === "Space"))
           e.preventDefault();
+        return;
+      }
+      if (play && e.code === "KeyC") {
+        toggleCommands((v) => !v);
         return;
       }
       if (e.code === "Escape") {
@@ -476,7 +523,13 @@ function App() {
           }}
         >
           <Canvas
-            key={session.serial + "-" + d.day}
+            key={
+              session.serial +
+              "-" +
+              d.day +
+              "-" +
+              (party.round?.skins?.join("") ?? "0123")
+            }
             shadows="percentage"
             camera={{ fov: 54, near: 0.04, far: 32 }}
             dpr={[0.8, presets[p.graphics].dpr]}
@@ -670,6 +723,55 @@ function App() {
               <Coins size={16} /> {p.coins + " · " + zoneName(d.x, d.y, d.z)}
             </div>
           )}{" "}
+          {!away() && !frozen() && !d.sleep && !d.hidden && (
+            <div className="catCommands">
+              <button
+                aria-label="Aksi kucing"
+                aria-expanded={commands}
+                onClick={() => toggleCommands(!commands)}
+              >
+                🐾 Aksi
+              </button>
+              {commands && (
+                <div>
+                  {[
+                    ...(party.slot >= 0 ? ["Halo", "Ikuti aku", "Tolong"] : []),
+                    "Jilat",
+                    "Gulat",
+                    "Tidur",
+                    "Guling",
+                    ...(party.slot >= 0 ? ["Mainan"] : []),
+                    "Garuk",
+                    "Intai",
+                  ].map((name) => (
+                    <button
+                      key={name}
+                      onClick={() => {
+                        if (party.slot >= 0)
+                          groupAction({ type: "gesture", name });
+                        else
+                          gestures.set(-1, {
+                            name,
+                            until:
+                              performance.now() +
+                              (["Tidur", "Intai", "Mainan"].includes(name)
+                                ? 9000
+                                : 2600),
+                          });
+                        toggleCommands(false);
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                  <small>
+                    Dekati teman untuk main bersama. Intai lalu lompat untuk
+                    menerkam.
+                  </small>
+                </div>
+              )}
+            </div>
+          )}
           {!away() && alternate && (
             <button className="alternate" onPointerDown={() => press("KeyQ")}>
               <kbd>Q</kbd>
@@ -917,6 +1019,18 @@ function App() {
                       </option>
                     ))}
                   </select>
+                </label>
+                <label>
+                  Resolusi adaptif
+                  <input
+                    type="checkbox"
+                    checked={p.adaptive}
+                    onChange={(e) => {
+                      p.adaptive = e.target.checked;
+                      save();
+                      refresh();
+                    }}
+                  />
                 </label>
                 <label>
                   Sudut kamera {p.fov}°

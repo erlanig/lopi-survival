@@ -94,6 +94,7 @@ export const profile = {
   sound: true,
   quality: true,
   graphics: 2,
+  adaptive: true,
   invert: false,
   follow: true,
   vetDay: 0,

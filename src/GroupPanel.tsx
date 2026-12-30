@@ -1,7 +1,12 @@
+import { quality, latency } from "./link";
+import { modes, festivalHint, type Festival } from "./festival";
 import { action, group, names, reward, type Round } from "./party";
 import { mode, d } from "./day";
 
 const title = {
+  ...(Object.fromEntries(
+    Object.entries(modes).map(([k, v]) => [k, v[0]]),
+  ) as Record<Festival, string>),
   photo: "Foto Keluarga",
   crown: "Rebut Mahkota",
   bouquet: "Buket untuk Melati",
@@ -12,7 +17,12 @@ const title = {
 };
 const team = (i: number) => (i % 2 ? "Biru" : "Merah");
 function result(s: Round) {
-  if (!s.win) return "Waktu habis";
+  if (!s.win)
+    return s.mode === "quiet" && s.noise >= 100
+      ? "Melati terbangun!"
+      : "Waktu habis";
+  if (s.mode === "quiet" || s.mode === "escape")
+    return "Misi bersama berhasil!";
   if (s.mode === "photo") return "Melati • Foto pertama kita semua!";
   if (s.mode === "bouquet")
     return "Melati menerima buket kalian. “Kalian ingat bunga kesukaanku!”";
@@ -27,6 +37,7 @@ function result(s: Round) {
   );
 }
 function rules(s: Round) {
+  if (s.mode in modes) return modes[s.mode as Festival][1];
   switch (s.mode) {
     case "photo":
       return "Lan ingin foto bersama. Dua kucing berbeda harus mengeong (F) di dekat Melati dan Lan di taman. Lalu semua masuk lingkaran selama 2 detik. Hadiah 60 koin per kucing.";
@@ -57,6 +68,7 @@ function instruction(s: Round, i: number) {
   if (s.phase === "vote")
     return s.ready.includes(i) ? "Menunggu teman" : "Tekan untuk siap";
   if (s.phase === "count") return "Mulai dalam " + Math.ceil(s.left / 1000);
+  if (s.mode in modes) return festivalHint(s, i, names);
   if (s.mode === "photo") {
     if (s.calls.every((n) => n >= 0))
       return s.hold
@@ -79,7 +91,7 @@ function instruction(s: Round, i: number) {
   }
   if (s.mode === "seek") {
     if (s.grace > 0) return s.seeker === i ? "Tutup mata…" : "Cepat sembunyi!";
-    if (s.caught.includes(i)) return "Ditemukan · tunggu ronde baru";
+    if (s.caught.includes(i)) return "Menonton " + names[s.seeker];
     return s.seeker === i
       ? "Cari " +
           (s.players.length - s.caught.length - 1) +
@@ -177,9 +189,30 @@ export function GroupPanel() {
   return (
     <section className="groupPanel">
       <strong>
-        Grup {code} · {title[s.mode]}
+        Grup {code} · {title[s.mode]} · {quality(latency.group)}
       </strong>
       <p>{s.phase === "done" ? result(s) : rules(s)}</p>
+      {s.phase === "free" && seats.length > 1 && (
+        <details>
+          <summary>Tukar karakter</summary>
+          {seats
+            .filter((i) => i !== slot)
+            .map((i) => (
+              <button
+                className="daily"
+                key={i}
+                onClick={() => action({ type: "swap", other: i })}
+              >
+                {s.swap?.[0] === i && s.swap[1] === slot
+                  ? "Terima dari "
+                  : s.swap?.[0] === slot && s.swap[1] === i
+                    ? "Menunggu "
+                    : "Tukar dengan "}
+                {names[i]}
+              </button>
+            ))}
+        </details>
+      )}
       {s.mode === "seek" && s.phase === "vote" && (
         <label>
           Waktu sembunyi
@@ -207,6 +240,11 @@ export function GroupPanel() {
         <div className="groupMember" key={i}>
           <b>
             {names[i]}
+            {s.mode === "heist" && s.players.includes(i)
+              ? s.players.indexOf(i) % 2
+                ? " · Pencuri"
+                : " · Polisi"
+              : ""}
             {s.mode === "zones" ? " · " + team(i) : ""}
             {i === slot ? " (kamu)" : ""}
             {i === seats[0] ? " ★" : ""}
@@ -216,9 +254,9 @@ export function GroupPanel() {
               ? s.ready.includes(i)
                 ? "Siap"
                 : "Belum siap"
-              : s.mode === "tag" || s.mode === "seek"
+              : ["tag", "seek", "pillow", "statue", "heist"].includes(s.mode)
                 ? s.score[i] + " poin"
-                : s.mode === "crown" || s.mode === "zones"
+                : ["crown", "zones", "box", "lava", "lan"].includes(s.mode)
                   ? (s.score[i] / 1000).toFixed(1) + " dtk"
                   : s.mode === "bouquet"
                     ? s.items.includes(i)
@@ -259,17 +297,26 @@ export function GroupPanel() {
       )}
       {host && !active && (
         <div>
-          {(["photo", "seek", "tag", "zones", "crown", "bouquet"] as const).map(
-            (k) =>
-              s.phase === "vote" && s.mode === k ? null : (
-                <button
-                  key={k}
-                  className="daily"
-                  onClick={() => action({ type: "select", mode: k })}
-                >
-                  {s.phase === "done" && s.mode === k ? "Main lagi" : title[k]}
-                </button>
-              ),
+          {(
+            [
+              "photo",
+              "seek",
+              "tag",
+              "zones",
+              "crown",
+              "bouquet",
+              ...(Object.keys(modes) as Festival[]),
+            ] as const
+          ).map((k) =>
+            s.phase === "vote" && s.mode === k ? null : (
+              <button
+                key={k}
+                className="daily"
+                onClick={() => action({ type: "select", mode: k })}
+              >
+                {s.phase === "done" && s.mode === k ? "Main lagi" : title[k]}
+              </button>
+            ),
           )}
         </div>
       )}

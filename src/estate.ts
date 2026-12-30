@@ -307,6 +307,22 @@ export function estate(scene: T.Scene, walls: Wall[]) {
     ),
   );
   grass.userData.dynamic = true;
+  const brush = { value: new T.Vector3() };
+  grass.material.onBeforeCompile = (shader) => {
+    shader.uniforms.brush = brush;
+    shader.vertexShader =
+      "uniform vec3 brush;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      vec2 away=position.xz-brush.xz;
+      float contact=(1.-smoothstep(.04,.38,length(away)))*step(brush.y,.35);
+      transformed.xz+=away*contact*step(.01,position.y)*.32;
+      transformed.y-=max(0.,position.y)*.72*contact;
+    `,
+      );
+  };
   const rainGeo = new T.BufferGeometry(),
     drops = new Float32Array(1200 * 6);
   const rain = put(
@@ -516,6 +532,7 @@ export function estate(scene: T.Scene, walls: Wall[]) {
   return (t: number, dt: number, roaming: boolean, open: boolean) => {
     garden(t, dt, open);
     updateCar(dt);
+    brush.value.set(d.x, d.y, d.z);
     grass.visible = profile.quality;
     rain.visible = stormy(t, roaming) && d.z > 2;
     if (rain.visible) {

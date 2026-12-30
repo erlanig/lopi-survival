@@ -99,7 +99,18 @@ try {
   await press("Permainan grup");
   assert.equal(sharedFrame?.objects.length, 16);
   assert.equal(sharedFrame.velocity.length, 16);
+  const rounds = {
+    "Polisi dan Pencuri": "Polisi",
+    "Jangan Bangunkan Melati": "Suara",
+    "Lantai Adalah Lava": "Aman",
+    "Sembunyi dari Lan": "Ke halaman",
+    "Perang Bantal": "Senggol",
+    "Misi Kabur": "Pelat taman",
+    "Raja Kardus": "Karpet",
+    Manekin: "Jalan",
+  };
   for (const name of [
+    ...Object.keys(rounds),
     "Foto Keluarga",
     "Rebut Zona 2 vs 2",
     "Kejar Estafet",
@@ -116,8 +127,9 @@ try {
     } else {
       await hud
         .filter({
-          hasText:
-            name === "Foto Keluarga"
+          hasText: rounds[name]
+            ? rounds[name]
+            : name === "Foto Keluarga"
               ? "Taman · Panggil"
               : name === "Kejar Estafet"
                 ? "Kejar teman"

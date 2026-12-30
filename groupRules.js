@@ -1,3 +1,4 @@
+import { games, setupParty, stepParty } from "./partyGames.js";
 import { prepare, playMatch } from "./groupMatches.js";
 // One simulation per room. Positions come from the clients, but only the
 // server assigns shared objects, advances the clock and settles the score.
@@ -17,7 +18,10 @@ export function setupGroup(g, broadcast, changed) {
     last,
     lock = 0,
     contacts = new Set();
+  const skins = [0, 1, 2, 3];
   const fresh = () => ({
+    skins,
+    swap: [],
     id: ++serial,
     mode: "free",
     phase: "free",
@@ -88,7 +92,10 @@ export function setupGroup(g, broadcast, changed) {
     );
     const pos = (i) => poses[i].p;
     s.left = Math.max(0, s.left - dt);
-    if (["zones", "tag", "seek"].includes(s.mode)) {
+    if (games.includes(s.mode)) {
+      stepParty(s, dt, poses, finish, (m) => broadcast(g, m));
+      if (s.phase === "done") return;
+    } else if (["zones", "tag", "seek"].includes(s.mode)) {
       playMatch(s, dt, poses, finish);
       if (s.phase === "done") return;
     } else if (s.mode === "photo") {
@@ -153,6 +160,40 @@ export function setupGroup(g, broadcast, changed) {
     const s = state,
       players = active();
     if (msg.id !== s.id) return;
+    if (
+      msg.type === "swap" &&
+      s.phase === "free" &&
+      players.includes(msg.other) &&
+      msg.other !== i
+    ) {
+      if (s.swap[0] === msg.other && s.swap[1] === i) {
+        [skins[i], skins[msg.other]] = [skins[msg.other], skins[i]];
+        s.swap = [];
+      } else s.swap = [i, msg.other];
+      send();
+      return;
+    }
+    if (
+      msg.type === "gesture" &&
+      [
+        "Halo",
+        "Ikuti aku",
+        "Tolong",
+        "Jilat",
+        "Gulat",
+        "Tidur",
+        "Guling",
+        "Mainan",
+        "Garuk",
+        "Intai",
+      ].includes(msg.name)
+    ) {
+      if (s.waiting.length || Date.now() - (lastCall.get(i) ?? -Infinity) < 750)
+        return;
+      lastCall.set(i, Date.now());
+      broadcast(g, { event: "gesture", slot: i, name: msg.name });
+      return;
+    }
     if (msg.type === "meow") {
       const now = Date.now(),
         q = poses[i];
@@ -165,6 +206,7 @@ export function setupGroup(g, broadcast, changed) {
       )
         return;
       lastCall.set(i, now);
+      if (s.mode === "quiet" && s.phase === "play") s.noise += 18;
       broadcast(g, { event: "meow", slot: i });
       if (s.mode === "photo" && s.phase === "play" && !s.calls.includes(i)) {
         const k = s.people.findIndex(
@@ -204,13 +246,20 @@ export function setupGroup(g, broadcast, changed) {
     if (msg.type === "select" && i === players[0]) {
       if (msg.mode === "free") return reset();
       if (
-        !["crown", "bouquet", "seek", "tag", "zones", "photo"].includes(
-          msg.mode,
-        ) ||
+        ![
+          ...games,
+          "crown",
+          "bouquet",
+          "seek",
+          "tag",
+          "zones",
+          "photo",
+        ].includes(msg.mode) ||
         !["free", "done", "vote"].includes(s.phase)
       )
         return;
       state = { ...fresh(), mode: msg.mode, phase: "vote" };
+      if (games.includes(msg.mode)) setupParty(state);
       if (msg.mode === "photo")
         Object.assign(state, {
           people: [
@@ -246,11 +295,12 @@ export function setupGroup(g, broadcast, changed) {
       send();
     }
   };
-  g.recordPose = (i, p) => {
-    poses[i] = { p, at: Date.now() };
+  g.recordPose = (i, p, air = false) => {
+    poses[i] = { p, air: air === true, at: Date.now() };
   };
   g.updateMembers = () => {
     const players = active();
+    if (state.swap.some((i) => !players.includes(i))) state.swap = [];
     for (let i = 0; i < 4; i++)
       if (!players.includes(i) || g.seats[i]?.away) poses[i] = undefined;
     if (state.waiting.length) resumeBy = Date.now() + 2500;
@@ -266,6 +316,19 @@ export function setupGroup(g, broadcast, changed) {
     if (state.phase === "vote" && state.ready.length === players.length)
       state.ready = [];
     send();
+  };
+  g.snapshot = () => state;
+  g.resume = (saved) => {
+    serial = saved.id;
+    skins.splice(0, 4, ...saved.skins);
+    state = { ...saved, skins, swap: [], inspect: 0, ready: [] };
+    g.locked = ["play", "count", "done"].includes(state.phase);
+    g.updateMembers();
+    if (["play", "count"].includes(state.phase)) {
+      last = Date.now();
+      timer = setInterval(step, 125);
+      timer.unref();
+    }
   };
   g.dispose = () => clearInterval(timer);
 }

@@ -97,7 +97,24 @@ export function family(scene: T.Scene, ball: T.Mesh) {
   function renderOwner(dt: number) {
     const role = net.active ? net.game : -1;
     const photo = photoRound();
-    if (photo) {
+    const round = group.getState().round;
+    if (round?.phase === "play" && round.mode === "quiet") {
+      owner.root.visible = true;
+      shade.visible = false;
+      owner.sleep(d.t);
+      return;
+    }
+    if (round?.phase === "play" && round.mode === "statue") {
+      owner.root.visible = shade.visible = true;
+      owner.root.position.set(1.97, 0.032, 17.54);
+      owner.root.rotation.y = T.MathUtils.damp(
+        owner.root.rotation.y,
+        round.alarm ? 0 : Math.PI,
+        14,
+        dt,
+      );
+      owner.wave(round.alarm ? 2 : 0, 0);
+    } else if (photo) {
       const k = T.MathUtils.smootherstep(photo.arrival, 0, 2600);
       owner.root.visible = shade.visible = true;
       owner.root.position.set(

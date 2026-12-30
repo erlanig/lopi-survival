@@ -32,7 +32,17 @@ Ikuti jalan setapak dari pintu taman melewati gerbang KEBUN. Di depan batang bes
 
 **Free Roam** di menu utama memulai pagi terpisah dari simpanan cerita. Pelukan di sini tidak menghasilkan koin. Ikuti jadwal Melati lewat jurnal, cari jalur ke atap di samping rumah, atau keluar ke gang lewat sisi barat kebun.
 
-**Main online → Jelajah grup** mendukung sampai empat kucing. Grup publik tampil di daftar dengan jumlah pemain. Untuk grup privat, nonaktifkan centang publik sebelum membuat grup dan bagikan kode grup. Tempat pemain yang terputus disimpan hingga dua menit selama tab masih terbuka dan server yang sama tersedia. Posisi dan pintu disinkronkan, benda yang tersenggol disimulasikan di masing-masing perangkat. Mode ini memerlukan WebSocket dan semua anggota harus berada di proses server yang sama.
+**Main online → Jelajah grup** mendukung sampai empat kucing. Grup publik tampil di daftar dengan jumlah pemain. Untuk grup privat, nonaktifkan centang publik sebelum membuat grup dan bagikan kode grup. Jika koneksi terputus, game mencoba menyambung kembali. Setelah menutup tab, buka **Main online → Lanjutkan grup** di peramban yang sama dalam dua menit. Kursi harus masih tersedia di proses server yang sama. Melanjutkan dari tab baru menutup sesi lama. Keluar lewat tombol menu melepas kursi.
+
+Tekan **C** atau ketuk **Aksi**. Gunakan **Intai** lalu lompat untuk menerkam. Dekati teman sebelum memilih **Jilat**. Dua pemain grup yang berdekatan bisa memilih **Mainan** bersama. Untuk bertukar kucing, pilih teman di menu grup saat jelajah bebas dan minta dia menerima. Saat tertangkap di Petak Umpet Pro, kamera mengikuti pencari.
+
+Delapan permainan tambahan ada di menu grup. Untuk kerja sama, coba **Jangan Bangunkan Melati** atau **Misi Kabur**. Untuk berkompetisi, pilih **Polisi dan Pencuri**, **Lantai Adalah Lava**, **Sembunyi dari Lan**, **Perang Bantal**, **Raja Kardus** atau **Manekin**. Baca aturan di panel sebelum semua menekan siap.
+
+### Server grup terpisah
+
+Secara bawaan, aplikasi menghubungi /api/room pada host situs. Proses server yang berbeda memiliki daftar ruang terpisah. Untuk menyatukan pemain, jalankan satu proses **node room-server.mjs** di server Node yang aktif terus. Atur HOST (bawaan 127.0.0.1), PORT (8080) dan LOPI_ORIGINS berisi asal situs lengkap dipisahkan koma tanpa spasi, misalnya https://lopi-survival.vercel.app. Teruskan koneksi WebSocket melalui proksi TLS. Atur VITE_ROOM_URL pada saat build frontend ke alamat publik seperti wss://room.example.org/api/room lalu build ulang.
+
+Opsional, arahkan LOPI_GROUP_FILE ke berkas khusus baru pada disk persisten di luar direktori publik dan repositori. Batasi akses direktori hanya untuk akun layanan karena berkas berisi token pemulihan. Proses menyimpan keadaan grup setiap dua detik dan membaca ulang saat mulai. Gunakan satu penulis saja. Pemulihan singkat ini berlaku untuk grup, tidak mencakup room duo atau sinkronisasi antarmesin. Jalankan **node room-restart.mjs** untuk uji restart lokal dan **node group-phases.mjs** untuk aturan permainan.
 
 ## Main berdua lewat internet
 

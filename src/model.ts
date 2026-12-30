@@ -1,4 +1,4 @@
-import { coat, tail } from "./coat";
+import { coat, tail, furNormals } from "./coat";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { d, profile } from "./day";
@@ -151,6 +151,8 @@ function limb(leg: T.Bone, ankle: T.Bone, rear: boolean) {
   g.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
   const material = new T.MeshStandardMaterial({
     color: "#fff6eb",
+    normalMap: profile.graphics > 0 ? furNormals() : null,
+    normalScale: new T.Vector2(0.17, 0.17),
     roughness: 0.91,
     side: T.DoubleSide,
   });
@@ -286,7 +288,18 @@ export function kitten(
       0.023,
       0.013,
     );
-    iris.material.roughness = 0.19;
+    iris.material.roughness = 0.14;
+    const glint = egg(
+      eye,
+      "#e5f6ff",
+      -0.011,
+      0.009,
+      -0.016,
+      0.002,
+      0.0035,
+      0.001,
+    );
+    glint.material.emissive.set("#bccde2");
     sockets.push(
       egg(eye, cow ? "#5b833c" : "#916728", 0, 0, -0.008, 0.017, 0.021, 0.009),
     );
@@ -387,6 +400,19 @@ export function kitten(
   let wet = 0,
     dilation = 0.48,
     balance = 0;
+  let pitch = 0,
+    nod = 0,
+    yaw = 0;
+  let groom = 0,
+    friendly = 0,
+    roll = 0,
+    stretch = 0,
+    stalk = 0,
+    rub = 0,
+    scratch = 0,
+    tussle = 0,
+    slept = false,
+    awake = 0;
   let idle = 0,
     sniff = 0;
   let phase = 0,
@@ -446,8 +472,34 @@ export function kitten(
           T.MathUtils.smoothstep(cycle, 4.2, 5) -
           sniff) *
         smooth;
-      nap += (+(!other && !!d.sleep) - nap) * smooth;
-      rest += (+((!other && !!d.sleep) || aim) - rest) * smooth;
+      const sleeping =
+        (!other && !!d.sleep) || (action === "Tidur" && speed < 0.1);
+      if (slept && !sleeping) awake = 1.9;
+      slept = sleeping;
+      awake = Math.max(0, awake - dt);
+      const calm = !air && !climb && !aim && speed < 0.11 && !sleeping;
+      const blend = (value: number, on: boolean) =>
+        T.MathUtils.damp(value, +on, 8, dt);
+      groom = blend(
+        groom,
+        calm &&
+          (action === "Jilat" || (!action && idle % 21 > 8 && idle % 21 < 11)),
+      );
+      stalk = blend(stalk, action === "Intai" && !air && !climb);
+      stretch = blend(stretch, calm && awake > 0.28);
+      rub = blend(rub, calm && action === "Manja");
+      scratch = blend(scratch, calm && action === "Garuk");
+      tussle = blend(tussle, calm && action === "Gulat");
+      roll = blend(roll, calm && action === "Guling");
+      nap += (+sleeping - nap) * smooth;
+      rest += (+(sleeping || aim) - rest) * smooth;
+      friendly = blend(friendly, calm && action === "Jilat teman");
+      const lick = (groom + friendly) * (0.5 + 0.5 * Math.cos(t * 10));
+      if (groom + friendly > 0.1) {
+        tongue.visible = true;
+        tongue.scale.z = 0.004 + 0.014 * lick;
+        tongue.position.y = -0.056 - 0.015 * lick;
+      } else tongue.scale.z = 0.004;
       pace += (speed - pace) * smooth;
       if (lastAir && !air) landing = 1;
       lastAir = air;
@@ -501,6 +553,9 @@ export function kitten(
         0.006 * Math.sin(phase * 2) * motion -
         0.029 * landing;
       const bound = Math.sin(phase) * gait * motion;
+      body.rotation.x = pitch;
+      head.rotation.x = nod;
+      head.rotation.y = yaw;
       body.rotation.x +=
         ((air ? 0.13 : 0.068 * bound - 0.065 * landing) - body.rotation.x) *
         smooth;
@@ -532,6 +587,9 @@ export function kitten(
           focus * look -
           head.rotation.y) *
         smooth;
+      pitch = body.rotation.x;
+      nod = head.rotation.x;
+      yaw = head.rotation.y;
       head.rotation.z = 0.045 * Math.cos(t * 1.92) + 0.18 * nap + 0.13 * focus;
       ears.forEach(
         (e, i) =>
@@ -599,7 +657,20 @@ export function kitten(
             ? (Math.asin(Math.cos(stride)) * 2) / Math.PI
             : Math.cos(stride);
         const planted =
-          action && i === 0 && action !== "Tidur" ? 0.93 : plant * extension;
+          action &&
+          i === 0 &&
+          ![
+            "Tidur",
+            "Jilat",
+            "Gulat",
+            "Guling",
+            "Garuk",
+            "Intai",
+            "Manja",
+            "Mainan",
+          ].includes(action)
+            ? 0.93
+            : plant * extension;
         const bend = T.MathUtils.lerp(planted, back ? -0.67 : 0.72, aloft);
         const reach =
           (back ? -0.006 : 0.012) * Math.cos(stride) * motion * (1 - climb);
@@ -715,9 +786,49 @@ export function kitten(
           );
         }
       });
+      // Blend from the locomotion pose each frame, without accumulating offsets.
+      const sweep = Math.sin(7 * t);
+      body.position.y -= 0.046 * stalk + 0.037 * stretch + 0.06 * roll;
+      body.position.x += 0.035 * rub * Math.sin(t * 3) + 0.024 * tussle * sweep;
+      body.rotation.x -= 0.23 * stretch + 0.08 * stalk;
+      body.rotation.z +=
+        roll * 2.86 + nap * 0.51 + 0.23 * rub + 0.25 * tussle * sweep;
+      body.rotation.y += nap * 0.45;
+      head.position.z = -0.178 - friendly * 0.035 + 0.012 * lick;
+      head.rotation.y += nap * 0.65 + 0.25 * groom - 0.43 * rub;
+      head.rotation.z += 0.28 * rub + 0.2 * groom * sweep;
+      head.rotation.x -= 0.43 * groom + 0.19 * lick + 0.19 * stretch;
+      head.position.y -= 0.022 * stalk;
+      eyes.forEach((e) => (e.scale.y *= 1 - 0.54 * rub - 0.25 * groom));
+      legs.forEach((leg, i) => {
+        const front = i % 2 === 0;
+        leg.scale.y *= 1 - 0.27 * stalk;
+        leg.rotation.x +=
+          roll * (front ? 0.71 : -0.76) + 0.24 * roll * Math.sin(4 * t + i);
+        if (front) {
+          const beat = Math.sin(t * 14 + i * 1.57);
+          leg.rotation.x +=
+            1.15 * stretch +
+            scratch * (1.12 + 0.36 * beat) +
+            tussle * (0.9 + 0.57 * beat);
+          if (i === 0) {
+            leg.rotation.x += groom * (1.86 + 0.52 * sweep);
+            leg.rotation.z -= 0.27 * groom;
+            paws[i].rotation.x += 0.54 * groom;
+          }
+        }
+      });
       body.position.y *= size;
       body.scale.z *= size;
-      wag(t, rest, pace, balance, wet, swing);
+      wag(
+        t,
+        Math.min(1, rest + 0.72 * stalk + roll),
+        pace,
+        balance,
+        wet,
+        swing,
+        other ? 0.6 : d.stats[3] / 100,
+      );
     },
   };
 }

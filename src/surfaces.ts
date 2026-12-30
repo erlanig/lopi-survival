@@ -136,7 +136,8 @@ export function contact(
   return shade;
 }
 export function finish(scene: T.Scene) {
-  const light = { value: 1 };
+  const light = { value: 1 },
+    drift = { value: 0 };
   const materials = new Map<string, T.MeshStandardMaterial>();
   scene.traverse((obj) => {
     if (
@@ -198,6 +199,7 @@ export function finish(scene: T.Scene) {
           shader.fragmentShader = parallax(shader.fragmentShader);
         }
         shader.uniforms.daylight = light;
+        shader.uniforms.drift = drift;
         shader.vertexShader =
           "varying vec3 roomPoint;\n" +
           shader.vertexShader.replace(
@@ -205,7 +207,7 @@ export function finish(scene: T.Scene) {
             "#include <project_vertex>\nroomPoint=(modelMatrix*vec4(transformed,1.)).xyz;",
           );
         shader.fragmentShader =
-          "uniform float daylight; varying vec3 roomPoint;\n" +
+          "uniform float daylight, drift; varying vec3 roomPoint;\n" +
           shader.fragmentShader.replace(
             "#include <opaque_fragment>",
             `
@@ -214,7 +216,7 @@ export function finish(scene: T.Scene) {
  float edge=min(4.-abs(p.x),4.5-abs(p.z+.5));
  float ao=.64+.36*smoothstep(0.,.55,edge+floorShade*.43);
  float distanceToWindow=3.9-p.x;
- vec2 pane=vec2(p.z-.36-.29*distanceToWindow,p.y+.41*distanceToWindow-1.53);
+ vec2 pane=vec2(p.z-.36-(.29+drift)*distanceToWindow,p.y+.41*distanceToWindow-1.53);
  float blur=.024+.011*distanceToWindow;
  vec2 beam=smoothstep(vec2(.03-blur),vec2(.04+blur),abs(pane))*(1.-smoothstep(vec2(.92,.7)-blur,vec2(.92,.7)+blur,abs(pane)));
  float warmth=beam.x*beam.y*daylight;
@@ -280,7 +282,8 @@ export function finish(scene: T.Scene) {
   const windows = [...materials.values()].filter((m) => m.emissiveMap);
   const warm = new T.Color("#fff4cf"),
     dusk = new T.Color("#526085");
-  return (level: number) => {
+  return (level: number, t: number) => {
+    drift.value = Math.sin(t * 0.008) * 0.07;
     updateRelief();
     light.value = level;
     for (const pane of windows) {

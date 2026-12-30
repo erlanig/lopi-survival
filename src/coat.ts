@@ -192,7 +192,7 @@ function furMap(part: Part, cow = false) {
 // Seamless fine ridges follow the long axis of the coat. Mip levels filter
 // individual fibres at a distance instead of sparkling as the camera turns.
 let grain: T.DataTexture | undefined;
-function furNormals() {
+export function furNormals() {
   if (grain) return grain;
   const n = 256,
     data = new Uint8Array(n * n * 4);
@@ -438,6 +438,14 @@ export function tail(body: T.Group, cow = false) {
   const parentInverse = new T.Quaternion(),
     rotation = new T.Quaternion(),
     basis = new T.Matrix4();
+  const path = new T.CatmullRomCurve3([
+    new T.Vector3(0, 0.023, 0.15),
+    new T.Vector3(0.027, 0.064, 0.229),
+    new T.Vector3(),
+    new T.Vector3(),
+    new T.Vector3(),
+  ]);
+  path.arcLengthDivisions = 52;
   return (
     t: number,
     low: number,
@@ -445,30 +453,29 @@ export function tail(body: T.Group, cow = false) {
     turn: number,
     wet: number,
     sway: number,
+    mood: number,
   ) => {
     mesh.material.roughness = 0.91 - 0.51 * wet;
     mesh.material.color.setScalar(1 - 0.28 * wet);
-    mesh.rotation.y = -sway * 0.38;
-    const path = new T.CatmullRomCurve3([
-      new T.Vector3(0, 0.023, 0.15),
-      new T.Vector3(0.027, 0.064, 0.229),
-      new T.Vector3(
-        0.062 + 0.05 * Math.sin(t * 2),
-        0.19 - low * 0.172 - speed * 0.032,
-        0.265 + low * 0.043,
-      ),
-      new T.Vector3(
-        0.047 + 0.085 * Math.sin(t * 2 - 0.52) + low * 0.117,
-        0.285 - low * 0.322 - speed * 0.054,
-        0.239 + low * 0.056,
-      ),
-      new T.Vector3(
-        0.006 + 0.1 * Math.sin(t * 2 - 1) + low * 0.192 - turn * 0.05,
-        0.278 - low * 0.35 - speed * 0.05,
-        0.166 + low * 0.014,
-      ),
-    ]);
-    path.arcLengthDivisions = 52;
+    mesh.rotation.y =
+      -sway * 0.38 + (1 - low) * (1 - mood) * 0.26 * Math.sin(t * 6);
+    low = Math.min(1, low + 0.42 * (1 - mood));
+    path.points[2].set(
+      0.062 + 0.05 * Math.sin(t * 2),
+      0.19 - low * 0.172 - speed * 0.032,
+      0.265 + low * 0.043,
+    );
+    path.points[3].set(
+      0.047 + 0.085 * Math.sin(t * 2 - 0.52) + low * 0.117,
+      0.285 - low * 0.322 - speed * 0.054,
+      0.239 + low * 0.056,
+    );
+    path.points[4].set(
+      0.006 + 0.1 * Math.sin(t * 2 - 1) + low * 0.192 - turn * 0.05,
+      0.278 - low * 0.35 - speed * 0.05,
+      0.166 + low * 0.014,
+    );
+    path.updateArcLengths();
     across.set(1, 0, 0);
     q.set(0, 0, 0);
     parentInverse.identity();

@@ -164,7 +164,15 @@ wss.on("connection", (ws) => {
         return broadcast(group, { event: "doors", value: group.doors });
       }
       if (
-        ["select", "ready", "inspect", "hideTime", "meow"].includes(msg?.type)
+        [
+          "gesture",
+          "swap",
+          "select",
+          "ready",
+          "inspect",
+          "hideTime",
+          "meow",
+        ].includes(msg?.type)
       )
         return group.roundAction(side, msg);
       if (
@@ -173,7 +181,7 @@ wss.on("connection", (ws) => {
         !msg.pose.every((v) => Number.isFinite(v) && Math.abs(v) < 10000)
       )
         return;
-      group.recordPose(side, msg.pose);
+      group.recordPose(side, msg.pose, msg.air);
       group.worldPose(side, msg.pose, msg.crate, msg.air);
       if (Number.isInteger(msg.doors) && msg.doors >= 0 && msg.doors < 64) {
         group.doors = msg.doors;
@@ -219,6 +227,7 @@ wss.on("connection", (ws) => {
       group = g;
       groups.set(code, g);
       clearTimeout(g.timers[side]);
+      if (g.expires) g.expires[side] = 0;
       const prev = g.seats[side];
       g.seats[side] = ws;
       // A half-open socket can outlive a mobile network change.
@@ -227,7 +236,7 @@ wss.on("connection", (ws) => {
       }, 20000);
       silentTimer.unref();
       g.tokens[side] = token ?? true;
-      prev?.close(1000);
+      prev?.close(4011, "seat restored in another tab");
       changed();
       ws.send(JSON.stringify({ event: "seat", slot: side }));
       g.worldJoin(side);
@@ -335,19 +344,11 @@ wss.on("connection", (ws) => {
       group.seats[side] = null;
       members(group);
       changed();
-      const release = () => {
-        if (group.seats[side] || groups.get(group.code) !== group) return;
-        group.tokens[side] = null;
-        if (!group.tokens.some(Boolean)) {
-          group.dispose();
-          groups.delete(group.code);
-        } else group.updateMembers();
-        changed();
-      };
-      if (typeof group.tokens[side] === "string") {
-        group.timers[side] = setTimeout(release, 125000);
-        group.timers[side].unref();
-      } else release();
+      reserveSeat(
+        group,
+        side,
+        typeof group.tokens[side] === "string" ? Date.now() + 125000 : 0,
+      );
       return;
     }
     if (!room || rooms.get(room.key) !== room || room.players[side].ws !== ws)
@@ -361,13 +362,70 @@ wss.on("connection", (ws) => {
   });
 });
 
+function reserveSeat(group, side, deadline) {
+  group.expires ??= Array(4).fill(0);
+  group.expires[side] = deadline;
+  const release = () => {
+    if (group.seats[side] || groups.get(group.code) !== group) return;
+    group.tokens[side] = null;
+    if (!group.tokens.some(Boolean)) {
+      group.dispose();
+      groups.delete(group.code);
+    } else group.updateMembers();
+    changed();
+  };
+  if (deadline <= Date.now()) return release();
+  group.timers[side] = setTimeout(release, deadline - Date.now());
+  group.timers[side].unref();
+}
+export function exportGroups() {
+  const now = Date.now();
+  return [...groups.values()]
+    .map((g) => ({
+      code: g.code,
+      listed: g.listed,
+      doors: g.doors,
+      round: g.snapshot(),
+      frame: g.frame(),
+      expires: g.seats.map((ws, i) =>
+        ws ? now + 125000 : (g.expires?.[i] ?? 0),
+      ),
+      tokens: g.tokens.map((v) => (typeof v === "string" ? v : null)),
+    }))
+    .filter((g) => g.tokens.some(Boolean));
+}
+export function importGroups(rows) {
+  for (const row of rows) {
+    const tokens = row.tokens.map((token, i) =>
+      row.expires[i] > Date.now() ? token : null,
+    );
+    if (!tokens.some(Boolean) || groups.has(row.code)) continue;
+    const g = {
+      code: row.code,
+      doors: row.doors,
+      listed: row.listed,
+      tokens,
+      seats: Array(4).fill(null),
+      timers: Array(4).fill(null),
+    };
+    setupGroup(g, broadcast, changed);
+    worldSync(g, broadcast, row.frame);
+    groups.set(g.code, g);
+    g.resume(row.round);
+    tokens.forEach((v, i) => {
+      if (v) reserveSeat(g, i, row.expires[i]);
+    });
+  }
+}
 export function upgrade(req, socket, head) {
   const origin = req.headers.origin;
   if (
     !origin ||
-    !["https://" + req.headers.host, "http://" + req.headers.host].includes(
-      origin,
-    )
+    ![
+      "https://" + req.headers.host,
+      "http://" + req.headers.host,
+      ...(process.env.LOPI_ORIGINS || "").split(","),
+    ].includes(origin)
   )
     return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));

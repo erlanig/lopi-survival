@@ -1,4 +1,5 @@
-import { group, openGroup, leaveGroup } from "./party";
+import { quality, latency } from "./link";
+import { group, openGroup, leaveGroup, recentGroup } from "./party";
 import { cooperative, red, marker, coins, trail, zoneAt } from "./activities";
 import { hint } from "./adventures";
 import { episode } from "./episodes";
@@ -221,6 +222,7 @@ function Directory() {
 export function Room() {
   const [listed, setListed] = useState(true);
   const party = group();
+  const prior = room.getState().page === "setup" ? recentGroup() : undefined;
   const s = room(),
     m = ui((x) => x.mode);
   const [code, setCode] = useState(valid(invited) ? invited : ""),
@@ -612,6 +614,9 @@ export function Room() {
           {m === "pause" ? (
             <>
               <p>{rules[net.game]}</p>
+              <small>
+                {latency.duo ? quality(latency.duo) : "Koneksi berdua"}
+              </small>
               <button className="primary" onClick={() => pauseRoom(false)}>
                 Lanjutkan
               </button>
@@ -674,12 +679,22 @@ export function Room() {
         {party.connecting ? (
           <>
             <p>Menghubungkan ke grup…</p>
-            <button className="daily" onClick={leaveGroup}>
+            <button className="daily" onClick={() => leaveGroup()}>
               Batalkan
             </button>
           </>
         ) : s.page === "setup" ? (
           <>
+            {prior && (
+              <button
+                className="daily"
+                onClick={() =>
+                  openGroup(prior.code, () => leave(), false, undefined, prior)
+                }
+              >
+                Lanjutkan grup {prior.code}
+              </button>
+            )}
             <Recent />
             <Directory />
             <label className="visibility">
@@ -726,8 +741,8 @@ export function Room() {
             <details>
               <summary>Jelajah grup · 2–4 pemain</summary>
               <p>
-                Foto keluarga, petak umpet, kejar-kejaran, zona 2 vs 2, mahkota
-                dan buket. Tekan kode grup saat bermain untuk memilih permainan.
+                14 permainan termasuk Manekin, Perang Bantal dan Foto Keluarga.
+                Tekan kode grup untuk bermain atau bertukar karakter.
               </p>
               <button
                 className="daily"
@@ -744,7 +759,7 @@ export function Room() {
                 Gabung grup
               </button>
               {party.connecting && (
-                <button className="daily" onClick={leaveGroup}>
+                <button className="daily" onClick={() => leaveGroup()}>
                   Batalkan
                 </button>
               )}

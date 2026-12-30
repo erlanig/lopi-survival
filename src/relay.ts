@@ -1,3 +1,4 @@
+import { roomURL, latency } from "./link";
 type Handlers = {
   registered: (recovery: string) => void;
   paired: (restored: boolean) => void;
@@ -28,6 +29,8 @@ export function relay(
     retry = 0,
     timer = 0,
     deadline = 0;
+  latency.duo = 0;
+  let sent = 0;
   let heard = 0,
     lastCheck = performance.now(),
     probing = false;
@@ -50,6 +53,7 @@ export function relay(
       open();
       return;
     }
+    sent = performance.now();
     socket.send(JSON.stringify({ type: "ping" }));
   }, 4000);
   function stop() {
@@ -75,8 +79,7 @@ export function relay(
   }
   function open() {
     if (closed) return;
-    const url = new URL("/api/room", location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const url = roomURL();
     let ws: WebSocket;
     try {
       ws = listing?.readyState === 1 ? listing : new WebSocket(url);
@@ -138,6 +141,7 @@ export function relay(
           waiting();
           break;
         case "pong":
+          if (sent) latency.duo = performance.now() - sent;
           return;
         case "missing":
           ws.close();
