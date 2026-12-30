@@ -1812,3 +1812,112 @@ h3 {
     min-width: 0;
   }
 }
+
+.roadTools,
+.convoy {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  right: var(--edge);
+  top: max(86px, calc(env(safe-area-inset-top) + 76px));
+}
+.ride .roadTools button {
+  width: auto;
+  height: 35px;
+  min-height: 35px;
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 0 10px;
+}
+.convoy {
+  left: var(--edge);
+  right: auto;
+  top: 106px;
+  color: #fff;
+  text-shadow: 0 1px 3px black;
+}
+@media (max-height: 410px) {
+  .ride .roadTools button {
+    font-size: 11px;
+    height: 30px;
+    min-height: 30px;
+  }
+}
+
+.ride .tinyMap {
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  background: #fae8d0;
+  box-shadow: none;
+  height: 47px;
+  padding: 0;
+  min-height: 0;
+}
+.ride .tinyMap svg,
+.ride .atlas svg {
+  height: 100%;
+  width: 100%;
+  stroke-width: 1;
+}
+.ride .atlas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #fff9ed;
+  border-radius: 23px;
+  padding: 15px;
+  box-shadow: 0 8px 60px #20202a80;
+  text-align: center;
+  width: min(580px, 92vw);
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  pointer-events: auto;
+  max-height: 96dvh;
+  overflow: auto;
+}
+.ride .atlas svg {
+  height: auto;
+  max-height: 44dvh;
+}
+.ride .atlas button {
+  width: auto;
+  font-size: 14px;
+  min-height: 35px;
+  height: 38px;
+  padding: 0 15px;
+  margin: 1px 4px 8px;
+}
+.ride .atlas button[aria-pressed="true"] {
+  background: #176550;
+  color: white;
+}
+.ride .convoy {
+  top: 156px;
+}
+@media (max-height: 480px) {
+  .ride .atlas {
+    padding: 10px;
+    gap: 4px;
+  }
+  .ride .tinyMap {
+    height: 32px;
+  }
+  .ride .convoy {
+    top: 128px;
+  }
+}
+
+.where.homeMap,
+.where.homeMap:hover:enabled,
+.where.homeMap:active {
+  width: auto;
+  height: auto;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  border: 0;
+  box-shadow: none;
+}

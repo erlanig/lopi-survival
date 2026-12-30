@@ -3,7 +3,7 @@ import { contact } from "./surfaces";
 import { festivalModels, type Festival } from "./festival";
 import { create } from "zustand";
 import * as T from "three";
-import { d, roam, exitOnline, notify, earn, tone } from "./day";
+import { d, mode, roam, exitOnline, notify, earn, tone } from "./day";
 import { sunrise } from "./morning";
 import { kitten, label, put, cyl, egg } from "./model";
 import { roostMotion } from "./orchard";
@@ -137,6 +137,40 @@ export function photoRound() {
   const s = group.getState().round;
   return s?.mode === "photo" && s.phase === "play" ? s : portrait();
 }
+export const cityPeers = new Map<
+  number,
+  {
+    s: number;
+    x: number;
+    a: number;
+    v: number;
+    h: number;
+    old: boolean;
+    walk: boolean;
+    at: number;
+  }
+>();
+let lastCity = 0;
+export function sendCity() {
+  const r = d.mio,
+    now = performance.now();
+  if (
+    group.getState().slot < 0 ||
+    socket?.readyState !== 1 ||
+    socket.bufferedAmount > 24000 ||
+    (r && now - lastCity < 75)
+  )
+    return;
+  lastCity = now;
+  socket.send(
+    JSON.stringify({
+      type: "city",
+      value: r
+        ? [r.distance, r.offset, r.heading, r.speed, r.height, +r.old, +r.walk]
+        : null,
+    }),
+  );
+}
 export const peers = new Map<number, number[]>(),
   crates = new Map<number, number[]>(),
   airborne = new Set<number>();
@@ -216,6 +250,7 @@ export function leaveGroup(preserve = false) {
   voices.clear();
   portraitUntil = 0;
   peers.clear();
+  cityPeers.clear();
   crates.clear();
   received.clear();
   airborne.clear();
@@ -435,7 +470,28 @@ export function openGroup(
         keep();
         notify(names[msg.slot] + " • Kode grup " + code);
       }
+      if (msg.event === "city" && msg.slot !== group.getState().slot) {
+        if (!msg.value) cityPeers.delete(msg.slot);
+        else {
+          const [s, x, a, v, h, old, walk] = msg.value;
+          if (!cityPeers.has(msg.slot) && !d.mio)
+            notify(names[msg.slot] + " pergi ke kota • Buka menu grup");
+          cityPeers.set(msg.slot, {
+            s,
+            x,
+            a,
+            v,
+            h,
+            old: !!old,
+            walk: !!walk,
+            at: performance.now(),
+          });
+          peers.delete(msg.slot);
+        }
+      }
       if (msg.event === "members") {
+        for (const i of cityPeers.keys())
+          if (!msg.seats.includes(i)) cityPeers.delete(i);
         group.setState({ seats: msg.seats, count: msg.seats.length });
         for (const i of peers.keys())
           if (!msg.seats.includes(i)) {
@@ -449,6 +505,14 @@ export function openGroup(
       }
       if (msg.event === "round") {
         const s: Round = msg.round;
+        if (s.phase !== "free") {
+          cityPeers.clear();
+          if (d.mio) {
+            d.mio = null;
+            mode("play");
+            notify("Permainan grup diganti. Kembali ke rumah.");
+          }
+        }
         if (s.skins?.length === 4)
           names.splice(0, 4, ...s.skins.map((i) => original[i]));
         const { slot, round } = group.getState();
@@ -577,6 +641,7 @@ export function openGroup(
       }
       if (msg.event === "pushProp") shared.pushes.set(msg.slot, msg.index);
       if (msg.event === "pose" && msg.slot !== group.getState().slot) {
+        cityPeers.delete(msg.slot);
         peers.set(msg.slot, msg.pose);
         received.set(msg.slot, performance.now());
         if (msg.crate) crates.set(msg.slot, msg.crate);

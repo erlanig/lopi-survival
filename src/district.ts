@@ -138,6 +138,8 @@ export function district(
       egg(g, "#7bad4b", x + 0.42, 3.22, z, 0.95, 1, 0.95);
     }
   }
+  label(g, "KOTA  ↑", 2, 2.06, 49.6, 2.03, teal, cream).rotation.y = Math.PI;
+  for (const x of [0.73, 3.27]) cyl(g, teal, x, 1, 49.6, 0.052, 2.13);
   for (let k = -3; k <= 3; k++) {
     const x = 2 + k * 0.44;
     box(g, cream, x, 0.016, 49.6, 0.24, 0.018, 1.17);

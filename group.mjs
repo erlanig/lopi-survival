@@ -54,9 +54,15 @@ try {
     });
     assert.equal(result, i === 4 ? -1 : i);
   }
+  const street = [201, -4.6, 0, 2, 0, 1, 1];
+  list[2].send(JSON.stringify({ type: "city", value: street }));
   list[3].send(JSON.stringify({ pose: [1, 2, 3, 4, 0, 0, 0], doors: 32 }));
   await new Promise((r) => setTimeout(r, 1200));
   for (let i = 0; i < 4; i++) {
+    assert.deepEqual(
+      data[i].find((m) => m.event === "city" && m.slot === 2)?.value,
+      street,
+    );
     assert(data[i].some((m) => m.event === "members" && m.seats.length === 4));
     assert(
       data[i].some(

@@ -150,6 +150,29 @@ wss.on("connection", (ws) => {
         return;
       }
       if (ws.away) return;
+      if (msg?.type === "city") {
+        if (group.snapshot().phase !== "free") return;
+        const p = msg.value;
+        if (
+          p !== null &&
+          (!Array.isArray(p) ||
+            p.length !== 7 ||
+            !p.every(Number.isFinite) ||
+            p[0] < 0 ||
+            p[0] > 646 ||
+            Math.abs(p[1]) > 5.1 ||
+            Math.abs(p[2]) > 4 ||
+            p[3] < 0 ||
+            p[3] > 12 ||
+            p[4] < 0 ||
+            p[4] > 1 ||
+            ![0, 1].includes(p[5]) ||
+            ![0, 1].includes(p[6]))
+        )
+          return;
+        broadcast(group, { event: "city", slot: side, value: p });
+        return;
+      }
       if (msg?.type === "world" || msg?.type === "pushProp")
         return group.worldMessage(side, msg);
       if (

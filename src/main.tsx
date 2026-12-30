@@ -1,3 +1,4 @@
+import { HomeMap } from "./CityMap";
 import { RideHud } from "./RideHud";
 import { newRide } from "./mio";
 import React, { useState, useEffect, useRef } from "react";
@@ -277,6 +278,23 @@ function App() {
           e.preventDefault();
         return;
       }
+      if (
+        play &&
+        d.free &&
+        !d.vet &&
+        !d.mio &&
+        group.getState().slot < 0 &&
+        e.code === "KeyM"
+      ) {
+        pause();
+        show("Peta rumah");
+        return;
+      }
+      if (play && d.mio && e.code === "KeyM") {
+        d.mio.map = true;
+        mode("pause");
+        return;
+      }
       if (play && e.code === "KeyC") {
         toggleCommands((v) => !v);
         return;
@@ -294,6 +312,7 @@ function App() {
           leave();
           return;
         }
+        if (d.mio) d.mio.map = false;
         if (panel) show("");
         else if (m === "pause") mode("play");
         else pause();
@@ -536,7 +555,7 @@ function App() {
             const drag = pointer.current;
             if (
               play &&
-              !d.mio &&
+              (!d.mio || d.mio.walk) &&
               drag?.id === e.pointerId &&
               e.currentTarget.hasPointerCapture(e.pointerId)
             ) {
@@ -544,6 +563,10 @@ function App() {
                 dy = e.clientY - drag.y;
               drag.x = e.clientX;
               drag.y = e.clientY;
+              if (d.mio) {
+                d.mio.turn += dx * 0.007;
+                return;
+              }
               stick.manualUntil = performance.now() + 1200;
               d.yaw += dx * 0.006 * p.sens;
               stick.pitch = Math.max(
@@ -758,6 +781,17 @@ function App() {
                 ),
               )}{" "}
               m
+            </button>
+          ) : d.free ? (
+            <button
+              aria-label="Peta rumah"
+              className="where homeMap"
+              onClick={() => {
+                pause();
+                show("Peta rumah");
+              }}
+            >
+              🗺 {zoneName(d.x, d.y, d.z)} · {p.coins}
             </button>
           ) : (
             <div className="where">
@@ -1212,6 +1246,20 @@ function App() {
                 </button>
               </>
             )}
+            {panel === "Peta rumah" && (
+              <>
+                <HomeMap />
+                <button
+                  className="primary"
+                  onClick={() => {
+                    show("");
+                    mode("play");
+                  }}
+                >
+                  Kembali bermain
+                </button>
+              </>
+            )}
             {panel === "Misi" && (
               <>
                 {d.free &&
@@ -1226,6 +1274,23 @@ function App() {
                         Alun-Alun Cimahi lewat Pasupati. Ambil bintang dan
                         hindari kerucut.
                       </p>
+                      {!d.hidden &&
+                        !d.carried &&
+                        !d.sleep &&
+                        d.crate[3] !== 1 &&
+                        !d.lanOuting && (
+                          <button
+                            className="daily"
+                            onClick={() => {
+                              show("");
+                              toggleCommands(false);
+                              d.mio = newRide(true);
+                              mode("play");
+                            }}
+                          >
+                            Jalan kaki ke kota
+                          </button>
+                        )}
                       {d.hidden ||
                       d.carried ||
                       d.sleep ||

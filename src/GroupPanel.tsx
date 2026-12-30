@@ -1,3 +1,4 @@
+import { newRide } from "./mio";
 import { quality, latency } from "./link";
 import { modes, festivalHint, type Festival } from "./festival";
 import { action, group, names, reward, type Round } from "./party";
@@ -192,6 +193,17 @@ export function GroupPanel() {
         Grup {code} · {title[s.mode]} · {quality(latency.group)}
       </strong>
       <p>{s.phase === "done" ? result(s) : rules(s)}</p>
+      {s.phase === "free" && !d.hidden && d.crate[3] !== 1 && (
+        <button
+          className="daily"
+          onClick={() => {
+            d.mio = newRide(true);
+            mode("play");
+          }}
+        >
+          Jalan kaki ke kota
+        </button>
+      )}
       {s.phase === "free" && seats.length > 1 && (
         <details>
           <summary>Tukar karakter</summary>

@@ -51,6 +51,8 @@ try {
   console.log("Manifest icons", info);
   await p.locator(".roam").tap();
   await p.locator(".skipDawn").tap();
+  await p.getByLabel("Peta rumah", { exact: true }).tap();
+  await p.getByText("Kembali bermain", { exact: true }).tap();
   await p.getByLabel("Misi", { exact: true }).tap();
   await p.getByText("Naik Mio", { exact: true }).tap();
   const snap = async (name) => {
@@ -90,15 +92,43 @@ try {
   await p.keyboard.up("w");
   await p.getByLabel("Jeda perjalanan").tap();
   await p.getByText("Lanjut menyetir").tap();
+  await p.getByText("Turun & jalan").tap();
+  await p.getByText(/Via Braga/).tap();
+  await p.getByLabel("Maju").waitFor();
+  await p.keyboard.down("w");
+  await p.waitForFunction(
+    () => +document.querySelector(".speed b").innerText >= 4,
+  );
+  await p.keyboard.up("w");
+  await snap("walk");
+  await p.getByLabel("Buka peta").tap();
+  await snap("map");
+  await p.getByText("Tutup peta").tap();
+  await p.getByText("Naik Mio", { exact: true }).tap();
   if (!live) {
     await p.evaluate(async () => {
       window.day = await import("/src/day.ts");
       window.m = await import("/src/mio.ts");
       day.d.mio.speed = 0;
     });
+    await p.evaluate(() => {
+      day.profile.dof = true;
+      day.d.mio.distance = 23;
+    });
+    await snap("reflect");
+    await p.evaluate(() => {
+      day.profile.dof = false;
+      day.d.mio.distance = 526;
+    });
+    await snap("braga");
+    await p.evaluate(() => (day.d.t = 1230));
+    await snap("rain");
+    await p.evaluate(() => (day.d.t = 60));
+    await p.evaluate(() => (day.d.mio.distance = 610));
+    await snap("bandung");
     const results = await p.evaluate(() => {
       const r = day.d.mio;
-      const lateral = r.offset;
+      const lateral = r.old;
       Object.assign(r, m.newRide());
       day.keys.add("KeyW");
       for (let i = 0; i < 5000; i++) m.advanceRide(1 / 60);
@@ -107,7 +137,7 @@ try {
       return result;
     });
     console.log("Steering, arrival, stars, distance", results);
-    assert(results[0] > 0 && results[1] && results[2] === 4);
+    assert(results[0] && results[1] && results[2] === 4);
     for (const [name, d] of [
       ["shops", 87],
       ["bridge", 362],

@@ -14,6 +14,16 @@ Buka game dari browser HP dan pilih **Tambahkan ke Layar Utama**. Di Safari, buk
 
 Buka **Free Roam → Lewati pagi → Misi → Naik Mio**. Melati mengantar Lopi dari Alun-Alun Cimahi ke Gedung Sate lewat Cimindi, Pasteur, Pasupati dan Gasibu. Rute 3D disingkat menjadi 646 meter dan mengikuti tikungan secara otomatis. Atur posisi motor dengan A/D, gas dengan W, dan rem dengan S atau spasi. Tombol panah dan kontrol sentuh juga tersedia. Ambil 12 bintang dan hindari kerucut. Mencapai tujuan memberi 5 koin ditambah 2 koin per bintang. Jeda untuk pulang lebih awal. Jalankan **node mio-test.mjs** untuk menguji perjalanan dan aset ikon.
 
+## Menjelajah kota dan peta
+
+Di Free Roam, tekan **M** atau ketuk lokasi di atas layar untuk melihat denah rumah dan lingkungan. Setelah pagi, ikuti penunjuk Kota di zebra cross dekat air mancur Kampung Melati atau buka **Misi → Jalan kaki ke kota**. Di **Jelajah grup**, tiap pemain bisa membuka **Permainan grup → Jalan kaki ke kota** saat jelajah bebas. Posisi dan cara bergerak disiarkan ke grup. Kembali lewat **Jeda perjalanan → Pulang ke rumah** tanpa meninggalkan grup.
+
+Gunakan **WASD** untuk berjalan, **Shift** untuk lari, **Spasi** untuk lompat dan **F** untuk mengeong. Ketuk **Naik Mio** atau tekan **E** untuk berganti kendaraan. Motor melambat jika menyenggol kerucut dan berhenti otomatis di lampu merah. Gunakan tombol di layar pada HP.
+
+Tekan **M** di kota atau ketuk peta kecil untuk memilih Gedung Sate lewat Gasibu atau Alun-Alun Bandung lewat Braga dan Asia Afrika sebelum simpang. **Q** juga mengganti tujuan. Peta berupa diagram rute permainan. Kamera mengikuti tikungan. Jelajah dibatasi jalan dan trotoar, dengan waktu serta cuaca mengikuti jam dalam game.
+
+Di kualitas High dan Ultra, aktifkan Blur latar untuk fokus saat berhenti. Uji jalan, peta, dan dua tujuan dengan **node mio-test.mjs**. Uji dua klien, pergantian mode dan pemulihan koneksi dengan **node group-join.mjs --city**.
+
 ## Kamera
 
 Tahan arah gerak untuk membuat kamera mengikuti Lopi. Geser layar atau gunakan panah kiri dan kanan untuk mengatur sendiri arah pandang. Saat mundur kamera tetap menghadap ke depan. Matikan **Ikuti arah gerak** di Pengaturan bila ingin selalu mengatur kamera sendiri. **Kurangi gerak kamera** juga menonaktifkan putaran otomatis.

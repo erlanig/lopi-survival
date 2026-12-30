@@ -116,6 +116,7 @@ export function buildCity(
   }
   for (let s = 47, i = 0; s < 540; s += 10, i++) {
     for (const side of [-1, 1]) {
+      if (side === 1 && Math.abs(s - 488) < 14) continue;
       const viaduct = s > 300 && s < 478;
       const g = at(s, side * (viaduct ? 17 : 10));
       g.position.y = 0;
@@ -213,7 +214,7 @@ export function buildCity(
   box(field, "#72ad57", 0, 0.18, 0, 18, 0.08, 52);
   board(field, "GASIBU", 2, 27, 8);
   for (const s of [58, 103, 128, 236, 268, 298, 515]) {
-    const bus = at(s, s % 2 ? 4.9 : -4.9);
+    const bus = at(s, s % 2 ? 5.88 : -5.88);
     if (s % 2) bus.rotation.y += Math.PI;
     box(bus, "#25785d", 0, 0.7, 0, 1.73, 0.95, 3.86);
     box(bus, "#ebcf70", 0, 1.43, 0, 1.68, 0.78, 3.63);

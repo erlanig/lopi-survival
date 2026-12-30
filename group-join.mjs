@@ -54,6 +54,27 @@ try {
       });
     await guest.waitForFunction(() => party.peers.has(0));
     await host.waitForFunction(() => party.peers.has(1));
+    if (process.argv.includes("--city")) {
+      for (const player of [host, guest]) {
+        await player.getByRole("button", { name: "Permainan grup" }).click();
+        await player.getByText("Jalan kaki ke kota", { exact: true }).click();
+      }
+      await host.waitForFunction(() => party.cityPeers.get(1)?.walk);
+      await guest.waitForFunction(() => party.cityPeers.get(0)?.walk);
+      await guest.keyboard.down("w");
+      await host.waitForFunction(() => party.cityPeers.get(1)?.s > 0.35);
+      await guest.keyboard.up("w");
+      await guest.getByText("Naik Mio", { exact: true }).tap();
+      await host.waitForFunction(() => party.cityPeers.get(1)?.walk === false);
+      for (const player of [host, guest]) {
+        await player.getByLabel("Jeda perjalanan").click();
+        await player.getByText("Pulang ke rumah").click();
+      }
+      await host.waitForFunction(
+        () => party.peers.has(1) && !party.cityPeers.has(1),
+      );
+      console.log("City walk, mount and return synchronized");
+    }
     if (process.argv.includes("--photo")) {
       const click = (p, name) =>
         p.getByRole("button", { name, exact: true }).click();

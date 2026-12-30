@@ -1,5 +1,5 @@
 import { motorSound } from "./day";
-import { advanceRide, roadView } from "./mio";
+import { advanceRide, roadView, newRide } from "./mio";
 import { trail, rainGlass } from "./weather";
 import { vaseKey } from "./flowers";
 import { storyPrompt } from "./story";
@@ -691,6 +691,21 @@ export function game(scene: T.Scene, camera: T.Camera) {
     if (mission) near = mission;
     if (
       d.free &&
+      !d.morning &&
+      !d.vet &&
+      !d.lanOuting &&
+      !hidden() &&
+      !d.carried &&
+      !d.sleep &&
+      ground &&
+      d.crate[3] !== 1 &&
+      d.y < 0.2 &&
+      Math.hypot(d.x - 2, d.z - 49.6) < 1.28 &&
+      (!groupUpdate || group.getState().round?.phase === "free")
+    )
+      near = "Jalan ke kota";
+    if (
+      d.free &&
       d.lanOuting &&
       !d.vet &&
       !hidden() &&
@@ -713,6 +728,13 @@ export function game(scene: T.Scene, camera: T.Camera) {
       until = d.t + 0.5;
     }
     if (keys.delete("KeyE") && near) {
+      if (near === "Jalan ke kota") {
+        d.mio = newRide(true);
+        keys.clear();
+        stick.x = stick.z = 0;
+        set({ prompt: "", tick: performance.now() });
+        return;
+      }
       if (world.useHouse(near)) return;
       if (near === outing) {
         d.lanOuting = false;
@@ -812,7 +834,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
   let engine: ReturnType<typeof motorSound>;
   let road: ReturnType<typeof roadView> | undefined;
   const frame = (dt: number) => {
-    if (engine && (!d.mio || d.mio.done)) {
+    if (engine && (!d.mio || d.mio.done || d.mio.walk)) {
       engine.stop();
       engine = undefined;
     }
@@ -824,7 +846,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
           advanceRide(h);
           left -= h;
         }
-        if (!d.mio.done) {
+        if (!d.mio.done && !d.mio.walk) {
           engine ??= motorSound();
           engine?.update(
             d.mio.speed,
@@ -907,7 +929,12 @@ export function game(scene: T.Scene, camera: T.Camera) {
     }
     guide();
     if (ui.getState().mode === "play") buffer += dt;
-    while (!away() && buffer >= 1 / 60 && ui.getState().mode === "play") {
+    while (
+      !d.mio &&
+      !away() &&
+      buffer >= 1 / 60 &&
+      ui.getState().mode === "play"
+    ) {
       prev.set(d.x, d.y, d.z);
       priorAngle = angle;
       step(1 / 60);

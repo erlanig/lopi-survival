@@ -51,11 +51,12 @@ export function lens() {
       subject: T.Object3D,
       dt: number,
       enabled: boolean,
+      preserveProjection = false,
     ) {
       if (!(camera instanceof T.PerspectiveCamera))
         return gl.render(scene, camera);
       const fov = profile.fov + Math.max(0, 1.32 - camera.aspect) * 16;
-      if (Math.abs(camera.fov - fov) > 0.01) {
+      if (!preserveProjection && Math.abs(camera.fov - fov) > 0.01) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
       }

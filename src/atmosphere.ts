@@ -1,7 +1,7 @@
 import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { profile } from "./day";
-function butterfly() {
+export function butterfly() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 128;
