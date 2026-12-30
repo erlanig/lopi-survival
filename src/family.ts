@@ -93,7 +93,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       T.MathUtils.lerp(route[i][1], route[i + 1][1], k),
     );
   }
-  const routine = dailyRoute();
+  const routine = dailyRoute(group.getState().slot < 0);
   function renderOwner(dt: number) {
     const role = net.active ? net.game : -1;
     const photo = photoRound();
@@ -150,7 +150,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
         return;
       }
       owner.stand();
-      owner.root.position.set(a.x, 0, a.z);
+      owner.root.position.set(a.x, a.y, a.z);
       owner.root.rotation.y = a.heading;
       owner.wave(a.pet ? d.t : 0, a.phase / 2.24, a.stride);
       owner.chore(a.pet ? "" : a.act, d.t);
@@ -345,7 +345,7 @@ export function family(scene: T.Scene, ball: T.Mesh) {
       if (d.y >= 3.55 && Math.hypot(d.x + 2.15, d.z + 1.72) < 0.51)
         return [-2.15, -1.72];
     } else if (
-      d.y < 0.2 &&
+      Math.abs(d.y - owner.root.position.y) < 0.2 &&
       Math.hypot(d.x - owner.root.position.x, d.z - owner.root.position.z) <
         0.67
     )
@@ -762,10 +762,12 @@ export function woman(s: T.Object3D, doctor = false) {
   return {
     root,
     chore(act: string, t: number) {
-      brush.visible = act === "Merapikan rumah";
+      brush.visible = act === "Merapikan rumah" || act === "Menyapu pecahan";
       bowl.visible = act === "Memberi makan";
       const sweep = Math.sin(t * 3.7);
       if (brush.visible) {
+        head.rotation.x = -0.39;
+        torso.rotation.x = -0.13;
         arms[0].rotation.x = 0.34 + 0.14 * sweep;
         brush.rotation.x = -0.34 - 0.14 * sweep;
         brush.rotation.z = 0.16 + 0.18 * sweep;

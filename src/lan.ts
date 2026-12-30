@@ -20,12 +20,20 @@ export const visit = () =>
         d.t >= d.lanCalled &&
         d.t - d.lanCalled < 120 &&
         (d.free || d.t < 480));
-export function invite() {
+export const gifts = [
+  "",
+  "Cicipi tuna",
+  "Kejar bola baru",
+  "Jalan-jalan naik Raize",
+];
+export const outing = "Naik Raize bersama Lan";
+export function invite(gift = 0) {
+  if (d.free) d.lanGift = gift;
   d.lanCalled = d.t;
   d.lanSeen = false;
   save();
 }
-export function lan(scene: T.Scene) {
+export function lan(scene: T.Object3D) {
   const root = put(scene, new T.Group()),
     coat = "#c99661",
     seam = "#996740",
@@ -241,6 +249,19 @@ export function lan(scene: T.Scene) {
     egg(stem, "#e3a84d", 0, h, -0.017, 0.026);
   }
   egg(bouquet, "#b93557", 0, 0.035, 0, 0.045, 0.022, 0.038);
+  const presents = [
+    bouquet,
+    ...Array.from({ length: 3 }, () =>
+      put(arms[0].children[1], new T.Group(), 0, -0.34, 0),
+    ),
+  ];
+  box(presents[1], "#67abac", 0, 0.055, 0, 0.165, 0.16, 0.092, 0.018);
+  egg(presents[1], "#fff4db", 0, 0.064, -0.049, 0.051, 0.032, 0.006);
+  egg(presents[2], "#e62b62", 0, 0.074, 0, 0.117);
+  egg(presents[2], "#ffdc79", 0, 0.074, 0, 0.121, 0.014, 0.121);
+  box(presents[3], "#272939", 0, 0.035, 0, 0.064, 0.1, 0.035, 0.014);
+  box(presents[3], "#dddce7", 0, 0.129, 0, 0.019, 0.094, 0.011);
+  for (const g of presents.slice(1)) g.visible = false;
   const target = new T.Vector3(),
     cam = new T.Vector3(),
     q = new T.Quaternion();
@@ -253,18 +274,41 @@ export function lan(scene: T.Scene) {
     )
       return "";
     if (d.carried) return down;
+    if (d.free && d.lanOuting) return "";
     return visit() &&
       root.visible &&
       root.position.x < 0.76 &&
       d.y < 0.16 &&
       d.crate[3] !== 1 &&
       Math.hypot(d.x - root.position.x, d.z - root.position.z) < 0.88
-      ? askLan
+      ? d.free && d.lanGift
+        ? gifts[d.lanGift]
+        : askLan
       : "";
   }
   function use() {
     if (net.active) {
       net.local.wantsLift = !d.carried;
+      return;
+    }
+    if (d.free && !d.carried && d.lanGift) {
+      const gift = d.lanGift;
+      d.lanGift = 0;
+      if (gift === 1) {
+        gain(0, 35);
+        gain(3, 10);
+        notify("Lan • Tuna kesukaanmu. Pelan-pelan makannya, ya!");
+      }
+      if (gift === 2) {
+        d.newToy = true;
+        notify("Lan • Tangkap bola merah bergaris emas itu, Lopi!");
+      }
+      if (gift === 3) {
+        d.lanLast = d.t;
+        d.lanOuting = true;
+        notify("Lan • Yuk, ketemu di samping kiri Raize putih di halaman.");
+      }
+      tone(565, 0.3, 835);
       return;
     }
     setLift(!d.carried);
@@ -349,6 +393,26 @@ export function lan(scene: T.Scene) {
       return;
     }
     const here = visit();
+    if (d.free && d.lanOuting) {
+      const u = T.MathUtils.smootherstep((d.t - d.lanLast) / 5, 0, 1);
+      root.visible = true;
+      for (const o of presents) o.visible = false;
+      sign.visible = true;
+      const t = Math.min(1, u * 2),
+        v = Math.max(0, u * 2 - 1);
+      root.position.set(
+        0.69 + 1.28 * t + 2.17 * v,
+        0,
+        2.53 + 1.87 * t + 3.64 * v,
+      );
+      root.rotation.y = 2.58 + 2.13 * T.MathUtils.smoothstep(u, 0.89, 1);
+      legs.forEach((l, i) => {
+        l.rotation.x = (i ? 1 : -1) * 0.34 * Math.sin(u * 12 * Math.PI);
+        arms[i].rotation.x = -l.rotation.x;
+        arms[i].children[1].rotation.set(0.1, 0, 0);
+      });
+      return;
+    }
     const partner =
       net.active && net.game === 12 && net.match.extra.held === 1 - net.slot;
     lift = T.MathUtils.damp(lift, +d.carried, 6, dt);
@@ -362,7 +426,10 @@ export function lan(scene: T.Scene) {
     }
     if (!d.lanSeen && here) {
       d.lanSeen = true;
-      if (!net.active)
+      if (d.free && !d.lanGift)
+        d.lanGift = d.stats[0] < 65 ? 1 : d.stats[3] < 75 ? 2 : 3;
+      if (d.free) notify("Lan di sofa • " + gifts[d.lanGift]);
+      else if (!net.active)
         notify("Lan datang! Temui dia di dekat sofa untuk digendong.");
       tone(659, 0.43, 880);
     }
@@ -440,10 +507,13 @@ export function lan(scene: T.Scene) {
       );
     });
     const offer = (1 - armsUp) * f * (birthday === 0 ? 1 : 0);
-    bouquet.visible = offer > 0.01;
-    bouquet.scale.setScalar(offer);
+    presents.forEach((o, i) => {
+      o.visible = i === (d.free ? d.lanGift : 0) && offer > 0.01;
+      o.scale.setScalar(offer);
+    });
     arms[0].children[1].rotation.x += offer * 1.31;
-    bouquet.rotation.x = -arms[0].rotation.x - arms[0].children[1].rotation.x;
+    for (const o of presents)
+      o.rotation.x = -arms[0].rotation.x - arms[0].children[1].rotation.x;
     sign.visible = armsUp < 0.12 && birthday === 0;
     if (
       !d.carried &&
@@ -500,5 +570,18 @@ export function lan(scene: T.Scene) {
     )
       tone(72, 0.48, 63, 0.022);
   }
-  return { render, prompt, use, sync };
+  function drive(clock: number) {
+    root.visible = true;
+    sign.visible = false;
+    bouquet.visible = false;
+    root.scale.setScalar(0.84);
+    root.position.set(0.39, -0.06, -0.26);
+    legs.forEach((l) => (l.visible = false));
+    arms.forEach((a) => {
+      a.rotation.x = 1.06;
+      a.children[1].rotation.x = 0.51;
+    });
+    head.rotation.y = 0.045 * Math.sin(clock * 1.3);
+  }
+  return { render, prompt, use, sync, drive, root };
 }

@@ -2,7 +2,7 @@ import { trail, rainGlass } from "./weather";
 import { vaseKey } from "./flowers";
 import { storyPrompt } from "./story";
 import { district } from "./district";
-import { lan, askLan, down, visit } from "./lan";
+import { lan, askLan, down, visit, gifts, outing } from "./lan";
 import {
   groupCats,
   skin,
@@ -71,7 +71,10 @@ export function game(scene: T.Scene, camera: T.Camera) {
   scene.background = sky.clone();
   scene.fog = new T.Fog("#e1f1ef", 12, 25);
   const seek = net.active && net.game === 1 ? net.match.seek : null;
-  const world = house(scene),
+  const world = house(
+      scene,
+      d.free && !net.active && group.getState().slot < 0,
+    ),
     updateDistrict = district(scene, world.walls),
     daylight = finish(scene),
     updateEstate = estate(scene, world.walls),
@@ -552,6 +555,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
         flight = 0;
       }
     }
+    world.slide(dt);
     const actualSpeed = Math.hypot(d.x - prev.x, d.z - prev.z) / dt;
     if (ground && !climbing) {
       const blocked = Math.hypot(mx - d.x, mz - d.z) / dt;
@@ -566,7 +570,7 @@ export function game(scene: T.Scene, camera: T.Camera) {
       ground && !climbing && Math.hypot(mx - d.x, mz - d.z) > 0.68 * dt;
     footSpeed = climbing ? 1.27 : actualSpeed;
     extras.step(ground, angle, free, floor);
-    physics.step(actualSpeed);
+    physics.step(actualSpeed, (d.x - prev.x) / dt, (d.z - prev.z) / dt);
     if (net.active) {
       Object.assign(net.local, {
         x: d.x,
@@ -681,7 +685,20 @@ export function game(scene: T.Scene, camera: T.Camera) {
       d.saga && !d.morning && !d.vet && !hidden() && !d.sleep && !d.carried
         ? storyPrompt()
         : "";
+    if (ground && !hidden()) near = world.household() || near;
     if (mission) near = mission;
+    if (
+      d.free &&
+      d.lanOuting &&
+      !d.vet &&
+      !hidden() &&
+      !d.sleep &&
+      ground &&
+      d.y < 0.23 &&
+      d.t - d.lanLast >= 5 &&
+      Math.hypot(d.x - 4.14, d.z - 8.04) < 1.15
+    )
+      near = outing;
     const tripPrompt = atHome();
     if (tripPrompt) near = tripPrompt;
     if (groupHunter() && extras.prompt()) near = extras.prompt();
@@ -694,6 +711,16 @@ export function game(scene: T.Scene, camera: T.Camera) {
       until = d.t + 0.5;
     }
     if (keys.delete("KeyE") && near) {
+      if (world.useHouse(near)) return;
+      if (near === outing) {
+        d.lanOuting = false;
+        stage(10);
+        return;
+      }
+      if (gifts.includes(near)) {
+        visitor?.use();
+        return;
+      }
       if (mission && mission === near) {
         if (d.saga === 3 && d.chapter === 0) physics.push("Main");
         if (d.saga === 4 && d.chapter === 0) physics.push(vaseKey(0));
@@ -1190,11 +1217,14 @@ export function game(scene: T.Scene, camera: T.Camera) {
             ? 1
             : 1 - 0.9 * T.MathUtils.smoothstep(t, 345, 365),
         );
-    daylight(lightLevel, t);
+    daylight(lightLevel, t, d.curtainsClosed);
     fill.color.copy(skyNight).lerp(skyDay, lightLevel);
     fill.groundColor.copy(floorNight).lerp(floorDay, lightLevel);
     fill.intensity = 1.17 + 0.69 * lightLevel;
-    windowLight.intensity = profile.graphics === 0 ? 0 : 1.15 * lightLevel;
+    windowLight.intensity =
+      profile.graphics === 0
+        ? 0
+        : (d.curtainsClosed ? 0.19 : 1.15) * lightLevel;
     friends.update(dt, camera);
     visitor?.render(dt, cat.root, camera, shadow, footSpeed, friends.remote);
     if (net.active && net.game === 25 && net.match.extra.celebration >= 0) {

@@ -16,11 +16,12 @@ import {
   ui,
 } from "./day";
 import { put, box, cyl, egg, label, kitten } from "./model";
+import { lan } from "./lan";
 import { woman } from "./family";
 import { raize } from "./raize";
 import { steeringFrame } from "./camera";
 
-export const driving = () => d.vet === 4 || d.vet === 9;
+export const driving = () => d.vet === 4 || d.vet === 9 || d.vet === 10;
 export const away = () => d.vet >= 4;
 export const tripLength = 14;
 const goals = [
@@ -51,7 +52,11 @@ export function tripHint() {
       : "Bersembunyi di bawah bangku";
   if (driving())
     return (
-      (d.vet === 4 ? "Melati menyetir ke klinik" : "Pulang bersama Melati") +
+      (d.vet === 10
+        ? "Keliling kompleks bersama Lan"
+        : d.vet === 4
+          ? "Melati menyetir ke klinik"
+          : "Pulang bersama Melati") +
       " · " +
       Math.floor((d.vetTime / tripLength) * 100) +
       "%"
@@ -81,7 +86,7 @@ export function stage(n: number) {
   keys.clear();
   stick.x = stick.z = 0;
   if (n === 1) d.vetBeats = 0;
-  if (n === 4 || n === 9) {
+  if (n === 4 || n === 9 || n === 10) {
     d.yaw = 0;
     stick.pitch = 0.32;
     d.doors &= ~2;
@@ -303,6 +308,7 @@ export function travel(scene: T.Scene, camera: T.Camera) {
   const car = street(road),
     { doc, owner, heart, cat, ring } = clinic(room);
   const driver = woman(car.car);
+  let lanDriver: ReturnType<typeof lan> | undefined;
   driver.root.scale.setScalar(0.87);
   driver.root.position.set(0.39, -0.055, -0.26);
   const passengers = [
@@ -356,7 +362,14 @@ export function travel(scene: T.Scene, camera: T.Camera) {
       car.car.position.set(lane, 0, z);
       car.car.rotation.y = heading;
       car(dt, 0);
-      driver.drive(clock);
+      driver.root.visible = d.vet !== 10;
+      if (d.vet === 10) {
+        lanDriver ??= lan(car.car);
+        lanDriver.drive(clock);
+      } else {
+        if (lanDriver) lanDriver.root.visible = false;
+        driver.drive(clock);
+      }
       passengers.forEach((k) => k.animate(clock, 0, dt, false, "", false));
       if (
         d.vetTime > 3 &&
@@ -390,6 +403,18 @@ export function travel(scene: T.Scene, camera: T.Camera) {
       }
       if (d.vetTime > 2) prompt = "Lewati perjalanan";
       if (d.vetTime >= tripLength || (use && prompt)) {
+        if (d.vet === 10) {
+          d.vet = 0;
+          d.vetTime = 0;
+          d.yaw = Math.PI;
+          d.lanSeen = true;
+          keys.clear();
+          stick.x = stick.z = 0;
+          camera.userData.cabin = 0;
+          set({ prompt: "", tick: performance.now() });
+          notify("Lan • Sudah sampai. Tadi kamu lihat burung di jalan?");
+          return;
+        }
         if (back) {
           const pay = !d.saga && !d.free && profile.vetDay < d.day;
           stage(0);

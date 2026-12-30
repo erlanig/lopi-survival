@@ -54,7 +54,7 @@ import { sunrise } from "./morning";
 import { beginSerial, presets, setGraphics } from "./day";
 import { scenes, scene as serialScene, faceStory, decide } from "./serial";
 import { journal, endingLine } from "./story";
-import { invite, visit } from "./lan";
+import { invite, visit, gifts } from "./lan";
 import { checkpoint, recoverTab } from "./online";
 import { Room } from "./Room";
 import { net, invited, valid, room, lobby, pauseRoom, leave } from "./online";
@@ -390,7 +390,32 @@ function App() {
           Gigit pelan kaki Melati (+5) atau jatuhkan vas di rak kamar (+5 utuh,
           +15 pecah).
         </small>
-        {!visit() && (
+        {d.free && (
+          <p>
+            {d.lanOuting
+              ? "Temui Lan di sisi kiri Raize di halaman."
+              : visit()
+                ? gifts[d.lanGift] || "Lan siap menggendong Lopi."
+                : "Pilih kegiatan untuk kunjungan Lan."}
+          </p>
+        )}
+        {d.free &&
+          !visit() &&
+          !d.lanOuting &&
+          gifts.slice(1).map((name, i) => (
+            <button
+              key={name}
+              className="daily"
+              onClick={() => {
+                invite(i + 1);
+                show("");
+                mode("play");
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        {!visit() && !d.lanOuting && (
           <button
             className="daily"
             onClick={() => {
@@ -408,12 +433,18 @@ function App() {
     d.free && !d.morning ? (
       <section>
         <div className="journal">
-          <b>Hari Melati · {dailyActivity(d.t)}</b>
+          <b>
+            Hari Melati ·{" "}
+            {d.lanOuting ? "Temui Lan di Raize" : d.chore || dailyActivity(d.t)}
+          </b>
           <p>
             06.30 memberi makan, 07.00 memasak, 08.00 berangkat kerja. Melati
             pulang pukul 17.00 dan tidur pukul 22.00.
           </p>
-          <small>Coba mengeong di dekat Melati saat ia di rumah.</small>
+          <small>
+            Tekan E atau ketuk tombol interaksi di dekat laci samping sofa,
+            lampu meja kerja, atau gorden jendela ruang keluarga.
+          </small>
         </div>
         {familyTasks}
       </section>
@@ -678,7 +709,9 @@ function App() {
               <BookOpen size={17} />
               <span>
                 {d.vet
-                  ? "Kunjungan klinik"
+                  ? d.vet === 10
+                    ? "Jalan bersama Lan"
+                    : "Kunjungan klinik"
                   : d.morning
                     ? story.title
                     : d.free
@@ -686,9 +719,13 @@ function App() {
                       : story.title + " · " + d.chapter + "/4"}
                 <small>
                   {d.vet
-                    ? "Tahap " + d.vet + " dari 9"
+                    ? d.vet === 10
+                      ? "Keliling kompleks"
+                      : "Tahap " + d.vet + " dari 9"
                     : d.free && !d.morning
-                      ? dailyActivity(d.t)
+                      ? d.lanOuting
+                        ? "Temui Lan di Raize"
+                        : d.chore || dailyActivity(d.t)
                       : story.place?.[3] || "Selesai"}
                 </small>
               </span>
@@ -723,7 +760,7 @@ function App() {
               <Coins size={16} /> {p.coins + " · " + zoneName(d.x, d.y, d.z)}
             </div>
           )}{" "}
-          {!away() && !frozen() && !d.sleep && !d.hidden && (
+          {!d.morning && !away() && !frozen() && !d.sleep && !d.hidden && (
             <div className="catCommands">
               <button
                 aria-label="Aksi kucing"
@@ -1177,6 +1214,7 @@ function App() {
                   party.slot < 0 &&
                   m === "pause" &&
                   !d.saga &&
+                  d.vet !== 10 &&
                   (d.free || d.day !== 10) && (
                     <section className="visit">
                       <strong>Selimut pemberani</strong>

@@ -1,7 +1,7 @@
 import * as T from "three";
 import { box, cyl, egg, label, put } from "./model";
-import { d } from "./day";
-export function house(s: T.Scene) {
+import { d, tone, notify } from "./day";
+export function house(s: T.Scene, interactive = d.free) {
   const walls: {
     x: number;
     z: number;
@@ -107,6 +107,64 @@ export function house(s: T.Scene) {
   print(0.36, 1.56, -0.55, 0);
   print(-1.58, 1.72, 3.88, Math.PI);
   print(-3.9, 1.38, 0.52, Math.PI / 2);
+  const drawer = put(s, new T.Group(), -3.64, 0.4, 2);
+  drawer.userData.dynamic = true;
+  const slider = { x: -3.64, z: 2, w: 0.52, l: 0.91, b: 0.32, h: 0.48 };
+  if (interactive) {
+    walls.push(slider);
+    box(drawer, wood, 0, 0, 0, 0.52, 0.16, 0.91, 0.014);
+    box(drawer, "#e6aa70", 0.247, 0, 0, 0.04, 0.16, 0.93, 0.01);
+    box(drawer, dark, 0.29, 0, 0, 0.055, 0.032, 0.23, 0.012);
+    for (const z of [1.54, 2.46]) solid(wood, -3.64, z, 0.49, 0.04, 0.69, 0.48);
+  }
+  const shade = cyl(s, "#ffb66f", 3.32, 1.25, -3.65, 0.143, 0.19);
+  shade.material = shade.material.clone();
+  cyl(s, dark, 3.32, 0.98, -3.65, 0.019, 0.45);
+  cyl(s, dark, 3.32, 0.77, -3.65, 0.129, 0.036);
+  const lamp = interactive
+    ? put(s, new T.PointLight("#ffb565", 0, 3.3), 3.29, 1.13, -3.55)
+    : null;
+  function household() {
+    if (
+      !interactive ||
+      d.morning ||
+      d.carried ||
+      d.hidden ||
+      d.sleep ||
+      d.crate[3] === 1
+    )
+      return "";
+    if (d.y < 0.55 && Math.hypot(d.x + 3.12, d.z - 2) < 0.71)
+      return d.drawerOpen ? "Tutup laci" : "Tarik laci";
+    if (Math.hypot(d.x - 3.32, d.y - 0.75, d.z + 3.65) < 0.62)
+      return d.lampOn ? "Matikan lampu" : "Nyalakan lampu";
+    if (d.y < 0.52 && Math.hypot(d.x - 3.62, d.z - 0.36) < 0.94)
+      return d.curtainsClosed ? "Buka gorden" : "Tutup gorden";
+    return "";
+  }
+  function useHouse(id: string) {
+    if (!id || id !== household()) return false;
+    if (id.includes("laci")) {
+      if (
+        !d.drawerOpen &&
+        d.x < -2.81 &&
+        Math.abs(d.z - 2) < 0.59 &&
+        d.y < 0.475
+      ) {
+        notify("Mundur sedikit agar laci bisa terbuka.");
+        return true;
+      }
+      d.drawerOpen = !d.drawerOpen;
+      tone(145, 0.26, 85);
+    } else if (id.includes("lampu")) {
+      d.lampOn = !d.lampOn;
+      tone(820, 0.045, 375);
+    } else {
+      d.curtainsClosed = !d.curtainsClosed;
+      tone(170, 0.24, 112);
+    }
+    return true;
+  }
   const curtains: T.Object3D[] = [];
   function windowAt(x: number, z: number, rot: number) {
     const g = put(s, new T.Group(), x, 1.52, z);
@@ -399,11 +457,30 @@ export function house(s: T.Scene) {
   robot.userData.dynamic = true;
   return {
     props,
+    slider,
+    interactive,
+    household,
+    useHouse,
     walls,
     items,
     robot,
     ball,
     mouse,
+    slide(dt: number) {
+      if (!interactive) return;
+      const x = T.MathUtils.damp(slider.x, d.drawerOpen ? -3.22 : -3.64, 8, dt);
+      if (
+        x > slider.x &&
+        Math.abs(d.z - 2) < 0.59 &&
+        d.y < 0.475 &&
+        d.x < x + 0.39 &&
+        d.x > slider.x
+      ) {
+        d.drawerOpen = false;
+        return;
+      }
+      slider.x = drawer.position.x = x;
+    },
     update(dt: number, doorDistance: number) {
       for (const o of plants) {
         const dx = d.x - o.position.x,
@@ -418,7 +495,42 @@ export function house(s: T.Scene) {
         o.rotation.x = T.MathUtils.damp(o.rotation.x, -dz * hit * 1.25, 9, dt);
         o.rotation.z = T.MathUtils.damp(o.rotation.z, dx * hit * 1.25, 9, dt);
       }
+      if (lamp) {
+        lamp.intensity = T.MathUtils.damp(
+          lamp.intensity,
+          d.lampOn ? 2.2 : 0,
+          16,
+          dt,
+        );
+        shade.material.emissive
+          .setRGB(1, 0.44, 0.13)
+          .multiplyScalar(lamp.intensity * 0.51);
+      }
       curtains.forEach((o, i) => {
+        if (i >= 16) {
+          const side = i < 20 ? -1 : 1,
+            k = i % 4;
+          o.position.x = T.MathUtils.damp(
+            o.position.x,
+            side * (d.curtainsClosed ? 0.135 + k * 0.269 : 0.94 + k * 0.073),
+            6,
+            dt,
+          );
+          o.scale.x = T.MathUtils.damp(
+            o.scale.x,
+            d.curtainsClosed ? 2.14 : 1,
+            6,
+            dt,
+          );
+          const offset = d.z - (0.36 + o.position.x);
+          const contact = Math.max(0, 1 - Math.hypot(d.x - 3.8, offset) / 0.41);
+          o.rotation.z = T.MathUtils.damp(
+            o.rotation.z,
+            -offset * contact * 1.9,
+            10,
+            dt,
+          );
+        }
         o.rotation.x =
           -0.032 -
           0.022 * Math.sin(1.5 * d.t + i * 0.23) -

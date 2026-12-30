@@ -18,7 +18,7 @@ export function dailyActivity(t: number) {
   if (minutes < 1200) return "Menonton TV";
   return "Bermain dengan kucing";
 }
-export function dailyRoute() {
+export function dailyRoute(cleanup = true) {
   let x = 1.97,
     z = 3,
     react = 0,
@@ -28,8 +28,97 @@ export function dailyRoute() {
     phase = 0,
     stride = 0,
     heading = 0;
+  const stairs = [
+    [3, 0, 2.8],
+    [5, 0, 2.9],
+    [6.95, 0, 2.92],
+    [6.95, 0, 2.5],
+    [6.95, 3, -2.78],
+    [6.95, 3, -3.36],
+    [5.6, 3, -3.36],
+    [5.6, 3, -0.36],
+    [0.02, 3, -0.36],
+  ];
+  let y = 0,
+    job = -1,
+    pause = 0,
+    upstairs = false;
+  const route: number[][] = [];
   return (dt: number) => {
     const act = dailyActivity(d.t);
+    if (cleanup && d.free && !net.active) {
+      if (job < 0 && !route.length && act !== "Bekerja" && act !== "Tidur") {
+        job = d.objects.findIndex(
+          (p, i) => p?.[7] === 2 && !d.cleaned.includes(i),
+        );
+        if (job >= 0) {
+          const [px, py, pz] = d.objects[job];
+          seen = d.fallen.length;
+          upstairs = py >= 2.9;
+          if (upstairs) route.push(...stairs);
+          route.push(
+            upstairs
+              ? [
+                  T.MathUtils.clamp(px, -1.19, -0.48),
+                  3,
+                  T.MathUtils.clamp(pz + 0.52, -3.22, -0.58),
+                ]
+              : [px, 0, pz + 0.54],
+          );
+          pause = 0.85;
+          notify("Melati • Suara apa itu? Lopi, tunggu di sana.");
+        }
+      }
+      if (job >= 0 || route.length) {
+        const p = d.objects[job];
+        const [gx, gy, gz] = route[0] ?? [x, y, z];
+        const dx = gx - x,
+          dz = gz - z,
+          dy = gy - y;
+        const len = Math.hypot(dx, dy, dz);
+        const step = Math.min(len, dt * (dy ? 1.06 : 1.47));
+        const cleaning = job >= 0 && !route.length;
+        const aim =
+          cleaning || pause > 0
+            ? Math.atan2(x - p[0], z - p[2])
+            : Math.atan2(-dx, -dz);
+        heading +=
+          Math.atan2(Math.sin(aim - heading), Math.cos(aim - heading)) *
+          (1 - Math.exp(-dt * 8));
+        const walk = !cleaning && pause <= 0;
+        stride = T.MathUtils.damp(stride, walk ? 1 : 0, 10, dt);
+        if (pause > 0) pause -= dt;
+        else if (walk) {
+          const k = step / Math.max(0.00001, len);
+          x += dx * k;
+          y += dy * k;
+          z += dz * k;
+          phase += step;
+          if (len <= step) route.shift();
+        } else {
+          if (d.sweeping < 0)
+            notify("Melati • Awas, ada pecahan. Biar aku sapu dulu.");
+          d.sweeping = job;
+          d.sweepProgress = Math.min(1, d.sweepProgress + dt / 3.4);
+          if (d.sweepProgress >= 1) {
+            d.cleaned.push(job);
+            d.sweeping = job = -1;
+            d.sweepProgress = 0;
+            if (upstairs) route.push(...[...stairs].reverse());
+            notify("Melati • Sudah aman. Yuk, main lagi!");
+          }
+        }
+        d.chore = cleaning
+          ? "Menyapu pecahan"
+          : job < 0
+            ? "Kembali ke bawah"
+            : pause > 0
+              ? "Mendengar benturan"
+              : "Memeriksa pecahan";
+        return { x, y, z, act: d.chore, phase, heading, stride, pet: false };
+      }
+      d.chore = "";
+    }
     if (seen < d.fallen.length) {
       seen = d.fallen.length;
       target =
@@ -83,6 +172,7 @@ export function dailyRoute() {
     }
     return {
       x,
+      y,
       z,
       act,
       phase,

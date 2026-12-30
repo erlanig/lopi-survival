@@ -282,10 +282,14 @@ export function finish(scene: T.Scene) {
   const windows = [...materials.values()].filter((m) => m.emissiveMap);
   const warm = new T.Color("#fff4cf"),
     dusk = new T.Color("#526085");
-  return (level: number, t: number) => {
+  return (level: number, t: number, closed = false) => {
     drift.value = Math.sin(t * 0.008) * 0.07;
     updateRelief();
-    light.value = level;
+    light.value = T.MathUtils.lerp(
+      light.value,
+      level * (closed ? 0.12 : 1),
+      0.16,
+    );
     for (const pane of windows) {
       pane.emissive.copy(dusk).lerp(warm, level);
       pane.color.setRGB(
@@ -296,6 +300,6 @@ export function finish(scene: T.Scene) {
       pane.emissiveIntensity = 0.38 + level * 0.78;
     }
     for (const mat of materials.values())
-      if (mat.lightMap) mat.lightMapIntensity = 1.18 * light.value;
+      if (mat.lightMap) mat.lightMapIntensity = 1.18 * level;
   };
 }

@@ -44,6 +44,14 @@ Secara bawaan, aplikasi menghubungi /api/room pada host situs. Proses server yan
 
 Opsional, arahkan LOPI_GROUP_FILE ke berkas khusus baru pada disk persisten di luar direktori publik dan repositori. Batasi akses direktori hanya untuk akun layanan karena berkas berisi token pemulihan. Proses menyimpan keadaan grup setiap dua detik dan membaca ulang saat mulai. Gunakan satu penulis saja. Pemulihan singkat ini berlaku untuk grup, tidak mencakup room duo atau sinkronisasi antarmesin. Jalankan **node room-restart.mjs** untuk uji restart lokal dan **node group-phases.mjs** untuk aturan permainan.
 
+### Fase 26 — Fisika dan interaksi rumah
+
+Di **Free Roam** setelah pagi, tekan **E** atau ketuk aksi di layar. Tarik laci meja samping sofa dari jarak satu langkah, naik ke meja kerja untuk menyalakan lampu, atau dekati jendela ruang keluarga untuk menutup gorden. Coba berjalan pelan lalu berlari ke arah bola. Benturan bisa meneruskan dorongan ke benda lain.
+
+Saat Melati ada di rumah dan terjaga, ia menghampiri dan menyapu pecahan gelas atau vas. Buka **Misi** untuk mengundang Lan, pilih tuna, bola atau perjalanan, lalu temui dia di sofa. Untuk jalan-jalan, ikuti Lan ke sisi kiri Raize dan gunakan tombol interaksi. Perjalanan kembali ke halaman tanpa memulai misi klinik. Interaksi rumah dan kunjungan ini khusus Free Roam solo.
+
+Uji dengan **node impact26.mjs** dan **node phase26.mjs**.
+
 ## Main berdua lewat internet
 
 Buka **Main online** dan ketuk **Gabung →** pada daftar room terbuka. Daftar berisi room berdua dan grup yang masih tersedia di proses server yang sama. Room penuh, privat, dan tempat yang dicadangkan saat koneksi putus tidak ditampilkan. Untuk menjadi tuan rumah, pilih **Buat room**. Pilihan publik aktif secara bawaan. Matikan centang publik bila ingin bermain melalui undangan saja. Pemain kedua dapat memakai tautan atau memasukkan kode tujuh karakter. Tuan rumah memilih kucing dan permainan, tamu menekan **Saya siap**, lalu tuan rumah memilih **Mulai berdua**.
@@ -113,7 +121,7 @@ Tahan lompat untuk membidik pijakan, lalu lepaskan. Di menu jeda tersedia opsi k
 
 ## Implementasi dan pengujian
 
-React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengendali kinematik serta kotak tabrakan pada 60 langkah per detik. Lopi, Rawing, pemilik dan perabot menggunakan geometri prosedural bergaya ilustrasi 3D. Tekstur bulu mengikuti permukaan tubuh. Kamera menyesuaikan posisi dan menyembunyikan bagian perabot yang menghalangi pandangan. Ilustrasi pembuka dari pemilik proyek tampil sebagai menu statis dengan partikel. Gerakan kucing, efek dan musik dibuat lewat kode. Cannon-es menghitung gerak benda, gravitasi, gesekan dan pantulan pada 120 langkah per detik. Adegan kepulangan menampilkan kedua kucing dan pemilik sebelum rekap.
+React, Three.js, React Three Fiber, Zustand dan idb. Fisika menggunakan pengendali kinematik serta kotak tabrakan pada 60 langkah per detik. Lopi, Rawing, pemilik dan perabot menggunakan geometri prosedural bergaya ilustrasi 3D. Tekstur bulu mengikuti permukaan tubuh. Kamera menyesuaikan posisi dan menyembunyikan bagian perabot yang menghalangi pandangan. Ilustrasi pembuka dari pemilik proyek tampil sebagai menu statis dengan partikel. Gerakan kucing, efek dan musik dibuat lewat kode. Rapier menghitung gerak benda, gravitasi, gesekan dan pantulan pada 120 langkah per detik. Adegan kepulangan menampilkan kedua kucing dan pemilik sebelum rekap.
 
 `npm test` menjalankan Chrome lokal dengan Playwright. Pengujian mencakup gerak, jeda, pemulihan, interaksi misi, simulasi akhir hari, koin dan lompat sentuh. Posisi misi serta waktu diatur langsung pada sebagian tes. `npm run test:online` membuka dua sesi Chrome terpisah, memerlukan koneksi internet dan menguji dua belas mode dengan beberapa posisi dan waktu yang dipercepat. `node pair.mjs --live` memeriksa sambungan dua sesi di Vercel. `node controls.mjs` menguji berhenti, berbelok, pembatalan sentuhan dan dua alur cerita. `node tour.mjs` menguji tangga, gerbang, pohon, kandang dan apel. `node car-test.mjs` menguji kardus, pintu mobil dan bagasi. Emulasi layar sentuh belum mengukur performa pada ponsel fisik.
 

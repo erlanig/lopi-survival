@@ -64,8 +64,25 @@ export function dynamics(room: ReturnType<typeof house>) {
     }
     return y;
   }
-  for (const { x, z, w, l, b, h } of room.walls)
+  for (const wall of room.walls) {
+    if (wall === room.slider) continue;
+    const { x, z, w, l, b, h } = wall;
     obstacle(x, (b + h) / 2, z, w, h - b, l);
+  }
+  const slide = room.interactive
+    ? sim.createRigidBody(
+        R.RigidBodyDesc.kinematicPositionBased().setTranslation(
+          room.slider.x,
+          0.4,
+          2,
+        ),
+      )
+    : null;
+  if (slide)
+    sim.createCollider(
+      R.ColliderDesc.cuboid(0.26, 0.08, 0.455).setFriction(0.65),
+      slide,
+    );
   const ids = [
     "gelas",
     "pulpen",
@@ -178,6 +195,10 @@ export function dynamics(room: ReturnType<typeof house>) {
         ),
       );
     });
+    if (j !== undefined && touched[j] && speed > 0.32) {
+      touched[i] = true;
+      owners[i] = owners[j];
+    }
     if (fragile(i) && touched[i] && p.y < starts[i].y - 0.17) {
       const soft =
         (p.x < -1.49 && p.z > -3.65 && p.z < -0.65 && p.y > 3.5) ||
@@ -263,7 +284,14 @@ export function dynamics(room: ReturnType<typeof house>) {
   }
   reset();
   let lastGoal = -1;
-  function tap(i: number, slot: number, manual: boolean, speed: number) {
+  function tap(
+    i: number,
+    slot: number,
+    manual: boolean,
+    speed: number,
+    vx = 0,
+    vz = 0,
+  ) {
     const b = bodies[i],
       p = b.translation();
     const peer = slot >= 2 ? peers.get(slot - 2) : null;
@@ -293,6 +321,13 @@ export function dynamics(room: ReturnType<typeof house>) {
       dx = [-0.92, 0.22, 0.96, -Math.sin(yaw)][i] ?? -Math.sin(yaw);
       dz = [0.39, 0.97, 0.23, -Math.cos(yaw)][i] ?? -Math.cos(yaw);
     }
+    const localMotion =
+      slot === 0 && !manual && speed > 0.09 && Math.hypot(vx, vz) > 0.09;
+    if (localMotion) {
+      const relative = (vx - b.linvel().x) * dx + (vz - b.linvel().z) * dz;
+      if (relative <= 0.025) return;
+      speed = Math.min(3.2, relative);
+    }
     const power =
       (manual ? 2.55 : Math.min(3.8, 1.42 + speed * 1.04)) *
       (i === 3 ? 1.53 : 1);
@@ -319,7 +354,9 @@ export function dynamics(room: ReturnType<typeof house>) {
     } else if (!manual) {
       // A glancing contact transfers less energy than running straight at a prop.
       const a = peer?.[3] ?? (slot === 0 ? d.yaw : net.remote.a);
-      const approach = Math.max(0, -Math.sin(a) * dx - Math.cos(a) * dz);
+      const approach = localMotion
+        ? 1
+        : Math.max(0, -Math.sin(a) * dx - Math.cos(a) * dz);
       const strength =
         b.mass() *
         Math.min(
@@ -360,7 +397,23 @@ export function dynamics(room: ReturnType<typeof house>) {
   }
   let lease = -1,
     frames = 0;
-  function step(speed: number) {
+  function step(speed: number, vx = 0, vz = 0) {
+    slide?.setNextKinematicTranslation({ x: room.slider.x, y: 0.4, z: 2 });
+    if (d.free && d.newToy) {
+      d.newToy = false;
+      const toy = bodies[3];
+      toy.setTranslation({ x: 0.58, y: 0.61, z: 2.13 }, true);
+      toy.setLinvel({ x: -0.73, y: 0.45, z: -1.85 }, true);
+      toy.setAngvel({ x: -9, y: 0, z: 4 }, true);
+      if (!room.ball.getObjectByName("lan-band")) {
+        const stripe = new T.Mesh(
+          new T.TorusGeometry(1, 0.069, 6, 30),
+          new T.MeshStandardMaterial({ color: "#ffdc79" }),
+        );
+        stripe.name = "lan-band";
+        room.ball.add(stripe);
+      }
+    }
     const { slot } = group.getState();
     if (slot >= 0) {
       if (shared.pilot !== slot) return;
@@ -396,7 +449,7 @@ export function dynamics(room: ReturnType<typeof house>) {
     }
     bodies.forEach((_, i) => {
       if (outcome[i] === 2) return;
-      tap(i, 0, false, speed);
+      tap(i, 0, false, speed, vx, vz);
       if (net.active) tap(i, 1, false, net.remote.v);
     });
 
@@ -493,10 +546,13 @@ export function dynamics(room: ReturnType<typeof house>) {
       if (!pose) return;
       o.position.lerp(temp.fromArray(pose), k);
       o.quaternion.slerp(rot.fromArray(pose, 3), k);
+      const clean = d.free && d.cleaned.includes(i);
+      const remaining = d.free && d.sweeping === i ? 1 - d.sweepProgress : 1;
       if (i === 0) {
         const broken = pose[7] === 2;
         o.visible = !broken;
-        shards.visible = broken;
+        shards.visible = broken && !clean;
+        shards.scale.setScalar(remaining);
         if (broken) {
           scatter = firstFrame ? 1 : Math.min(1, scatter + dt * 1.86);
           shards.position.set(pose[0], support(pose) + 0.009, pose[2]);
@@ -538,9 +594,11 @@ export function dynamics(room: ReturnType<typeof house>) {
         );
         o.visible = pose[7] !== 2;
         if (pose[7] !== 2) pieces.scale.setScalar(0.15);
-        pieces.visible = pose[7] === 2;
+        pieces.visible = pose[7] === 2 && !clean;
         if (pieces.visible)
-          pieces.scale.setScalar(T.MathUtils.damp(pieces.scale.x, 1, 10, dt));
+          pieces.scale.setScalar(
+            T.MathUtils.damp(pieces.scale.x, remaining, 10, dt),
+          );
         if (pieces.visible)
           pieces.position.set(pose[0], support(pose) + 0.004, pose[2]);
         return;
