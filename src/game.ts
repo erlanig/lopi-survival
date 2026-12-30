@@ -1,3 +1,5 @@
+import { motorSound } from "./day";
+import { advanceRide, roadView } from "./mio";
 import { trail, rainGlass } from "./weather";
 import { vaseKey } from "./flowers";
 import { storyPrompt } from "./story";
@@ -807,7 +809,31 @@ export function game(scene: T.Scene, camera: T.Camera) {
   }
   let closeup = 0;
   const focusPosition = new T.Vector3();
+  let engine: ReturnType<typeof motorSound>;
+  let road: ReturnType<typeof roadView> | undefined;
   const frame = (dt: number) => {
+    if (engine && (!d.mio || d.mio.done)) {
+      engine.stop();
+      engine = undefined;
+    }
+    if (d.mio) {
+      if (ui.getState().mode === "play" && !document.hidden) {
+        let left = Math.min(0.14, dt);
+        while (left > 0) {
+          const h = Math.min(left, 1 / 60);
+          advanceRide(h);
+          left -= h;
+        }
+        if (!d.mio.done) {
+          engine ??= motorSound();
+          engine?.update(
+            d.mio.speed,
+            keys.has("gas") || keys.has("KeyW") || keys.has("ArrowUp"),
+          );
+        }
+      }
+      return;
+    }
     dt = Math.min(dt, 0.12);
     if (
       d.saga &&
@@ -1307,6 +1333,11 @@ export function game(scene: T.Scene, camera: T.Camera) {
   };
   return Object.assign(frame, {
     render(gl: T.WebGLRenderer, dt: number) {
+      if (d.mio) {
+        road ??= roadView();
+        road.render(gl, Math.min(0.1, dt));
+        return;
+      }
       skyEffects.update(camera, Math.min(0.1, dt));
       optics.render(
         gl,
@@ -1322,6 +1353,8 @@ export function game(scene: T.Scene, camera: T.Camera) {
       }
     },
     dispose() {
+      engine?.stop();
+      road?.dispose();
       skyEffects.dispose();
       optics.dispose();
       physics.dispose();

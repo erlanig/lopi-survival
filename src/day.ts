@@ -9,6 +9,7 @@ export const fresh = (day = 1) => ({
   vetTime: 0,
   vetBeats: 0,
   free: false,
+  mio: null as ReturnType<typeof import("./mio").newRide> | null,
   morning: false,
   meowAt: -10,
   minute: 0,
@@ -214,6 +215,44 @@ export async function save() {
 }
 let ac: AudioContext,
   timer = 0;
+export function motorSound() {
+  if (!ac || !profile.sound) return;
+  const ctx = ac,
+    motor = ctx.createOscillator(),
+    gain = ctx.createGain(),
+    filter = ctx.createBiquadFilter();
+  motor.type = "triangle";
+  motor.frequency.value = 48;
+  filter.frequency.value = 210;
+  gain.gain.value = 0;
+  motor.connect(filter).connect(gain).connect(ctx.destination);
+  motor.start();
+  return {
+    update(speed: number, gas: boolean) {
+      const now = ctx.currentTime;
+      motor.frequency.setTargetAtTime(
+        48 + speed * 6 + (gas ? 16 : 0),
+        now,
+        0.12,
+      );
+      filter.frequency.setTargetAtTime(190 + speed * 31, now, 0.2);
+      gain.gain.setTargetAtTime(
+        profile.sound ? 0.023 + (gas ? 0.021 : 0) + speed * 0.001 : 0,
+        now,
+        0.08,
+      );
+    },
+    stop() {
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
+      motor.stop(ctx.currentTime + 0.15);
+      motor.onended = () => {
+        motor.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+    },
+  };
+}
 export function tone(
   hz = 550,
   len = 0.16,

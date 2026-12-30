@@ -1672,3 +1672,143 @@ h3 {
     max-height: 56dvh;
   }
 }
+
+.ride {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --edge: max(14px, env(safe-area-inset-left));
+  --sz: clamp(48px, 8vw, 74px);
+  font-size: clamp(13px, 1.6vw, 18px);
+  touch-action: none;
+}
+.ride button {
+  pointer-events: auto;
+  touch-action: none;
+  padding: 10px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.rideRoute,
+.rideStats,
+.rideEnd,
+.rideKeys,
+.speed,
+.rideFlash {
+  position: absolute;
+  box-shadow: 0 4px 14px #39263b33;
+  background: #fff5e6f5;
+  border: 2px solid white;
+  border-radius: 18px;
+  padding: 9px 14px;
+}
+.rideRoute,
+.rideStats {
+  top: max(12px, env(safe-area-inset-top));
+  display: flex;
+  gap: 4px;
+}
+.rideRoute {
+  left: var(--edge);
+  flex-direction: column;
+  min-width: 170px;
+}
+.rideRoute progress {
+  width: 100%;
+  height: 7px;
+  accent-color: #ef365a;
+}
+.rideStats {
+  right: max(14px, env(safe-area-inset-right));
+  align-items: center;
+  padding: 4px 6px 6px 12px;
+  gap: 7px;
+}
+.rideFlash,
+.speed,
+.rideEnd,
+.rideKeys {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+}
+.rideFlash {
+  top: 26%;
+  color: #a03f30;
+}
+.speed {
+  bottom: max(48px, calc(env(safe-area-inset-bottom) + 34px));
+  background: #251d2fea;
+  color: white;
+  padding: 4px 12px;
+}
+.speed b {
+  font-size: 1.4em;
+}
+.rideKeys {
+  bottom: 8px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.ride .pedal {
+  position: absolute;
+  bottom: max(21px, env(safe-area-inset-bottom));
+  width: var(--sz);
+  height: var(--sz);
+  border-radius: 40%;
+  font-size: clamp(13px, 2vw, 19px);
+  display: grid;
+  place-items: center;
+}
+.ride .pedal:active {
+  transform: translateY(4px);
+  filter: brightness(0.86);
+}
+.ride .left {
+  left: var(--edge);
+}
+.ride .right {
+  left: calc(var(--edge) + var(--sz) + 10px);
+}
+.ride .gas {
+  right: var(--edge);
+  background: #08785c;
+  color: white;
+  box-shadow: 0 5px #004731;
+}
+.ride .brake {
+  right: calc(var(--edge) + var(--sz) + 10px);
+  background: #e63153;
+  color: white;
+  box-shadow: 0 5px #962441;
+}
+.rideEnd button {
+  width: 100%;
+  height: 44px;
+  padding: 0 16px;
+}
+.ride button svg {
+  width: 26px;
+  height: 26px;
+}
+.rideEnd {
+  display: grid;
+  gap: 8px;
+  bottom: 6%;
+  min-width: 245px;
+  font-size: 16px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .rideKeys {
+    display: none;
+  }
+  .speed {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    font-size: 12px;
+    padding: 5px;
+  }
+  .rideRoute {
+    min-width: 0;
+  }
+}

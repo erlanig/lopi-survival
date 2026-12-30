@@ -1,3 +1,5 @@
+import { RideHud } from "./RideHud";
+import { newRide } from "./mio";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -534,6 +536,7 @@ function App() {
             const drag = pointer.current;
             if (
               play &&
+              !d.mio &&
               drag?.id === e.pointerId &&
               e.currentTarget.hasPointerCapture(e.pointerId)
             ) {
@@ -638,7 +641,8 @@ function App() {
           </div>
         </div>
       )}
-      {play && (
+      {d.mio && (play || m === "pause") && <RideHud paused={!play} />}
+      {play && !d.mio && (
         <>
           {!ready && <div className="veil">Menyiapkan rumah…</div>}
           {!net.active && (
@@ -938,7 +942,7 @@ function App() {
         </div>
       )}
       <Room />
-      {!net.active && (panel || m === "pause" || m === "result") && (
+      {!d.mio && !net.active && (panel || m === "pause" || m === "result") && (
         <div
           className="veil"
           style={
@@ -1210,6 +1214,43 @@ function App() {
             )}
             {panel === "Misi" && (
               <>
+                {d.free &&
+                  !d.morning &&
+                  !d.vet &&
+                  party.slot < 0 &&
+                  !net.active && (
+                    <section className="visit">
+                      <strong>Naik Mio bersama Melati</strong>
+                      <p>
+                        “Lopi, ikut ke Gedung Sate, yuk!” Kamu menyetir dari
+                        Alun-Alun Cimahi lewat Pasupati. Ambil bintang dan
+                        hindari kerucut.
+                      </p>
+                      {d.hidden ||
+                      d.carried ||
+                      d.sleep ||
+                      d.crate[3] === 1 ||
+                      d.lanOuting ? (
+                        <small>
+                          Selesaikan ajakan Lan, bangun, keluar dari
+                          persembunyian, dan letakkan barang dulu.
+                        </small>
+                      ) : (
+                        <button
+                          className="primary"
+                          onClick={() => {
+                            show("");
+                            toggleCommands(false);
+                            d.mio = newRide();
+                            mode("play");
+                          }}
+                        >
+                          Naik Mio
+                        </button>
+                      )}
+                    </section>
+                  )}
+
                 {!net.active &&
                   party.slot < 0 &&
                   m === "pause" &&

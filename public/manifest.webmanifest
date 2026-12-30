@@ -1,0 +1,29 @@
+{
+  "id": "/",
+  "name": "Lopi Survival",
+  "short_name": "Lopi Survival",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#693e32",
+  "theme_color": "#ec385b",
+  "icons": [
+    {
+      "src": "/lopi-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/lopi-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/lopi-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

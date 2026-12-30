@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<title>Lopi</title>
+<defs>
+ <linearGradient id="pink" x2=".2" y2="1"><stop stop-color="#ff966c"/><stop offset=".58" stop-color="#fa4969"/><stop offset="1" stop-color="#cd204e"/></linearGradient>
+ <linearGradient id="cream" x2="0" y2="1"><stop stop-color="#fffef4"/><stop offset=".68" stop-color="#fff5df"/><stop offset="1" stop-color="#ffcd9e"/></linearGradient>
+ <linearGradient id="fur" x2=".3" y2="1"><stop stop-color="#503335"/><stop offset="1" stop-color="#aa6450"/></linearGradient>
+ <linearGradient id="eye" x2="0" y2="1"><stop stop-color="#814218"/><stop offset=".8" stop-color="#ffba35"/><stop offset="1" stop-color="#ffea87"/></linearGradient>
+ <path id="face" d="M91 221Q61 141 78 79Q89 46 126 64Q164 79 202 126Q256 113 310 126Q348 79 386 64Q423 46 434 79Q451 141 421 221Q449 276 435 321Q430 343 405 356L413 360Q373 402 311 407Q256 422 201 407Q139 402 99 360L107 356Q82 343 77 321Q63 276 91 221Z"/>
+ <clipPath id="clip"><use href="#face"/></clipPath>
+ <g id="side">
+  <path fill="url(#fur)" d="M38 280V42H222L245 113Q241 177 214 198Q180 216 149 232Q88 240 38 280"/>
+  <path fill="#382832" d="M171 104Q186 176 218 180Q202 135 208 119M131 108Q144 187 178 201L157 111"/>
+  <path fill="#ff9b90" stroke="#ffcfaa" stroke-width="9" d="M112 196Q90 117 107 93Q127 87 180 152Q138 159 112 196"/>
+  <path fill="#df6372" d="M113 111L119 165L147 144Z"/>
+  <ellipse cx="178" cy="276" rx="43" ry="49" fill="#ffd7ac"/>
+  <ellipse cx="178" cy="269" rx="40" ry="45" stroke="#402636" stroke-width="8" fill="url(#eye)"/>
+  <ellipse cx="181" cy="263" rx="26" ry="36" fill="#271b28"/>
+  <circle cx="166" cy="248" r="12" fill="white"/><circle cx="195" cy="278" r="5" fill="#fff"/>
+  <ellipse cx="128" cy="322" rx="25" ry="13" fill="#ffa298" opacity=".75"/>
+  <path d="M151 327L64 314M152 345L76 359" stroke="#6d3b3a" stroke-width="7" stroke-linecap="round"/>
+ </g>
+</defs>
+<path fill="url(#pink)" d="M0 0H512V512H0Z"/>
+<circle cx="256" cy="249" r="229" fill="#ffdb99" opacity=".16"/>
+<g transform="translate(256 256) scale(.96) rotate(-6) translate(-256 -256)">
+<use href="#face" transform="translate(0 15)" fill="#a0224a" stroke="#a0224a" stroke-width="26"/>
+<path fill="#e81850" stroke="#723043" stroke-width="10" d="M139 375Q256 418 373 375L351 437Q256 465 161 437Z"/>
+<use href="#face" stroke="#fff1c6" stroke-width="29" fill="#fff"/>
+<use href="#face" stroke="#663139" stroke-width="11" fill="url(#cream)"/>
+<g clip-path="url(#clip)"><use href="#side"/><use href="#side" transform="translate(512) scale(-1 1)"/></g>
+<path d="M256 322V335Q236 357 218 336M256 335Q276 357 294 336" stroke="#502835" fill="none" stroke-width="9" stroke-linecap="round"/>
+<path fill="#ef7984" stroke="#aa4959" stroke-width="5" d="M239 308Q256 301 273 308Q282 315 256 330Q230 315 239 308"/>
+<circle cx="256" cy="440" r="36" fill="#ffce4a" stroke="#813934" stroke-width="8"/>
+<circle cx="249" cy="429" r="16" fill="#fff1a2"/><path d="M256 452V474" stroke="#994528" stroke-width="10"/>
+</g></svg>

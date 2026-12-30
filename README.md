@@ -8,6 +8,12 @@ Ketuk petunjuk jarak di atas layar untuk mengarahkan kamera ke tujuan selama mis
 
 Di klinik, daftar di meja kiri. Berdiri diam selama dua detik di tengah timbangan, lalu dekati dokter di selimut pink. Tekan F, E, atau tombol Meong saat hati membesar. Setelah tiga kali berhasil, kembali ke pintu keluar dan naik Raize untuk pulang. Waktu cerita berhenti selama perjalanan dan pemeriksaan. Progres tersimpan setiap berganti tahap di mode cerita. Kunjungan pertama per hari cerita memberi 40 koin dan membuka lencana **Pasien pemberani**. Kunjungan ulang dan Free Roam solo adalah latihan tanpa hadiah.
 
+## Layar utama dan perjalanan Mio
+
+Buka game dari browser HP dan pilih **Tambahkan ke Layar Utama**. Di Safari, buka menu **Bagikan** terlebih dahulu. Ikon Lopi tersedia sebagai favicon, ikon iOS dan ikon Android biasa maupun maskable. Jalankan **node icons.mjs** untuk menghasilkan ulang PNG dari public/lopi.svg. Game masih membutuhkan jaringan.
+
+Buka **Free Roam → Lewati pagi → Misi → Naik Mio**. Melati mengantar Lopi dari Alun-Alun Cimahi ke Gedung Sate lewat Cimindi, Pasteur, Pasupati dan Gasibu. Rute 3D disingkat menjadi 646 meter dan mengikuti tikungan secara otomatis. Atur posisi motor dengan A/D, gas dengan W, dan rem dengan S atau spasi. Tombol panah dan kontrol sentuh juga tersedia. Ambil 12 bintang dan hindari kerucut. Mencapai tujuan memberi 5 koin ditambah 2 koin per bintang. Jeda untuk pulang lebih awal. Jalankan **node mio-test.mjs** untuk menguji perjalanan dan aset ikon.
+
 ## Kamera
 
 Tahan arah gerak untuk membuat kamera mengikuti Lopi. Geser layar atau gunakan panah kiri dan kanan untuk mengatur sendiri arah pandang. Saat mundur kamera tetap menghadap ke depan. Matikan **Ikuti arah gerak** di Pengaturan bila ingin selalu mengatur kamera sendiri. **Kurangi gerak kamera** juga menonaktifkan putaran otomatis.
